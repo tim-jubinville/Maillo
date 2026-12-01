@@ -495,7 +495,7 @@ export const gmailBackend: MailBackend = {
       includeSpamTrash: p.includeSpamTrash || undefined
     }),
   getThread: (id, format) =>
-    get<GThread>(`/threads/${id}`, {
+    get<GThread>(`/threads/${encodeURIComponent(id)}`, {
       format,
       metadataHeaders: format === 'metadata' ? META_HEADERS : undefined
     }),
@@ -519,13 +519,13 @@ export const gmailBackend: MailBackend = {
     }
   },
   modifyThread: async (id, add, remove) => {
-    await post(`/threads/${id}/modify`, { addLabelIds: add, removeLabelIds: remove });
+    await post(`/threads/${encodeURIComponent(id)}/modify`, { addLabelIds: add, removeLabelIds: remove });
   },
   trashThread: async (id) => {
-    await post(`/threads/${id}/trash`);
+    await post(`/threads/${encodeURIComponent(id)}/trash`);
   },
   untrashThread: async (id) => {
-    await post(`/threads/${id}/untrash`);
+    await post(`/threads/${encodeURIComponent(id)}/untrash`);
   },
   getAttachment: async (mid, aid) => (await get<{ data: string }>(`/messages/${encodeURIComponent(mid)}/attachments/${encodeURIComponent(aid)}`)).data,
   getRawMessage: async (mid) => (await get<GMessage>(`/messages/${encodeURIComponent(mid)}`, { format: 'raw' })).raw ?? '',

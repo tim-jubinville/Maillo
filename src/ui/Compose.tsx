@@ -1,7 +1,8 @@
 import DOMPurify from 'dompurify';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { fileToBase64, htmlToText, parseAddressList, type Address } from '../gmail/mime';
+import { fileToBase64, holdQuotedImages, htmlToText, parseAddressList, type Address } from '../gmail/mime';
+import { getPrefs } from '../prefs';
 import { t, type StringKey } from '../i18n';
 import { sizeLabel } from '../model';
 import { closeCompose, discardCompose, getState, saveDraft, sendCompose, signatureBlock, signatureHtml, toast, updateCompose, type AppState, type ComposeState } from '../store';
@@ -27,7 +28,9 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
 
   useEffect(() => {
     if (editor.current) {
-      editor.current.innerHTML = DOMPurify.sanitize(c.html);
+      // A reopened draft can hold another sender's mail: its style sheets would restyle Maillo itself.
+      const html = DOMPurify.sanitize(c.html, { FORBID_TAGS: ['style', 'link', 'meta'] });
+      editor.current.innerHTML = getPrefs().images === 'always' ? html : holdQuotedImages(html);
       const target = c.to.length ? editor.current : editor.current.ownerDocument.getElementById(`to-${c.key}`);
       (target as HTMLElement | null)?.focus();
     }
