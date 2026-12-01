@@ -7,7 +7,7 @@ import { t } from './i18n';
 import { getPrefs, onPrefs, type NotifyPrefs, type NotifyScope } from './prefs';
 import { swRegistration } from './pwa';
 import { go, parseHash, threadHash, type MailRoute } from './route';
-import { api, checkNow, getState, onState, pollChanges, refresh } from './store';
+import { api, checkNow, currentHistoryId, getState, onState, pollChanges, refresh } from './store';
 import { pushActive } from './push';
 
 export interface NewMail {
@@ -55,6 +55,8 @@ let timer: number | undefined;
 let running = false;
 let pausedNotice = false;
 let checkedVersion = -1;
+/** History id from which to look for newly arrived mail. */
+let addedFrom: string | undefined;
 
 function saveSeen() {
   const list = [...seen].slice(-400);
@@ -120,6 +122,15 @@ async function check() {
     const v = await pollChanges().catch(() => -1);
     if (v >= 0 && v === checkedVersion) return;
     checkedVersion = v;
+    // Most changes are mail read, archived or labelled: ask Gmail whether any mail arrived (2 quota units)
+    // before listing every source (10 each) and fetching their conversations.
+    const from = addedFrom;
+    addedFrom = currentHistoryId();
+    if (from) {
+      const h = await api.history(from, ['messageAdded']).catch(() => ({ changed: true, historyId: undefined }));
+      if (h.historyId) addedFrom = h.historyId;
+      if (!h.changed) return;
+    }
     const lists = await Promise.all(sources(n).map((p) => api.listThreads(p).catch(() => ({ threads: [] }))));
     const changed = new Map<string, string>();
     for (const l of lists) for (const x of l.threads ?? []) {

@@ -109,20 +109,34 @@ export function nudgeDays(r: ThreadRow, folder?: Folder): number {
   return days >= 2 && days <= 14 ? days : 0;
 }
 
+// Building a date formatter is slow next to using one, and every row's date is formatted on each render.
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
+function fmt(kind: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const loc = locale();
+  const key = `${loc}|${kind}`;
+  let f = formatters.get(key);
+  if (!f) formatters.set(key, (f = new Intl.DateTimeFormat(loc, options)));
+  return f;
+}
+
+let rtfCache: { loc: string; f: Intl.RelativeTimeFormat } | undefined;
+
 export function listDate(d: Date): string {
   const now = new Date();
-  const loc = locale();
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' });
-  if (d.getFullYear() === now.getFullYear()) return d.toLocaleDateString(loc, { month: 'short', day: 'numeric' });
-  return d.toLocaleDateString(loc, { year: 'numeric', month: 'short', day: 'numeric' });
+  if (d.toDateString() === now.toDateString()) return fmt('time', { hour: 'numeric', minute: '2-digit' }).format(d);
+  if (d.getFullYear() === now.getFullYear()) return fmt('day', { month: 'short', day: 'numeric' }).format(d);
+  return fmt('dayYear', { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
 }
 
 export function fullDate(d: Date): string {
   const loc = locale();
   const ago = Date.now() - d.getTime();
-  const base = d.toLocaleString(loc, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', year: d.getFullYear() === new Date().getFullYear() ? undefined : 'numeric' });
+  const thisYear = d.getFullYear() === new Date().getFullYear();
+  const base = fmt(thisYear ? 'full' : 'fullYear', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', year: thisYear ? undefined : 'numeric' }).format(d);
   if (ago < 86_400_000 && ago >= 0) {
-    const rtf = new Intl.RelativeTimeFormat(loc, { numeric: 'auto' });
+    if (rtfCache?.loc !== loc) rtfCache = { loc, f: new Intl.RelativeTimeFormat(loc, { numeric: 'auto' }) };
+    const rtf = rtfCache.f;
     const mins = Math.round(ago / 60_000);
     const rel = mins < 60 ? rtf.format(-mins, 'minute') : rtf.format(-Math.round(mins / 60), 'hour');
     return `${base} (${rel})`;

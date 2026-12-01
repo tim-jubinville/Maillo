@@ -479,10 +479,11 @@ export const gmailBackend: MailBackend = {
     return res;
   },
   getLabels: async (ids) => batchGet<GLabel>(ids.map((id) => `/labels/${encodeURIComponent(id)}`)),
-  history: async (start) => {
+  history: async (start, types) => {
     try {
       const r = await get<{ history?: unknown[]; historyId?: string; nextPageToken?: string }>('/history', {
         startHistoryId: start,
+        historyTypes: types,
         maxResults: 1,
         fields: 'history/id,historyId,nextPageToken'
       });

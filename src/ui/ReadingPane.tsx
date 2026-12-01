@@ -17,6 +17,8 @@ import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarIte
 import { requestSummary, SummarizeButton, SummaryCard } from './AiSummary';
 import { LabelList, LabelMenu, MoveList, MoveMenu } from './Menus';
 import { MessageBody } from './MessageBody';
+import { getPrefs } from '../prefs';
+import { isDark } from '../theme';
 import { PILE_ICON, pileKey } from './Piles';
 import { keyProps } from '../tooltip';
 
@@ -446,7 +448,7 @@ function Message({ m, me, defaultOpen }: { m: ParsedMessage; me: string; default
           </Menu>
         </div>
         <div class="msg-body">
-          <MessageBody m={m} showQuotedDefault={false} />
+          <MessageBody m={m} showQuotedDefault={false} prefs={getPrefs()} dark={isDark()} />
           {files.length > 0 && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '18px' }}>
               <span class="caps">{t('read.attachments', { n: files.length })}</span>

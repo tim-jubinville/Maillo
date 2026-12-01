@@ -2,10 +2,11 @@ import DOMPurify from 'dompurify';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { b64urlToBase64, htmlToText, textToHtml, type ParsedMessage } from '../gmail/mime';
 import { t } from '../i18n';
-import { getPrefs, setPrefs } from '../prefs';
+import { memo } from 'preact/compat';
+import { setPrefs, type Prefs } from '../prefs';
 import { api } from '../store';
+import { pool } from '../gmail/api';
 import { bindSwipe } from '../mobile';
-import { isDark } from '../theme';
 import { Icon } from './Icon';
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
@@ -14,6 +15,14 @@ DOMPurify.addHook('afterSanitizeAttributes', (node) => {
     node.setAttribute('rel', 'noopener noreferrer');
   }
 });
+
+/** Inline (cid:) images already fetched, as data URLs, by message and content id. */
+const inlineImages = new Map<string, string>();
+
+async function inlineImage(a: ParsedMessage['attachments'][number]): Promise<string> {
+  const data = a.inlineData ?? (a.attachmentId ? await api.getAttachment(a.messageId, a.attachmentId) : '');
+  return data ? `data:${a.mimeType};base64,${b64urlToBase64(data)}` : '';
+}
 
 const REMOTE = /<img[^>]+src\s*=\s*["']?\s*(https?:)?\/\/|url\(\s*["']?\s*(https?:)?\/\//i;
 
@@ -86,7 +95,13 @@ a{color:#14213d;text-decoration-color:#7ba3d0;text-underline-offset:3px}
 blockquote{margin:0 0 0 .8ex;border-left:2px solid #d5dae5;padding-left:1ex;color:#55607a}
 `;
 
-export function MessageBody({ m, showQuotedDefault }: { m: ParsedMessage; showQuotedDefault: boolean }) {
+/**
+ * Each email's frame. Memoised: it only renders again when its message, the preferences or the light/dark mode
+ * change, not on every change elsewhere in the app (typing in compose, toasts, counts).
+ */
+export const MessageBody = memo(MessageFrame);
+
+function MessageFrame({ m, showQuotedDefault, prefs, dark }: { m: ParsedMessage; showQuotedDefault: boolean; prefs: Prefs; dark: boolean }) {
   const [cids, setCids] = useState<Record<string, string>>({});
   const [showQuoted, setShowQuoted] = useState(showQuotedDefault);
   const [allowOnce, setAllowOnce] = useState(false);
@@ -97,10 +112,8 @@ export function MessageBody({ m, showQuotedDefault }: { m: ParsedMessage; showQu
   const [fitted, setFitted] = useState(false);
   const frame = useRef<HTMLIFrameElement>(null);
   const quoteFound = useRef(false);
-  const prefs = getPrefs();
   const sender = m.from.email.toLowerCase();
   const imagesAllowed = prefs.images === 'always' || allowOnce || prefs.imageSenders.includes(sender);
-  const dark = isDark();
   const scale = prefs.textScale || 1;
 
   useEffect(() => {
@@ -109,14 +122,20 @@ export function MessageBody({ m, showQuotedDefault }: { m: ParsedMessage; showQu
     if (!inline.length) return;
     (async () => {
       const out: Record<string, string> = {};
-      for (const a of inline) {
+      // Several at a time, and kept for this visit: reopening a conversation shouldn't fetch them again.
+      await pool(inline, 4, async (a) => {
+        const key = `${a.messageId}:${a.contentId}`;
         try {
-          const data = a.inlineData ?? (a.attachmentId ? await api.getAttachment(a.messageId, a.attachmentId) : '');
-          if (data) out[a.contentId!] = `data:${a.mimeType};base64,${b64urlToBase64(data)}`;
+          const url = inlineImages.get(key) ?? (await inlineImage(a));
+          if (!url) return;
+          out[a.contentId!] = url;
+          inlineImages.delete(key);
+          inlineImages.set(key, url);
+          while (inlineImages.size > 80) inlineImages.delete(inlineImages.keys().next().value!);
         } catch {
           /* empty */
         }
-      }
+      });
       if (!cancelled) setCids(out);
     })();
     return () => {
