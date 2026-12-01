@@ -104,6 +104,7 @@ Every setting is explained in the file itself, in plain language. Text goes betw
 | `googleClientSecret` | Optional. The client secret from step 3, needed only to stay signed in. It takes priority over a secret saved in Settings or set as an environment variable. |
 | `allowedAccounts` | Email addresses allowed to use this install. Anyone else is signed out right away. Required, unless you use `allowedDomains`. |
 | `allowedDomains` | Domains allowed to use this install, such as `'example.com'`. |
+| `adminAccounts` | Optional. Who may install updates, roll back, change the logo, and store or remove the client secret and Gemini key. Empty: the addresses in `allowedAccounts`; with only `allowedDomains`, everyone allowed. |
 | `language` | `'auto'`, `'en'` or `'fr'`. People can also change it in Settings. |
 | `theme` | Default colour theme: `sky`, `teal`, `pine`, `iris`, `plum`, `coral`, `tangerine`, `sunflower`, `cocoa` or `steel`. Each person can pick their own in Settings → Appearance, along with light, dark or system mode. |
 | `accentColor` | Optional hex colour that replaces the default theme's accent. |
@@ -116,6 +117,7 @@ Every setting is explained in the file itself, in plain language. Text goes betw
 | `features.contactPhotos` | Shows people's photos instead of initials, from your Google Contacts, "Other contacts" and, on Google Workspace, your organisation's directory. Read-only; photos are fetched once per browser session. Also lets search suggest people from your contacts and directory as you type, and turns on the Contacts side panel (your contacts, search, and full contact cards). Adds the three contacts/directory permissions and needs the People API. |
 | `features.push` | New mail within seconds, and notifications while Maillo is closed. Needs staying signed in and a Pub/Sub topic; see "Optional: new mail within seconds". |
 | `pushTopic` | The Pub/Sub topic for `features.push`, such as `'projects/my-project/topics/maillo'`. |
+| `pushServiceAccount` | Optional. The service account an authenticated Pub/Sub subscription signs with; `push.php` then checks Google's signature on each request. See "Optional: new mail within seconds". |
 | `apns` | Notifications in the iOS app through Apple: `['keyId' => …, 'teamId' => …, 'bundleId' => 'app.maillo.ios']`, with the key uploaded as `.maillo-push/apns.p8`. Needs `features.push`; see [IOS.md](IOS.md). |
 | `nativeClientIds` | The iOS app's OAuth client ID, so the app can turn its notifications on through `push.php`. |
 | `features.ai` | Turns on the Gemini relay (`ai.php`) and **Settings → AI**. See "Optional: AI with Gemini". |
@@ -156,13 +158,14 @@ add_header X-Content-Type-Options nosniff always;
 add_header Referrer-Policy no-referrer always;
 add_header X-Frame-Options DENY always;
 add_header Cross-Origin-Opener-Policy same-origin-allow-popups always;
+add_header Strict-Transport-Security "max-age=31536000" always;
 
 location / {
   try_files $uri $uri/ /index.html;
 }
 # Settings, secrets, sessions and backups are never served. Put these two above your
 # PHP location (location ~ \.php$): Nginx uses the first matching one.
-location ~ (^|/)(maillo-config|maillo-common)\.php$ { return 404; }
+location ~ (^|/)(maillo-config|maillo-common|maillo-setup-code)\.php$ { return 404; }
 location ~ (^|/)\.(maillo|mailmax)- { return 404; }
 # Always checked for a newer version (config.php sets its own headers: it only needs your PHP
 # location). An add_header here replaces the server's, so repeat them.
@@ -171,6 +174,7 @@ location ~ ^/(sw\.js|manifest\.webmanifest|version\.json)$ {
   add_header X-Content-Type-Options nosniff always;
   add_header Referrer-Policy no-referrer always;
   add_header X-Frame-Options DENY always;
+  add_header Strict-Transport-Security "max-age=31536000" always;
 }
 ```
 
@@ -246,7 +250,7 @@ Browser-only sign-in lasts one hour, after which Google asks again. With `sessio
 3. Put it in `googleClientSecret` in `maillo-config.php`. Or sign in, open **Settings → Accounts & signatures → Stay signed in**, paste the secret and click **Save**: Maillo checks it with Google, then stores it in `.maillo-oauth.php` on the server (never served, backed up or replaced by updates). A `GOOGLE_CLIENT_SECRET` environment variable also works. If more than one is set, `maillo-config.php` wins, then the environment variable.
 4. Sign out and sign in again on each device. Google shows its consent screen once per device.
 
-How it works: signing in hands `session.php` a one-time code. It trades it for a Google refresh token, which stays on the server, encrypted (AES-256-GCM, key in `.maillo-oauth.php`) in `.maillo-sessions/`. The browser gets only an HttpOnly, SameSite=Strict cookie and asks `session.php` for a fresh one-hour access token when it needs one, so notifications also keep working in the background. Signing out ends that device's session only. **Settings → Accounts & signatures → Sign out everywhere** ends every device's session and revokes Maillo's access to the account (Google treats any revocation as ending the whole grant, on every device). Sessions also end after 180 days without use, when the account is removed from `allowedAccounts`/`allowedDomains`, or when access is revoked at [myaccount.google.com/permissions](https://myaccount.google.com/permissions). Removing the secret in Settings ends every session.
+How it works: signing in hands `session.php` a one-time code. It trades it for a Google refresh token, which stays on the server, encrypted (AES-256-GCM, key in `.maillo-oauth.php`) in `.maillo-sessions/`. The browser gets only an HttpOnly, SameSite=Strict cookie and asks `session.php` for a fresh one-hour access token when it needs one, so notifications also keep working in the background. Signing out ends that device's session only. **Settings → Accounts & signatures → Sign out everywhere** ends every device's session and revokes Maillo's access to the account (Google treats any revocation as ending the whole grant, on every device). The cookie changes once a day, and a session ends a year after sign-in at the latest. Sessions also end after 180 days without use, when the account is removed from `allowedAccounts`/`allowedDomains`, or when access is revoked at [myaccount.google.com/permissions](https://myaccount.google.com/permissions). Removing the secret in Settings ends every session.
 
 If your consent screen is in **Testing** (External user type), Google expires refresh tokens after 7 days; publish the app or use the Internal user type to avoid that. Needs PHP's OpenSSL extension (standard).
 
@@ -274,6 +278,7 @@ How it works: Gmail can only announce new mail through **Google Cloud Pub/Sub**,
 - **What's watched.** The Inbox, plus labels a device chose under "Always notify for these labels". Mail from "always notify" people that skips the Inbox (because of a filter, say) only notifies if it also gets one of those labels.
 - **Testing consent screens.** If your OAuth consent screen is in **Testing**, Google ends the server's sign-in after 7 days, and pushes stop until you sign in again. Publish the app or use the Internal user type.
 - **iPhone and iPad** receive web push only from Maillo added to the Home Screen (iOS 16.4 or later). The iOS app gets its notifications through Apple instead (`apns`, see [IOS.md](IOS.md)).
+- **Signed requests (optional).** The key in the address is enough, but addresses end up in server logs. To also have Google sign each request: create a service account in the same project (no roles needed), then in the subscription turn on **Enable authentication**, pick that service account and leave **Audience** empty. Put its address (`…@….iam.gserviceaccount.com`) in `pushServiceAccount`. `push.php` then refuses requests that don't carry Google's signature for that account and your push address. If deliveries start failing with 401, your host may be dropping the `Authorization` header: add `SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1` to `.htaccess`.
 - **Behind a login wall.** Pub/Sub must be able to reach `push.php`. With Cloudflare Access, add a bypass for the path `/push.php` (the key in the address still guards it).
 - **Quota.** Each new message costs about 7 Gmail quota units on the server (history and one message header), far below Google's limits.
 - **What's stored.** `.maillo-push/` holds the endpoint key, the push signing key and, per account, each device's push address and notification rules. With the iOS app, it also holds the APNs key you uploaded (`apns.p8`) and each app's device token. It's never served, backed up or replaced by updates. Turning push off on a device removes it; devices whose browser drops the subscription are removed automatically.
@@ -299,7 +304,7 @@ The check tells GitHub that an install exists at your server's address, nothing 
 
 **Restore previous version** in the same section puts the last backup back.
 
-This needs PHP's zip extension and write permission on the install folder (standard on cPanel hosting). It only works for accounts in `allowedAccounts` or `allowedDomains`: the server checks your Google sign-in against your OAuth Client ID before changing anything. If the upload is refused as too large, raise `upload_max_filesize` and `post_max_size` in your host's PHP settings.
+This needs PHP's zip extension and write permission on the install folder (standard on cPanel hosting). It only works for administrators (`adminAccounts`, by default the addresses in `allowedAccounts`): the server checks your Google sign-in against your OAuth Client ID before changing anything. If the upload is refused as too large, raise `upload_max_filesize` and `post_max_size` in your host's PHP settings.
 
 **By hand.** Upload the files from a newer release, but keep your own `maillo-config.php`: don't overwrite it with the blank one from the zip. Browsers pick up the new version on the next load.
 

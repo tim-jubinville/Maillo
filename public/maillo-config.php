@@ -52,6 +52,10 @@ return [
     'allowedAccounts' => [],    // e.g. ['you@example.com']
     'allowedDomains' => [],     // e.g. ['example.com']
 
+    // Optional. Who may install updates, change the logo and store the client secret or Gemini key.
+    // Empty: the addresses in allowedAccounts (or, with only domains, everyone allowed).
+    // 'adminAccounts' => [],
+
     // 'auto' follows the browser. Available: 'en', 'fr'.
     'language' => 'auto',
 
@@ -86,6 +90,10 @@ return [
     // Google Cloud Pub/Sub topic that Gmail tells about new mail (features.push),
     // for example 'projects/my-project/topics/maillo'.
     'pushTopic' => '',
+
+    // Optional. With authentication turned on in the Pub/Sub subscription, the service account it uses:
+    // push.php then also checks Google's signature on every request (see INSTALL.md).
+    // 'pushServiceAccount' => '',
 
     // Optional. Notifications in the iOS app (docs/IOS.md), sent through Apple (APNs) by push.php.
     // Needs features.push. keyId: your APNs key's ID; teamId: your Apple Developer team ID;

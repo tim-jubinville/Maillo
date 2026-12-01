@@ -168,7 +168,12 @@ if ($action === 'status') {
 }
 
 if ($action === 'save') {
-    $tries = @json_decode((string) @file_get_contents($root . '/' . TRIES_FILE), true);
+    // One attempt at a time, so many at once can't slip past the count of wrong codes.
+    $lock = @fopen($root . '/' . TRIES_FILE, 'c+');
+    if (!$lock || !flock($lock, LOCK_EX)) {
+        fail(500, 'not_writable');
+    }
+    $tries = @json_decode((string) stream_get_contents($lock), true);
     $tries = is_array($tries) ? $tries : ['count' => 0, 'until' => 0];
     if ((int) $tries['until'] > time()) {
         fail(429, 'locked', ['retryAfter' => (int) $tries['until'] - time()]);
@@ -179,7 +184,10 @@ if ($action === 'save') {
         if ($tries['count'] >= MAX_TRIES) {
             $tries = ['count' => 0, 'until' => time() + LOCK_SECONDS];
         }
-        @file_put_contents($root . '/' . TRIES_FILE, json_encode($tries), LOCK_EX);
+        ftruncate($lock, 0);
+        rewind($lock);
+        fwrite($lock, json_encode($tries));
+        fflush($lock);
         fail(403, 'bad_code');
     }
 

@@ -310,6 +310,10 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
 $cfg = read_config($root);
 $email = authorize($cfg);
 $action = (string) ($_POST['action'] ?? 'status');
+// Installing code, rolling back and changing the logo change the install for everyone: administrators only.
+if (in_array($action, ['update', 'rollback', 'branding', 'branding_remove'], true)) {
+    require_admin($cfg, $email);
+}
 
 // Each release ships setup.php for new installs; this one is set up already, so it has no use here.
 if (is_file($root . '/setup.php')) {
