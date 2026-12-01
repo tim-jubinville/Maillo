@@ -236,7 +236,7 @@ export interface MailBackend {
   /** Several labels with their counts in one go. */
   getLabels(ids: string[]): Promise<(GLabel | undefined)[]>;
   /** Whether anything changed in the mailbox since a history ID, and the newest history ID. */
-  history(startHistoryId: string): Promise<{ changed: boolean; historyId?: string }>;
+  history(startHistoryId: string, types?: ('messageAdded' | 'messageDeleted' | 'labelAdded' | 'labelRemoved')[]): Promise<{ changed: boolean; historyId?: string }>;
   modifyThread(id: string, add: string[], remove: string[]): Promise<void>;
   trashThread(id: string): Promise<void>;
   untrashThread(id: string): Promise<void>;

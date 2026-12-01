@@ -14,7 +14,7 @@ import {
   type OutgoingAttachment,
   type ParsedMessage
 } from './gmail/mime';
-import type { GLabel, GSendAs, GThread, MailBackend, NotesMap } from './gmail/types';
+import type { GDraft, GLabel, GSendAs, GThread, MailBackend, NotesMap } from './gmail/types';
 import { t, type StringKey } from './i18n';
 import { CATEGORY_LABEL, listParams, rowFromThread, stripSubjectPrefix, fullDate, type ThreadRow } from './model';
 import { getPrefs, onPrefs, setPrefs, type PanelId } from './prefs';
@@ -667,6 +667,11 @@ export function pollChanges(): Promise<number> {
     return mailVersion;
   })();
   return checking;
+}
+
+/** The mailbox's history id as of the last check (undefined before the first one). */
+export function currentHistoryId(): string | undefined {
+  return historyId;
 }
 
 /** Looks for changes right away (a push said new mail arrived), skipping the usual few seconds between checks. */
@@ -1500,12 +1505,39 @@ function carryAttachments(key: number, msg: ParsedMessage, html: string, files: 
   return out;
 }
 
-export async function openDraft(threadId: string) {
+/** The drafts list, kept a minute: opening several drafts in a row needn't list them all each time. */
+let draftList: { at: number; list: Promise<GDraft[]> } | undefined;
+
+function draftsFor(threadId: string): Promise<GDraft | undefined> {
+  const recent = draftList && Date.now() - draftList.at < 60_000;
+  if (!recent) draftList = { at: Date.now(), list: api.listDrafts() };
+  const mine = draftList!;
+  return mine.list.then(
+    (list) => {
+      const d = list.find((x) => x.message.threadId === threadId);
+      // Not in a list from a moment ago: it may be newer than the list.
+      return d || !recent ? d : ((draftList = undefined), draftsFor(threadId));
+    },
+    (e) => {
+      if (draftList === mine) draftList = undefined;
+      throw e;
+    }
+  );
+}
+
+export async function openDraft(threadId: string, again = false): Promise<void> {
   try {
-    const drafts = await api.listDrafts();
-    const d = drafts.find((x) => x.message.threadId === threadId);
+    const d = await draftsFor(threadId);
     if (!d) return go(threadHash(state.route as MailRoute, threadId));
-    const full = await api.getDraft(d.id);
+    let full: GDraft;
+    try {
+      full = await api.getDraft(d.id);
+    } catch (e) {
+      // Sent or deleted since the list was read (on another device, say): read it again once.
+      if (again || (e as { status?: number }).status !== 404) throw e;
+      draftList = undefined;
+      return openDraft(threadId, true);
+    }
     const m = parseMessage(full.message);
     const thread = await api.getThread(threadId, 'metadata');
     const isReply = (thread.messages?.length ?? 1) > 1;
@@ -1627,6 +1659,7 @@ export async function discardCompose() {
   if (id) {
     try {
       await api.deleteDraft(id);
+      draftList = undefined;
       toast(t('toast.draftDiscarded'));
       refresh(true);
     } catch (e) {
@@ -1693,6 +1726,7 @@ export async function sendCompose() {
       sent = await api.sendDraft(draftId);
     } else sent = await api.send(raw, c.threadId);
     dismissToast(sendingId);
+    draftList = undefined;
     haptic('success');
     const r = state.route;
     toast(t('toast.sent'), {
