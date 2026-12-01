@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { config } from '../config';
-import { b64urlToBase64, displayName, type Attachment, type ParsedMessage } from '../gmail/mime';
+import { b64urlToBase64, displayName, escapeHtml, type Attachment, type ParsedMessage } from '../gmail/mime';
 import { locale, t } from '../i18n';
 import { fullDate, labelColor, labelDisplayName, listDate, sizeLabel } from '../model';
 import { dropZone } from '../dnd';
@@ -47,7 +47,8 @@ async function fetchAttachment(a: Attachment): Promise<string> {
 async function openAttachment(a: Attachment, download: boolean) {
   try {
     const b64 = await fetchAttachment(a);
-    if (download || !/^(image\/|application\/pdf|text\/plain)/.test(a.mimeType)) {
+    // Only types that can't carry scripts open in a tab (as this site's own page). SVG and the rest download.
+    if (download || !/^(image\/(png|jpe?g|gif|webp|avif|bmp)|application\/pdf|text\/plain)$/i.test(a.mimeType.split(';')[0].trim())) {
       downloadBase64(b64, a.filename, a.mimeType);
       return;
     }
@@ -83,7 +84,7 @@ function unsubscribe(m: ParsedMessage) {
     openCompose('new', undefined, {
       to: [{ name: '', email: decodeURIComponent(u.pathname) }],
       subject: u.searchParams.get('subject') || 'unsubscribe',
-      html: `<div>${u.searchParams.get('body') || 'unsubscribe'}</div>`
+      html: `<div>${escapeHtml(u.searchParams.get('body') || 'unsubscribe')}</div>`
     });
   }
 }

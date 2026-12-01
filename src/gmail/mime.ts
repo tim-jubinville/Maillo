@@ -272,6 +272,36 @@ export function textToHtml(text: string): string {
   return `<div style="white-space:pre-wrap;font-family:inherit">${linked}</div>`;
 }
 
+const HELD = 'data-mm-src';
+
+/**
+ * Remote images in quoted mail inside a draft: kept aside while the draft is being edited (opening it must not
+ * load them, as reading the original wouldn't without permission), and put back before it's saved or sent.
+ */
+export function holdQuotedImages(html: string): string {
+  if (!/<img/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, 'text/html');
+  let held = false;
+  doc.body.querySelectorAll('.gmail_quote img, blockquote img').forEach((img) => {
+    const src = img.getAttribute('src') ?? '';
+    if (!/^(https?:)?\/\//i.test(src.trim())) return;
+    img.setAttribute(HELD, src);
+    img.removeAttribute('src');
+    const set = img.getAttribute('srcset');
+    if (set !== null) {
+      img.setAttribute(`${HELD}set`, set);
+      img.removeAttribute('srcset');
+    }
+    held = true;
+  });
+  return held ? doc.body.innerHTML : html;
+}
+
+export function releaseQuotedImages(html: string): string {
+  if (!html.includes(HELD)) return html;
+  return html.replace(/<img\b[^>]*>/gi, (tag) => tag.replace(/(\s)data-mm-src(set)?=/gi, '$1src$2='));
+}
+
 export function htmlToText(html: string): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   doc.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
@@ -314,9 +344,14 @@ function encodeFilename(name: string): string {
     : `filename="${name}"`;
 }
 
+/** A header value on one line: a line break in a name, filename or id must not start a header of its own. */
+function oneLine(s: string): string {
+  return s.replace(/[\x00-\x1f\x7f]+/g, ' ').trim();
+}
+
 export function buildMime(o: Outgoing): string {
   const lines: string[] = [];
-  const hdr = (k: string, v: string) => v && lines.push(`${k}: ${v}`);
+  const hdr = (k: string, v: string) => v && lines.push(`${k}: ${oneLine(v)}`);
   hdr('From', formatAddress(o.from));
   hdr('To', o.to.map(formatAddress).join(', '));
   hdr('Cc', o.cc.map(formatAddress).join(', '));
@@ -344,9 +379,9 @@ export function buildMime(o: Outgoing): string {
   // Inline images are only sent when the body still links to them.
   const inline = o.attachments.filter((a) => a.contentId && o.html.includes(`cid:${a.contentId}`));
   const part = (a: OutgoingAttachment, disposition: 'inline' | 'attachment') => [
-    `Content-Type: ${a.mimeType || 'application/octet-stream'}; name="${a.filename.replace(/"/g, '')}"`,
-    `Content-Disposition: ${disposition}; ${encodeFilename(a.filename)}`,
-    ...(a.contentId ? [`Content-ID: <${a.contentId.replace(/[<>\r\n]/g, '')}>`] : []),
+    `Content-Type: ${/^[\w.+-]+\/[\w.+-]+$/.test(a.mimeType) ? a.mimeType : 'application/octet-stream'}; name="${oneLine(a.filename).replace(/["\\]/g, '')}"`,
+    `Content-Disposition: ${disposition}; ${encodeFilename(oneLine(a.filename))}`,
+    ...(a.contentId ? [`Content-ID: <${oneLine(a.contentId).replace(/[<>]/g, '')}>`] : []),
     'Content-Transfer-Encoding: base64',
     '',
     wrap76(a.base64)

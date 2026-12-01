@@ -470,7 +470,7 @@ export const gmailBackend: MailBackend = {
       includeSpamTrash: p.includeSpamTrash || undefined
     }),
   getThread: (id, format) =>
-    get<GThread>(`/threads/${id}`, {
+    get<GThread>(`/threads/${encodeURIComponent(id)}`, {
       format,
       metadataHeaders: format === 'metadata' ? META_HEADERS : undefined
     }),
@@ -494,16 +494,16 @@ export const gmailBackend: MailBackend = {
     }
   },
   modifyThread: async (id, add, remove) => {
-    await post(`/threads/${id}/modify`, { addLabelIds: add, removeLabelIds: remove });
+    await post(`/threads/${encodeURIComponent(id)}/modify`, { addLabelIds: add, removeLabelIds: remove });
   },
   trashThread: async (id) => {
-    await post(`/threads/${id}/trash`);
+    await post(`/threads/${encodeURIComponent(id)}/trash`);
   },
   untrashThread: async (id) => {
-    await post(`/threads/${id}/untrash`);
+    await post(`/threads/${encodeURIComponent(id)}/untrash`);
   },
-  getAttachment: async (mid, aid) => (await get<{ data: string }>(`/messages/${mid}/attachments/${aid}`)).data,
-  getRawMessage: async (mid) => (await get<GMessage>(`/messages/${mid}`, { format: 'raw' })).raw ?? '',
+  getAttachment: async (mid, aid) => (await get<{ data: string }>(`/messages/${encodeURIComponent(mid)}/attachments/${encodeURIComponent(aid)}`)).data,
+  getRawMessage: async (mid) => (await get<GMessage>(`/messages/${encodeURIComponent(mid)}`, { format: 'raw' })).raw ?? '',
   send: (raw, threadId) => post<GMessage>('/messages/send', { raw, threadId }),
   listDrafts: async () => {
     const out: GDraft[] = [];
@@ -515,11 +515,11 @@ export const gmailBackend: MailBackend = {
     } while (pageToken && out.length < 2000);
     return out;
   },
-  getDraft: (id) => get<GDraft>(`/drafts/${id}`, { format: 'full' }),
+  getDraft: (id) => get<GDraft>(`/drafts/${encodeURIComponent(id)}`, { format: 'full' }),
   createDraft: (raw, threadId) => post<GDraft>('/drafts', { message: { raw, threadId } }),
   updateDraft: (id, raw, threadId) =>
     request<GDraft>(`${GMAIL}/drafts/${id}`, { method: 'PUT', body: JSON.stringify({ id, message: { raw, threadId } }) }),
-  deleteDraft: (id) => request<void>(`${GMAIL}/drafts/${id}`, { method: 'DELETE' }),
+  deleteDraft: (id) => request<void>(`${GMAIL}/drafts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   sendDraft: (id) => post<GMessage>('/drafts/send', { id }),
   listSendAs: async () => (await get<{ sendAs?: GSendAs[] }>('/settings/sendAs')).sendAs ?? [],
   updateSendAs: (email, patch) =>

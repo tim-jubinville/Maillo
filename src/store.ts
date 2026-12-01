@@ -8,6 +8,7 @@ import {
   displayName,
   escapeHtml,
   parseMessage,
+  releaseQuotedImages,
   strToB64url,
   textToHtml,
   type Address,
@@ -1522,7 +1523,7 @@ export function updateCompose(patch: Partial<ComposeState>) {
 
 function outgoing(c: ComposeState) {
   const sa = state.sendAs.find((s) => s.sendAsEmail === c.from);
-  const html = `<div dir="auto">${c.html}${c.quoted ? `<br>${c.quoted}` : ''}</div>`;
+  const html = `<div dir="auto">${releaseQuotedImages(c.html)}${c.quoted ? `<br>${c.quoted}` : ''}</div>`;
   return buildMime({
     // Like Gmail: without a name set on the address, send under the account's own name.
     from: { name: sa?.displayName || state.meName || '', email: c.from },
