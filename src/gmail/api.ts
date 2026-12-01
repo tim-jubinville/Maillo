@@ -1,6 +1,7 @@
 import { locale } from '../i18n';
 import { config } from '../config';
 import { currentToken, dropSession } from '../auth';
+import { b64urlToBytes } from './mime';
 import type {
   CalendarEvent,
   ContactCard,
@@ -111,6 +112,12 @@ function retryDelay(res: Response, attempt: number): number {
   return 800 * 2 ** attempt + Math.random() * 400;
 }
 
+/** Whether doing a request twice leaves the same result as doing it once. */
+function repeatable(url: string, method = 'GET'): boolean {
+  if (method !== 'POST') return true;
+  return url === BATCH || /\/(modify|trash|untrash)$/.test(url);
+}
+
 async function request<T>(url: string, init: RequestInit & { query?: Query; units?: number } = {}, attempt = 0): Promise<T> {
   const token = currentToken();
   if (!token) throw new AuthRequired();
@@ -141,7 +148,9 @@ async function request<T>(url: string, init: RequestInit & { query?: Query; unit
     }
   }
   const limited = isRateLimit(res.status, reason || msg);
-  if ((limited || res.status >= 500) && attempt < 4) {
+  // A server error can come after Google already did the work: retrying a send, or creating a draft or
+  // label, could do it twice. Those are retried only when rate-limited (refused before anything happened).
+  if ((limited || (res.status >= 500 && repeatable(url, init.method))) && attempt < 4) {
     await new Promise((r) => setTimeout(r, retryDelay(res, attempt)));
     return request<T>(url, init, attempt + 1);
   }
@@ -235,6 +244,22 @@ export function parseBatch(text: string): Map<string, { status: number; body: un
     out.set(id, { status: Number(st[1]), body });
   }
   return out;
+}
+
+const UPLOAD = 'https://gmail.googleapis.com/upload/gmail/v1/users/me';
+
+/** Messages past a few MB don't fit in a JSON request; Google's upload endpoint takes them up to 35 MB. */
+const big = (raw: string) => raw.length > 3_500_000;
+
+/** Sends a message (raw, base64url) through the upload endpoint, as the email itself plus the request's JSON. */
+function upload<T>(method: 'POST' | 'PUT', path: string, meta: unknown, raw: string, units: number): Promise<T> {
+  const boundary = 'maillo_' + crypto.getRandomValues(new Uint32Array(2)).join('');
+  const body = new Blob([
+    `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${boundary}\r\nContent-Type: message/rfc822\r\n\r\n`,
+    b64urlToBytes(raw) as BlobPart,
+    `\r\n--${boundary}--`
+  ]);
+  return request<T>(UPLOAD + path, { method, body, units, query: { uploadType: 'multipart' }, headers: { 'Content-Type': `multipart/related; boundary=${boundary}` } });
 }
 
 const get = <T>(path: string, query?: Query) => request<T>(GMAIL + path, { query });
@@ -502,9 +527,9 @@ export const gmailBackend: MailBackend = {
   untrashThread: async (id) => {
     await post(`/threads/${id}/untrash`);
   },
-  getAttachment: async (mid, aid) => (await get<{ data: string }>(`/messages/${mid}/attachments/${aid}`)).data,
-  getRawMessage: async (mid) => (await get<GMessage>(`/messages/${mid}`, { format: 'raw' })).raw ?? '',
-  send: (raw, threadId) => post<GMessage>('/messages/send', { raw, threadId }),
+  getAttachment: async (mid, aid) => (await get<{ data: string }>(`/messages/${encodeURIComponent(mid)}/attachments/${encodeURIComponent(aid)}`)).data,
+  getRawMessage: async (mid) => (await get<GMessage>(`/messages/${encodeURIComponent(mid)}`, { format: 'raw' })).raw ?? '',
+  send: (raw, threadId) => (big(raw) ? upload<GMessage>('POST', '/messages/send', { threadId }, raw, 100) : post<GMessage>('/messages/send', { raw, threadId })),
   listDrafts: async () => {
     const out: GDraft[] = [];
     let pageToken: string | undefined;
@@ -515,11 +540,14 @@ export const gmailBackend: MailBackend = {
     } while (pageToken && out.length < 2000);
     return out;
   },
-  getDraft: (id) => get<GDraft>(`/drafts/${id}`, { format: 'full' }),
-  createDraft: (raw, threadId) => post<GDraft>('/drafts', { message: { raw, threadId } }),
+  getDraft: (id) => get<GDraft>(`/drafts/${encodeURIComponent(id)}`, { format: 'full' }),
+  createDraft: (raw, threadId) =>
+    big(raw) ? upload<GDraft>('POST', '/drafts', { message: { threadId } }, raw, 10) : post<GDraft>('/drafts', { message: { raw, threadId } }),
   updateDraft: (id, raw, threadId) =>
-    request<GDraft>(`${GMAIL}/drafts/${id}`, { method: 'PUT', body: JSON.stringify({ id, message: { raw, threadId } }) }),
-  deleteDraft: (id) => request<void>(`${GMAIL}/drafts/${id}`, { method: 'DELETE' }),
+    big(raw)
+      ? upload<GDraft>('PUT', `/drafts/${encodeURIComponent(id)}`, { id, message: { threadId } }, raw, 15)
+      : request<GDraft>(`${GMAIL}/drafts/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ id, message: { raw, threadId } }) }),
+  deleteDraft: (id) => request<void>(`${GMAIL}/drafts/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   sendDraft: (id) => post<GMessage>('/drafts/send', { id }),
   listSendAs: async () => (await get<{ sendAs?: GSendAs[] }>('/settings/sendAs')).sendAs ?? [],
   updateSendAs: (email, patch) =>

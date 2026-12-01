@@ -681,11 +681,16 @@ function startPolling() {
   pollTimer = window.setInterval(() => {
     if (document.visibilityState === 'visible') pollTick();
   }, 45_000);
+  // start() runs again after signing in again or coming back online: listen only once.
+  if (pollListening) return;
+  pollListening = true;
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') pollTick();
   });
   window.addEventListener('online', () => pollTick());
 }
+
+let pollListening = false;
 
 export async function loadLabels() {
   try {
@@ -1547,6 +1552,13 @@ let saving: Promise<void> | null = null;
 /** Each compose window's draft, kept even after the window closes (a save can finish after Send). */
 const draftIds = new Map<number, string>();
 
+/** What each compose window's draft held when it was last saved. */
+const savedSigs = new Map<number, string>();
+
+function draftSignature(c: ComposeState): string {
+  return JSON.stringify([c.from, c.to, c.cc, c.bcc, c.subject, c.html, c.quoted, c.threadId, c.attachments.map((a) => [a.id, a.size, a.loading])]);
+}
+
 function draftOf(c: ComposeState): string | undefined {
   return c.draftId ?? draftIds.get(c.key);
 }
@@ -1563,6 +1575,9 @@ export async function saveDraft(): Promise<void> {
     if (state.compose?.key !== cur.key) return;
     return saveDraft();
   }
+  // Nothing changed since the last save: don't upload the whole message (and its files) again.
+  const sig = draftSignature(cur);
+  if (draftOf(cur) && savedSigs.get(cur.key) === sig) return;
   const raw = strToB64url(outgoing(cur));
   updateCompose({ status: 'saving' });
   saving = (async () => {
@@ -1570,6 +1585,7 @@ export async function saveDraft(): Promise<void> {
       const known = draftOf(cur);
       const d = known ? await api.updateDraft(known, raw, cur.threadId) : await api.createDraft(raw, cur.threadId);
       draftIds.set(cur.key, d.id);
+      savedSigs.set(cur.key, sig);
       if (state.compose?.key === cur.key) updateCompose({ draftId: d.id, status: 'saved' });
     } catch (e) {
       if (state.compose?.key === cur.key) updateCompose({ status: 'error' });

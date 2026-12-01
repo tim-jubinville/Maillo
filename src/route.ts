@@ -34,10 +34,25 @@ export interface SettingsRoute {
 
 export type Route = MailRoute | SettingsRoute;
 
+/** A malformed escape (a stray "%" in a link) must not stop Maillo from starting. */
+function decode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
+}
+
+/** Gmail's conversation ids (and the demo's): anything else in the address is ignored, never sent to Google. */
+const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
 export function parseHash(hash = location.hash): Route {
-  const parts = hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
-  const tIdx = parts.indexOf('t');
-  const thread = tIdx >= 0 ? parts[tIdx + 1] : undefined;
+  const parts = hash.replace(/^#\/?/, '').split('/').map(decode);
+  // The conversation marker follows the list part: #/inbox/t/…, #/inbox/social/t/…, #/label/X/t/…, #/search/q/t/…
+  const fixed = parts[0] === 'label' || parts[0] === 'search';
+  const tIdx = !fixed && parts[1] === 't' ? 1 : parts[2] === 't' ? 2 : -1;
+  const id = tIdx >= 0 ? parts[tIdx + 1] : undefined;
+  const thread = id && THREAD_ID.test(id) ? id : undefined;
   const head = tIdx >= 0 ? parts.slice(0, tIdx) : parts;
   const [a, b] = head;
   if (a === 'settings') {

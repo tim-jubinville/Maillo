@@ -131,18 +131,48 @@ function with_account(string $dir, string $email, callable $fn)
 function pending_note(string $file, string $historyId): void
 {
     $id = preg_match('/^\d+$/', $historyId) ? $historyId : '';
-    $old = is_file($file) ? trim((string) @file_get_contents($file)) : '';
+    // Notes arrive in bursts: lock while reading and writing so a lower id never replaces a higher one.
+    for ($try = 0; ; $try++) {
+        $fh = @fopen($file, 'c+');
+        if (!$fh) {
+            return;
+        }
+        flock($fh, LOCK_EX);
+        // take_pending() may have moved the file away while this waited for the lock: open the new one.
+        clearstatcache(true, $file);
+        $here = @stat($file);
+        if ($try >= 3 || ($here && $here['ino'] === fstat($fh)['ino'])) {
+            break;
+        }
+        flock($fh, LOCK_UN);
+        fclose($fh);
+    }
+    $old = trim((string) stream_get_contents($fh));
     if ($old !== '' && ($id === '' || (int) $old > (int) $id)) {
         $id = $old;
     }
-    @file_put_contents($file, $id, LOCK_EX);
+    ftruncate($fh, 0);
+    rewind($fh);
+    fwrite($fh, $id);
+    fflush($fh);
+    flock($fh, LOCK_UN);
+    fclose($fh);
 }
 
 /** Takes the note, if there is one: its history id ('' when unknown), or null when there's none. */
 function take_pending(string $file): ?string
 {
     $taken = $file . '.taken';
-    if (!@rename($file, $taken)) {
+    // Under the note's lock, so a note being written lands before the move, not in the moved file.
+    $fh = is_file($file) ? @fopen($file, 'c+') : false;
+    if (!$fh) {
+        return null;
+    }
+    flock($fh, LOCK_EX);
+    $moved = @rename($file, $taken);
+    flock($fh, LOCK_UN);
+    fclose($fh);
+    if (!$moved) {
         return null;
     }
     $id = trim((string) @file_get_contents($taken));
@@ -547,24 +577,38 @@ function new_mail(string $token, array &$a, string $upTo): array
     if ($start === '') {
         return [];
     }
-    [$code, $res] = http_get(GMAIL . '/history?' . http_build_query(['startHistoryId' => $start, 'historyTypes' => 'messageAdded', 'maxResults' => 100]), ['Authorization: Bearer ' . $token]);
-    if ($code === 404) {
-        // Too far back (Google keeps about a week): start over from now.
-        return [];
-    }
-    if ($code !== 200 || !is_array($res)) {
-        $a['historyId'] = $start;
-        if ($code === 401) {
-            // The cached access token stopped working: get a new one next time.
-            unset($a['at'], $a['atExp']);
+    // A burst can fill more than one page: read up to five (500 changes), then carry on from the newest.
+    $history = [];
+    $page = '';
+    for ($n = 0; $n < 5; $n++) {
+        $q = ['startHistoryId' => $start, 'historyTypes' => 'messageAdded', 'maxResults' => 100] + ($page !== '' ? ['pageToken' => $page] : []);
+        [$code, $res] = http_get(GMAIL . '/history?' . http_build_query($q), ['Authorization: Bearer ' . $token]);
+        if ($code === 404) {
+            // Too far back (Google keeps about a week): start over from now.
+            return [];
         }
-        return [];
-    }
-    if (!empty($res['historyId']) && (int) $res['historyId'] > (int) $a['historyId']) {
-        $a['historyId'] = (string) $res['historyId'];
+        if ($code !== 200 || !is_array($res)) {
+            if ($n > 0) {
+                break;
+            }
+            $a['historyId'] = $start;
+            if ($code === 401) {
+                // The cached access token stopped working: get a new one next time.
+                unset($a['at'], $a['atExp']);
+            }
+            return [];
+        }
+        if (!empty($res['historyId']) && (int) $res['historyId'] > (int) $a['historyId']) {
+            $a['historyId'] = (string) $res['historyId'];
+        }
+        $history = array_merge($history, (array) ($res['history'] ?? []));
+        $page = (string) ($res['nextPageToken'] ?? '');
+        if ($page === '') {
+            break;
+        }
     }
     $ids = [];
-    foreach ((array) ($res['history'] ?? []) as $h) {
+    foreach ($history as $h) {
         foreach ((array) ($h['messagesAdded'] ?? []) as $m) {
             $msg = $m['message'] ?? [];
             $labels = (array) ($msg['labelIds'] ?? []);
@@ -578,16 +622,22 @@ function new_mail(string $token, array &$a, string $upTo): array
     $ids = array_slice(array_values($ids), -10);
     $out = [];
     foreach ($ids as $i => $m) {
-        $a['seen'][] = $m['id'];
         // Details for the last few only: more than three become one summary notification.
         if ($i < count($ids) - 4) {
+            $a['seen'][] = $m['id'];
             $out[] = $m + ['from' => '', 'fromEmail' => '', 'subject' => '', 'snippet' => '', 'date' => time()];
             continue;
         }
         [$c, $msg] = http_get(GMAIL . '/messages/' . rawurlencode($m['id']) . '?' . http_build_query(['format' => 'metadata', 'metadataHeaders' => 'From']) . '&metadataHeaders=Subject', ['Authorization: Bearer ' . $token]);
+        if ($c === 404) {
+            // Gone already (deleted or moved by a filter): nothing to announce.
+            $a['seen'][] = $m['id'];
+            continue;
+        }
         if ($c !== 200 || !is_array($msg)) {
             continue;
         }
+        $a['seen'][] = $m['id'];
         $from = header_value((array) ($msg['payload']['headers'] ?? []), 'From');
         preg_match('/<([^>]+)>/', $from, $em);
         $out[] = array_merge($m, [

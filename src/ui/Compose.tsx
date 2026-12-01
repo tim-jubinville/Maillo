@@ -39,7 +39,9 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
 
   const scheduleSave = () => {
     clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => saveDraft(), 2500);
+    // Each save uploads the whole message: with large files attached, save less often.
+    const heavy = (getState().compose?.attachments ?? []).reduce((n, a) => n + a.size, 0) > 2 * 1024 * 1024;
+    saveTimer.current = window.setTimeout(() => saveDraft(), heavy ? 15_000 : 2500);
   };
 
   const patch = (p: Partial<ComposeState>) => {
