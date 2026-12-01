@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { AiError, aiErrorText } from '../ai';
-import { summarize, type Summary } from '../aiTasks';
+import type { Summary } from '../aiTasks';
 import type { Address, ParsedMessage } from '../gmail/mime';
 import { t } from '../i18n';
 import { AiButton, AiIcon } from './AiButton';
@@ -38,7 +38,7 @@ async function run(threadId: string, msgs: ParsedMessage[], owner: Address) {
   entries.set(threadId, { status: 'loading', lastId });
   emit();
   try {
-    entries.set(threadId, { status: 'done', lastId, data: await summarize(msgs, owner) });
+    entries.set(threadId, { status: 'done', lastId, data: await (await import('../aiTasks')).summarize(msgs, owner) });
   } catch (e) {
     entries.set(threadId, { status: 'error', lastId, error: e instanceof AiError ? e.message : 'unavailable', detail: e instanceof AiError ? e.detail : undefined });
   }

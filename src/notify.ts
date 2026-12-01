@@ -1,6 +1,5 @@
 import { playChime } from './chime';
 import { config, isNative } from './config';
-import { deliverDemoMail } from './gmail/demo';
 import { decodeEntities, displayName, header, parseAddress } from './gmail/mime';
 import type { GThread, ListThreadsParams } from './gmail/types';
 import { t } from './i18n';
@@ -295,8 +294,12 @@ export function initNotifier() {
         const demo = window.setInterval(() => {
           if (!getPrefs().notify.enabled) return;
           clearInterval(demo);
-          deliverDemoMail();
-          check().catch(() => undefined);
+          import('./gmail/demo')
+            .then((m) => {
+              m.deliverDemoMail();
+              return check();
+            })
+            .catch(() => undefined);
         }, 20_000);
       }
     }

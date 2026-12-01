@@ -5,8 +5,10 @@ import { locale, t } from '../i18n';
 import { getPrefs, setPrefs } from '../prefs';
 import { api, setState, toast, type AppState } from '../store';
 import { CIcon, type ColorIconName } from './ColorIcons';
-import { ContactsPanel } from './ContactsPanel';
-import { Stickies } from './Stickies';
+import { lazy } from './lazy';
+
+const ContactsPanel = lazy(() => import('./ContactsPanel').then((m) => m.ContactsPanel));
+const Stickies = lazy(() => import('./Stickies').then((m) => m.Stickies));
 import { Icon } from './Icon';
 
 export function SidePanel({ s, p = s.panel!, sheet }: { s: AppState; p?: NonNullable<AppState['panel']>; sheet?: boolean }) {

@@ -2,7 +2,6 @@ import { useEffect, useState } from 'preact/hooks';
 import { config, isAllowedAccount, setup } from './config';
 import { currentToken, hadServerSession, hasServerSession, lastingSignIn, onAuthChange, prepareAuth, rememberAccount, rememberedAccount, renewFromServer, signIn, signOut, tokenExpiresSoon } from './auth';
 import { AuthRequired, gmailBackend, pool, quotaHeadroom, RateLimited } from './gmail/api';
-import { demoBackend } from './gmail/demo';
 import {
   buildMime,
   displayName,
@@ -27,7 +26,19 @@ import { clearCache, getThread as cachedThread, openCache, putThread, saveMeta, 
 import { checkForUpdate } from './updates';
 import { CATEGORIES, go, listHash, parseHash, threadHash, type Category, type MailRoute, type Route } from './route';
 
-export const api: MailBackend = config.demo ? demoBackend : gmailBackend;
+/** Demo mode's sample mailbox, loaded only in demo mode: every call waits for it the first time. */
+function demoApi(): MailBackend {
+  const load = () => import('./gmail/demo').then((m) => m.demoBackend);
+  return new Proxy({} as MailBackend, {
+    get: (_, k) => {
+      if (k === 'demo') return true;
+      if (typeof k !== 'string' || k === 'then') return undefined;
+      return (...args: unknown[]) => load().then((b) => (b[k as keyof MailBackend] as (...x: unknown[]) => unknown)(...args));
+    }
+  });
+}
+
+export const api: MailBackend = config.demo ? demoApi() : gmailBackend;
 
 export interface Toast {
   id: number;

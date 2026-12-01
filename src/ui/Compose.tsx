@@ -8,12 +8,16 @@ import { sizeLabel } from '../model';
 import { closeCompose, discardCompose, getState, saveDraft, sendCompose, signatureBlock, signatureHtml, toast, updateCompose, type AppState, type ComposeState } from '../store';
 import { aiActionsOn } from '../ai';
 import { AiButton } from './AiButton';
-import { DraftPanel, ProofreadPanel, type AiPanel } from './ComposeAi';
+import type { AiPanel } from './ComposeAi';
+import { lazy } from './lazy';
 import { popInCompose, popOutCompose } from './Popout';
 import { Avatar } from './common';
 import { Icon } from './Icon';
 
 const EMAIL = /^[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+$/;
+
+const ProofreadPanel = lazy(() => import('./ComposeAi').then((m) => m.ProofreadPanel));
+const DraftPanel = lazy(() => import('./ComposeAi').then((m) => m.DraftPanel));
 
 export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
   const editor = useRef<HTMLDivElement>(null);

@@ -10,7 +10,7 @@ import { dropZone, endDrag, startLabelDrag } from '../dnd';
 import { Compose } from './Compose';
 import { composeInWindow, PopoutWindow } from './Popout';
 import { SearchBox } from './SearchBox';
-import { SetupWizard } from './SetupWizard';
+import { lazy, preloadLazy } from './lazy';
 import { layoutVars, Splitter } from './Splitter';
 import { CIcon, ColorSprite, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
@@ -19,7 +19,9 @@ import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
 import { ReadingPane } from './ReadingPane';
 import { inInbox, PileBar } from './Piles';
-import { Settings } from './Settings';
+
+const SetupWizard = lazy(() => import('./SetupWizard').then((m) => m.SetupWizard));
+const Settings = lazy(() => import('./Settings').then((m) => m.Settings));
 import { PanelBody, SidePanel } from './SidePanel';
 import { ThreadList } from './ThreadList';
 
@@ -27,6 +29,10 @@ export function App() {
   const s = useApp();
   useShortcuts(s);
   const unread = s.phase === 'ready' ? s.counts.INBOX ?? 0 : 0;
+  const ready = s.phase === 'ready';
+  useEffect(() => {
+    if (ready) preloadLazy();
+  }, [ready]);
   useEffect(() => {
     document.title = unread ? `(${unread > 999 ? '999+' : unread}) ${config.appName}` : config.appName;
   }, [unread]);
