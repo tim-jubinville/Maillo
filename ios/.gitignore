@@ -14,3 +14,6 @@ App/App/config.xml
 
 # Personal signing settings
 local.xcconfig
+
+# Finder duplicates ("file 2.ext")
+* 2.*
