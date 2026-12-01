@@ -116,6 +116,10 @@ if (($action === 'set_key' || $action === 'remove_key') && in_array(key_info($cf
     fail(409, 'key_fixed');
 }
 
+if ($action === 'set_key' || $action === 'remove_key') {
+    require_admin($cfg, $email);
+}
+
 if ($action === 'set_key') {
     $key = trim((string) ($_POST['key'] ?? ''));
     if (!preg_match('/^[A-Za-z0-9_\-]{20,200}$/', $key)) {

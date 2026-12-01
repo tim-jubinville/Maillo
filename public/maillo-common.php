@@ -115,6 +115,9 @@ function read_config(string $root): array
             return is_string($id) && preg_match('/^[0-9A-Za-z\-]+\.apps\.googleusercontent\.com$/', trim($id)) ? trim($id) : '';
         }, is_array($c['nativeClientIds'] ?? null) ? $c['nativeClientIds'] : []))),
         'accounts' => clean_list($c['allowedAccounts'] ?? []),
+        // Who may change the install itself (updates, logo, stored secrets): adminAccounts, else the accounts
+        // listed one by one in allowedAccounts. Installs that only list domains keep letting everyone in them.
+        'admins' => clean_list($c['adminAccounts'] ?? []) ?: clean_list($c['allowedAccounts'] ?? []),
         'domains' => array_map(function ($d) {
             return ltrim($d, '@');
         }, clean_list($c['allowedDomains'] ?? [])),
@@ -254,6 +257,47 @@ function authorize(array $cfg, array $alsoClients = []): string
     return check_account($cfg, $token, $alsoClients);
 }
 
+/** Stops the request unless the account may change the install (see 'admins' in read_config()). */
+function require_admin(array $cfg, string $email): void
+{
+    if ($cfg['admins'] && !in_array(strtolower($email), $cfg['admins'], true)) {
+        fail(403, 'not_admin');
+    }
+}
+
+/**
+ * Accounts already checked, by a hash of their token, until the token expires (at most 10 minutes): asking
+ * Google twice on every request to Maillo's server made each one slower. Kept in .maillo-auth.php.
+ */
+function token_cache(string $file, string $key, ?array $put = null): ?array
+{
+    $fh = @fopen($file, 'c+');
+    if (!$fh) {
+        return null;
+    }
+    flock($fh, $put === null ? LOCK_SH : LOCK_EX);
+    $raw = (string) stream_get_contents($fh);
+    $data = preg_match('/^<\?php \/\/ (\{.*\})$/s', $raw, $m) ? json_decode($m[1], true) : null;
+    $data = is_array($data) ? $data : [];
+    $now = time();
+    $hit = isset($data[$key]) && (int) ($data[$key]['until'] ?? 0) > $now ? $data[$key] : null;
+    if ($put !== null) {
+        $data = array_filter($data, function ($e) use ($now) {
+            return (int) ($e['until'] ?? 0) > $now;
+        });
+        $data[$key] = $put;
+        $data = array_slice($data, -200, null, true);
+        ftruncate($fh, 0);
+        rewind($fh);
+        // A PHP file whose only line is a comment: shows nothing if it's ever requested.
+        fwrite($fh, '<?php // ' . json_encode($data, JSON_HEX_TAG | JSON_HEX_QUOT));
+        fflush($fh);
+    }
+    flock($fh, LOCK_UN);
+    fclose($fh);
+    return $hit;
+}
+
 /** Checks that an access token was issued to this install's client, for an allowed account; returns the address. */
 function check_account(array $cfg, string $token, array $alsoClients = []): string
 {
@@ -263,6 +307,27 @@ function check_account(array $cfg, string $token, array $alsoClients = []): stri
     if (!$cfg['accounts'] && !$cfg['domains']) {
         fail(403, 'no_allowed_accounts');
     }
+    $cacheFile = dirname(__FILE__) . '/.maillo-auth.php';
+    $key = hash('sha256', $token);
+    $known = array_merge([$cfg['clientId']], $alsoClients);
+    $hit = token_cache($cacheFile, $key);
+    if ($hit && in_array((string) ($hit['aud'] ?? ''), $known, true)) {
+        $email = (string) $hit['email'];
+    } else {
+        $email = verify_token($cfg, $token, $alsoClients, $aud, $ttl);
+        token_cache($cacheFile, $key, ['email' => $email, 'aud' => $aud, 'until' => time() + max(0, min(600, $ttl - 30))]);
+    }
+    // The allowed list is checked every time: it may have changed since the token was cached.
+    $domain = substr((string) strrchr($email, '@'), 1);
+    if (!in_array($email, $cfg['accounts'], true) && !in_array($domain, $cfg['domains'], true)) {
+        fail(403, 'not_allowed');
+    }
+    return $email;
+}
+
+/** Asks Google who a token belongs to; fails the request unless it's this install's (or the iOS app's) client. */
+function verify_token(array $cfg, string $token, array $alsoClients, ?string &$audOut, ?int &$ttl): string
+{
     [$code, $info] = http_get('https://oauth2.googleapis.com/tokeninfo?access_token=' . rawurlencode($token));
     $aud = is_array($info) ? (string) ($info['aud'] ?? $info['azp'] ?? '') : '';
     $known = hash_equals($cfg['clientId'], $aud);
@@ -277,9 +342,7 @@ function check_account(array $cfg, string $token, array $alsoClients = []): stri
     if ($code !== 200 || $email === '') {
         fail(401, 'invalid_token');
     }
-    $domain = substr((string) strrchr($email, '@'), 1);
-    if (!in_array($email, $cfg['accounts'], true) && !in_array($domain, $cfg['domains'], true)) {
-        fail(403, 'not_allowed');
-    }
+    $audOut = $aud;
+    $ttl = (int) ($info['expires_in'] ?? 0);
     return $email;
 }

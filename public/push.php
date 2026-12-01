@@ -806,6 +806,98 @@ function vapid_subject(): string
     return strpos($u, 'https://') === 0 ? $u : 'mailto:postmaster@example.com';
 }
 
+/* ---------- Pub/Sub's signed token (optional: pushServiceAccount) ---------- */
+
+/** A DER length. */
+function der_len(int $n): string
+{
+    if ($n < 128) {
+        return chr($n);
+    }
+    $b = ltrim(pack('N', $n), "\0");
+    return chr(0x80 | strlen($b)) . $b;
+}
+
+/** An RSA public key from Google's JSON key list (n, e) as PEM, for openssl. */
+function rsa_pem(string $n, string $e): string
+{
+    $int = function (string $b) {
+        $b = ltrim($b, "\0");
+        if ($b === '' || ord($b[0]) & 0x80) {
+            $b = "\0" . $b;
+        }
+        return "\x02" . der_len(strlen($b)) . $b;
+    };
+    $rsa = $int($n) . $int($e);
+    $rsa = "\x30" . der_len(strlen($rsa)) . $rsa;
+    $bits = "\x03" . der_len(strlen($rsa) + 1) . "\0" . $rsa;
+    $alg = hex2bin('300d06092a864886f70d0101010500');
+    $spki = "\x30" . der_len(strlen($alg) + strlen($bits)) . $alg . $bits;
+    return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($spki), 64, "\n") . "-----END PUBLIC KEY-----\n";
+}
+
+/** Google's current signing keys, kept for six hours in .maillo-push/google-keys.json. */
+function google_keys(string $dir, bool $fresh = false): array
+{
+    $file = $dir . '/google-keys.json';
+    $c = @json_decode((string) @file_get_contents($file), true);
+    if (!$fresh && is_array($c) && (int) ($c['at'] ?? 0) > time() - 6 * 3600 && is_array($c['keys'] ?? null)) {
+        return $c['keys'];
+    }
+    [$code, $res] = http_get('https://www.googleapis.com/oauth2/v3/certs');
+    $keys = [];
+    foreach ($code === 200 && is_array($res) ? (array) ($res['keys'] ?? []) : [] as $k) {
+        if (($k['kty'] ?? '') === 'RSA' && !empty($k['kid']) && !empty($k['n']) && !empty($k['e'])) {
+            $keys[(string) $k['kid']] = ['n' => (string) $k['n'], 'e' => (string) $k['e']];
+        }
+    }
+    if ($keys) {
+        @file_put_contents($file, json_encode(['at' => time(), 'keys' => $keys]), LOCK_EX);
+    }
+    return $keys;
+}
+
+/**
+ * With pushServiceAccount set, Pub/Sub must also sign each request (authenticated push): a Google-signed
+ * token for that service account, meant for this push address. A leaked key alone is then not enough.
+ */
+function pubsub_signed(string $dir, string $account, string $endpoint): bool
+{
+    $auth = (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+    if ($auth === '' && function_exists('getallheaders')) {
+        // Some hosts (PHP as CGI) only hand the header over this way.
+        foreach ((array) getallheaders() as $k => $v) {
+            if (strcasecmp((string) $k, 'Authorization') === 0) {
+                $auth = (string) $v;
+            }
+        }
+    }
+    if (!preg_match('/^Bearer\s+([A-Za-z0-9_\-]+)\.([A-Za-z0-9_\-]+)\.([A-Za-z0-9_\-]+)$/', $auth, $m)) {
+        return false;
+    }
+    $head = json_decode(unb64u($m[1]), true);
+    $claims = json_decode(unb64u($m[2]), true);
+    if (!is_array($head) || !is_array($claims) || ($head['alg'] ?? '') !== 'RS256' || empty($head['kid'])) {
+        return false;
+    }
+    $keys = google_keys($dir);
+    if (!isset($keys[$head['kid']])) {
+        // Google rotates its keys: look once more before refusing.
+        $keys = google_keys($dir, true);
+    }
+    $k = $keys[$head['kid']] ?? null;
+    if (!$k || openssl_verify($m[1] . '.' . $m[2], unb64u($m[3]), rsa_pem(unb64u($k['n']), unb64u($k['e'])), OPENSSL_ALGO_SHA256) !== 1) {
+        return false;
+    }
+    $now = time();
+    return in_array($claims['iss'] ?? '', ['accounts.google.com', 'https://accounts.google.com'], true)
+        && (int) ($claims['exp'] ?? 0) > $now - 60
+        && (int) ($claims['iat'] ?? $now) < $now + 300
+        && strtolower((string) ($claims['email'] ?? '')) === strtolower($account)
+        && !empty($claims['email_verified'])
+        && hash_equals($endpoint, (string) ($claims['aud'] ?? ''));
+}
+
 /* ---------- requests ---------- */
 
 $cfg = read_config($root);
@@ -876,6 +968,11 @@ if (isset($_GET['key'])) {
     $state = push_state($dir);
     if (!hash_equals($state['key'], (string) $_GET['key'])) {
         http_response_code(404);
+        exit;
+    }
+    $signer = strtolower(trim((string) ($cfg['raw']['pushServiceAccount'] ?? '')));
+    if ($signer !== '' && !pubsub_signed($dir, $signer, install_url() . 'push.php?key=' . $state['key'])) {
+        http_response_code(401);
         exit;
     }
     $body = json_decode((string) file_get_contents('php://input'), true);

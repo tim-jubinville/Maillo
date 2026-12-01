@@ -30,6 +30,11 @@ require __DIR__ . '/maillo-common.php';
 
 const COOKIE = 'maillo_session';
 const SESSION_DAYS = 180;
+// However often it's used, a session ends a year after sign-in; its cookie changes once a day.
+const SESSION_MAX_DAYS = 365;
+const ROTATE_EVERY = 86400;
+// After a change, the previous cookie still works this long (another tab may be renewing with it).
+const ROTATE_GRACE = 120;
 
 $root = __DIR__;
 $secretFile = $root . '/.maillo-oauth.php';
@@ -136,10 +141,37 @@ function read_session(string $dir): ?array
     }
     $file = session_path($dir, $sid);
     $data = is_file($file) ? include $file : null;
-    if (!is_array($data) || (int) ($data['used'] ?? 0) < time() - SESSION_DAYS * 86400) {
+    // A cookie replaced a moment ago: follow it to the session's new one.
+    if (is_array($data) && isset($data['next'])) {
+        $next = (string) $data['next'];
+        if ((int) ($data['until'] ?? 0) < time() || !preg_match('/^[a-f0-9]{64}$/', $next)) {
+            @unlink($file);
+            return null;
+        }
+        $sid = $next;
+        $file = session_path($dir, $sid);
+        $data = is_file($file) ? include $file : null;
+    }
+    if (!is_array($data) || (int) ($data['used'] ?? 0) < time() - SESSION_DAYS * 86400 || (int) ($data['created'] ?? 0) < time() - SESSION_MAX_DAYS * 86400) {
         return null;
     }
     return $data + ['sid' => $sid, 'file' => $file];
+}
+
+/** Gives the session a new cookie value (once a day), leaving the old one pointing to it for a moment. */
+function rotate_session(string $dir, array $s): array
+{
+    if ((int) ($s['rotated'] ?? $s['created'] ?? 0) > time() - ROTATE_EVERY) {
+        return $s;
+    }
+    $sid = bin2hex(random_bytes(32));
+    $file = session_path($dir, $sid);
+    $old = $s['file'];
+    $s['rotated'] = time();
+    write_session($file, $s);
+    // No account or token in it: push.php and "sign out everywhere" only look at real sessions.
+    write_session($old, ['next' => $sid, 'until' => time() + ROTATE_GRACE]);
+    return ['sid' => $sid, 'file' => $file] + $s;
 }
 
 function write_session(string $file, array $data): void
@@ -183,6 +215,11 @@ function prune(string $dir): void
     foreach (glob($dir . '/*.php') ?: [] as $f) {
         if (filemtime($f) < time() - SESSION_DAYS * 86400) {
             @unlink($f);
+        } elseif (filemtime($f) < time() - ROTATE_GRACE) {
+            $d = include $f;
+            if (is_array($d) && isset($d['next'])) {
+                @unlink($f);
+            }
         }
     }
 }
@@ -282,6 +319,7 @@ if ($action === 'token') {
         fail(403, 'not_allowed');
     }
     $s['used'] = time();
+    $s = rotate_session($sessionDir, $s);
     write_session($s['file'], $s);
     set_cookie($s['sid'], time() + SESSION_DAYS * 86400);
     out(200, [
@@ -322,7 +360,10 @@ if ($action === 'signout') {
 }
 
 if ($action === 'secret_status' || $action === 'set_secret' || $action === 'remove_secret') {
-    authorize($cfg);
+    $who = authorize($cfg);
+    if ($action !== 'secret_status') {
+        require_admin($cfg, $who);
+    }
     $fixed = in_array(secret_info($cfg, $secretFile)[1], ['config', 'environment'], true);
     if ($fixed && $action !== 'secret_status') {
         // Set in maillo-config.php or by the host: change it there.
