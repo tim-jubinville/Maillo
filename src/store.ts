@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { config, isAllowedAccount, setup } from './config';
 import { currentToken, hadServerSession, hasServerSession, lastingSignIn, onAuthChange, prepareAuth, rememberAccount, rememberedAccount, renewFromServer, signIn, signOut, tokenExpiresSoon } from './auth';
-import { ApiError, AuthRequired, gmailBackend, pool, quotaHeadroom, RateLimited } from './gmail/api';
+import { AuthRequired, gmailBackend, pool, quotaHeadroom, RateLimited } from './gmail/api';
 import { demoBackend } from './gmail/demo';
 import {
   buildMime,
@@ -1517,7 +1517,7 @@ export async function openDraft(threadId: string, again = false): Promise<void> 
       full = await api.getDraft(d.id);
     } catch (e) {
       // Sent or deleted since the list was read (on another device, say): read it again once.
-      if (again || !(e instanceof ApiError && e.status === 404)) throw e;
+      if (again || (e as { status?: number }).status !== 404) throw e;
       draftList = undefined;
       return openDraft(threadId, true);
     }
