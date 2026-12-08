@@ -5,7 +5,7 @@ import { labelColor, labelDisplayName, listDate, nudgeDays, SYSTEM_LABELS, type 
 import { getPrefs } from '../prefs';
 import { dropZone, endDrag, startThreadDrag } from '../dnd';
 import { CATEGORIES, go, listHash, type Category, type MailRoute } from '../route';
-import { actions, closeThread, loadList, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, toggleSelect, type AppState } from '../store';
+import { actions, closeThread, loadList, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { InboxZero } from './InboxZero';
@@ -80,7 +80,7 @@ export function ThreadList({ s, route, split }: { s: AppState; route: MailRoute;
   });
 
   return (
-    <section class={`listcol ${split ? 'split' : 'full'}`} aria-label={t('list.label')}>
+    <section class={`listcol ${split ? 'split' : 'full'} ${s.selected.size ? 'selecting' : ''}`} aria-label={t('list.label')}>
       <div class="listhead">
       <ListRibbon s={s} route={route} sel={sel} all={all} title={title} joined={split && !!s.open && !!route.thread} range={rows.length ? t('list.range', { from: start + 1, to: start + rows.length }) : ''} />
 
@@ -243,8 +243,12 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
         class="cb"
         checked={checked}
         aria-label={t('list.select', { subject: r.subject || t('list.noSubject') })}
-        onClick={(e) => e.stopPropagation()}
-        onChange={() => toggleSelect(r.id)}
+        // Shift would also select the page's text between the two clicks.
+        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+        onClick={(e) => {
+          e.stopPropagation();
+          clickSelect(r.id, e.shiftKey);
+        }}
       />
       <button
         class={`star ${r.starred ? 'on' : ''}`}
