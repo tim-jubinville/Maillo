@@ -93,6 +93,7 @@ Notifications follow the rules in **Settings → Notifications**, and tapping on
 
 - **"Your Maillo server isn't set up to send to the iPhone app yet"**: diagnostics on the web must say `iOS push (APNs) set: yes, key uploaded: yes` (section 6).
 - **"The server could not be reached"** when turning on notifications: `pushServer` is wrong, or a login wall in front of the install doesn't let `/push.php` through.
+- **Turn on stays greyed out, or "iOS didn't send this iPhone's notification token back"**: iOS hands the token to `AppDelegate.swift`, which must pass it on to Capacitor (`didRegisterForRemoteNotificationsWithDeviceToken`); older builds didn’t. Pull, `npm run ios` and build again in Xcode. iOS also needs a network connection to get a token.
 - **"iOS couldn't register this iPhone"**: the identifier on the Apple Developer site needs **Push Notifications** ticked; then build again so Xcode refreshes the provisioning profile.
 - **The test arrives but new mail doesn't**: check web push on the web first (INSTALL.md); the app rides on it.
 - **"Sign-in did not complete"**: check that the OAuth client is the iOS type and that its bundle ID matches the app's exactly.
