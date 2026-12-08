@@ -85,6 +85,11 @@ export async function pushStatus(): Promise<PushStatus> {
   return s;
 }
 
+/** Gives up on a step that never answers (iOS or the browser not calling back), so the button never stays stuck. */
+function within<T>(p: Promise<T>, ms: number): Promise<T | 'timeout'> {
+  return Promise.race([p, new Promise<'timeout'>((r) => setTimeout(() => r('timeout'), ms))]);
+}
+
 function keyBytes(b64url: string): Uint8Array {
   const s = atob(b64url.replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from(s, (c) => c.charCodeAt(0));
@@ -92,7 +97,8 @@ function keyBytes(b64url: string): Uint8Array {
 
 /** The iOS app: asks iOS for a device token (and permission, when ask is true) and hands it to push.php. */
 async function enableNative(ask: boolean): Promise<PushStatus> {
-  const r = await (await native()).nativeRegisterPush(ask);
+  const r = await within((await native()).nativeRegisterPush(ask), 20_000);
+  if (r === 'timeout') return { ok: false, error: 'register_timeout' };
   if ('error' in r) return { ok: false, error: r.error };
   const previous = localStorage.getItem(APNS);
   const s = await call({ action: 'subscribe', apnsToken: r.token, env: r.env, prefs: rules() });
@@ -107,8 +113,8 @@ async function enableNative(ask: boolean): Promise<PushStatus> {
 export async function enablePush(vapidPublic: string): Promise<PushStatus> {
   if (isNative) return enableNative(true);
   if ((await Notification.requestPermission()) !== 'granted') return { ok: false, error: 'permission' };
-  const reg = await swRegistration();
-  if (!reg) return { ok: false, error: 'no_worker' };
+  const reg = await within(swRegistration(), 15_000);
+  if (!reg || reg === 'timeout') return { ok: false, error: 'no_worker' };
   let sub = await reg.pushManager.getSubscription();
   // A subscription made with another key (a different install on this address) can't be reused.
   const own = sub?.options.applicationServerKey;
@@ -117,7 +123,9 @@ export async function enablePush(vapidPublic: string): Promise<PushStatus> {
     sub = null;
   }
   try {
-    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidPublic) as BufferSource });
+    const made = sub ?? (await within(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidPublic) as BufferSource }), 20_000));
+    if (made === 'timeout') return { ok: false, error: 'subscribe_failed' };
+    sub = made;
   } catch {
     return { ok: false, error: 'subscribe_failed' };
   }
