@@ -91,7 +91,8 @@ export function openBarMenu(bar: 'thread' | 'bulk', label: string): boolean {
   if (!more) return false;
   if (more.getAttribute('aria-expanded') !== 'true') more.click();
   requestAnimationFrame(() => {
-    const item = [...el.querySelectorAll<HTMLButtonElement>('.pop .mi')].find((b) => b.textContent?.trim() === label);
+    // The menu is shown at the top of the page, not inside the bar.
+    const item = [...document.querySelectorAll<HTMLButtonElement>('.pop.floating .mi')].find((b) => b.textContent?.trim() === label);
     item?.click();
   });
   return true;

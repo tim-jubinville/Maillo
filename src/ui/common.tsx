@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { createPortal } from 'preact/compat';
 import { config, defaultAppName } from '../config';
 import { WORDMARK_PATH, WORDMARK_RATIO, WORDMARK_VIEWBOX } from './wordmark';
 import type { Address } from '../gmail/mime';
@@ -125,12 +126,14 @@ function AvatarInitials({ a, size }: { a: Address; size: string }) {
   );
 }
 
-export function useOutside(open: boolean, close: () => void) {
+/** Closes on a press outside the element (and outside `also`, such as a menu shown elsewhere on the page) or on Escape. */
+export function useOutside(open: boolean, close: () => void, also?: { current: HTMLElement | null }) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
     const onDown = (e: Event) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) close();
+      const n = e.target as Node;
+      if (ref.current && !ref.current.contains(n) && !also?.current?.contains(n)) close();
     };
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -151,14 +154,17 @@ export function useOutside(open: boolean, close: () => void) {
 /**
  * Keeps an open menu inside the visible screen: flips it above or below its button, whichever has room,
  * slides it sideways off the edges and caps its height (the visual viewport, so the iOS keyboard counts).
- * Refits when its content changes (Move to / Label as open in place) and when the viewport resizes.
+ * Refits when its content changes (Move to / Label as open in place) and when the viewport resizes or scrolls.
+ * A floating menu (one shown at the page's top level, out of a ribbon) is placed in screen coordinates.
  */
-function useFitPop(open: boolean, wrap: { current: HTMLElement | null }, pop: { current: HTMLElement | null }) {
+function useFitPop(open: boolean, wrap: { current: HTMLElement | null }, pop: { current: HTMLElement | null }, floating: boolean) {
   useLayoutEffect(() => {
     const el = pop.current;
     const anchor = wrap.current;
     if (!open || !el || !anchor) return;
     const m = 8;
+    // The button's last place on screen: on a phone the bar it sits in hides while the keyboard is up.
+    let last: DOMRect | null = null;
     // Placed from the button's position, never by putting the menu back where it would overflow and measuring
     // again: a menu past the edge widens the page, and iOS then reports a wider viewport.
     const fit = () => {
@@ -166,29 +172,44 @@ function useFitPop(open: boolean, wrap: { current: HTMLElement | null }, pop: { 
       const vw = document.documentElement.clientWidth;
       const top0 = vv?.offsetTop ?? 0;
       const vh = vv ? vv.height + top0 : window.innerHeight;
-      const a = anchor.getBoundingClientRect();
+      const rect = anchor.getBoundingClientRect();
+      if (rect.width || rect.height) last = rect;
+      const a = last ?? rect;
       const w = el.offsetWidth;
       const natural = el.classList.contains('right') ? a.right - w : a.left;
       const left = Math.max(m, Math.min(natural, vw - m - w));
+      // The button may sit under the keyboard: measure from the edge of what's visible.
+      const aTop = Math.min(a.top, vh);
+      const aBottom = Math.max(a.bottom, top0);
+      const below = vh - aBottom - 6 - m;
+      const above = aTop - top0 - 6 - m;
+      const need = el.scrollHeight;
+      const upFirst = !!anchor.closest('.ribbon.bottom') || (floating && a.top > vh * 0.5);
+      const up = upFirst ? !(need > above && below > above) : need > below && above > below;
+      const max = Math.max(120, Math.min(up ? above : below, 520));
+      el.style.maxHeight = `${max}px`;
+      if (floating) {
+        el.style.left = `${Math.round(left)}px`;
+        el.style.right = 'auto';
+        el.style.bottom = 'auto';
+        el.style.top = `${Math.round(up ? Math.max(top0 + m, aTop - 6 - Math.min(el.offsetHeight, max)) : aBottom + 6)}px`;
+        return;
+      }
       el.style.left = `${Math.round(left - a.left)}px`;
       el.style.right = 'auto';
-      const below = vh - a.bottom - 6 - m;
-      const above = a.top - top0 - 6 - m;
-      const need = el.scrollHeight;
-      const upFirst = !!el.closest('.ribbon.bottom');
-      const up = upFirst ? !(need > above && below > above) : need > below && above > below;
       el.style.top = up ? 'auto' : 'calc(100% + 6px)';
       el.style.bottom = up ? 'calc(100% + 6px)' : 'auto';
-      el.style.maxHeight = `${Math.max(120, Math.min(up ? above : below, 520))}px`;
     };
     fit();
     const mo = new MutationObserver(() => requestAnimationFrame(fit));
     mo.observe(el, { childList: true, subtree: true });
     window.visualViewport?.addEventListener('resize', fit);
+    window.visualViewport?.addEventListener('scroll', fit);
     window.addEventListener('resize', fit);
     return () => {
       mo.disconnect();
       window.visualViewport?.removeEventListener('resize', fit);
+      window.visualViewport?.removeEventListener('scroll', fit);
       window.removeEventListener('resize', fit);
     };
   }, [open]);
@@ -216,10 +237,13 @@ export function Menu({
   shortcut?: string;
 }) {
   const [open, setOpen] = useState(false);
+  // Menus of a ribbon are shown at the top of the page: inside the bar, its clipping, its motion and (on phones)
+  // the card's edges could cut them off, and the bar hides while the keyboard is up.
+  const [floating, setFloating] = useState(false);
   const close = () => setOpen(false);
-  const ref = useOutside(open, close);
   const popRef = useRef<HTMLDivElement>(null);
-  useFitPop(open, ref, popRef);
+  const ref = useOutside(open, close, popRef);
+  useFitPop(open, ref, popRef, floating);
   const timer = useRef<number | undefined>(undefined);
   const canHover = hover && window.matchMedia('(hover: hover)').matches;
   const hoverProps = canHover
@@ -236,14 +260,34 @@ export function Menu({
     : {};
   return (
     <div class="menu-wrap" ref={ref} {...hoverProps}>
-      <button class={cls} style={style} aria-label={label} title={label} aria-haspopup="menu" aria-expanded={open} {...keyProps(shortcut)} onClick={() => setOpen(!open)}>
+      <button
+        class={cls}
+        style={style}
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        {...keyProps(shortcut)}
+        onClick={() => {
+          setFloating(!!ref.current?.closest('.ribbon'));
+          setOpen(!open);
+        }}
+      >
         {button}
       </button>
-      {open && (
-        <div class={`pop ${align === 'right' ? 'right' : ''}`} ref={popRef} role="menu" aria-label={label}>
-          {children(close)}
-        </div>
-      )}
+      {open &&
+        (floating ? (
+          createPortal(
+            <div class={`pop floating ${align === 'right' ? 'right' : ''}`} ref={popRef} role="menu" aria-label={label} {...hoverProps}>
+              {children(close)}
+            </div>,
+            document.querySelector('.app') ?? document.body
+          )
+        ) : (
+          <div class={`pop ${align === 'right' ? 'right' : ''}`} ref={popRef} role="menu" aria-label={label}>
+            {children(close)}
+          </div>
+        ))}
     </div>
   );
 }
