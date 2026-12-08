@@ -1354,10 +1354,30 @@ export const actions = {
   }
 };
 
+// The last conversation checked or unchecked, where a Shift-click range starts.
+let selectAnchor: string | null = null;
+
 export function toggleSelect(id: string, on?: boolean) {
   const s = new Set(state.selected);
   if (on ?? !s.has(id)) s.add(id);
   else s.delete(id);
+  selectAnchor = id;
+  setState({ selected: s });
+}
+
+/** A click on a row's checkbox. With Shift, every conversation from the last one clicked to this one takes this one's new state. */
+export function clickSelect(id: string, range: boolean) {
+  const ids = state.list.rows.map((r) => r.id);
+  const a = selectAnchor ? ids.indexOf(selectAnchor) : -1;
+  const b = ids.indexOf(id);
+  if (!range || a < 0 || b < 0 || a === b) return toggleSelect(id);
+  const on = !state.selected.has(id);
+  const s = new Set(state.selected);
+  for (const x of ids.slice(Math.min(a, b), Math.max(a, b) + 1)) {
+    if (on) s.add(x);
+    else s.delete(x);
+  }
+  selectAnchor = id;
   setState({ selected: s });
 }
 
