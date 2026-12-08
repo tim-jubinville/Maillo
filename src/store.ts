@@ -20,6 +20,7 @@ import { CATEGORY_LABEL, listParams, rowFromThread, stripSubjectPrefix, fullDate
 import { getPrefs, onPrefs, setPrefs, type PanelId } from './prefs';
 import type { DragKind } from './dnd';
 import { haptic } from './haptics';
+import { justSwipedBack } from './mobile';
 import { startStickies } from './stickies';
 import { startSync } from './sync';
 import { clearCache, getThread as cachedThread, openCache, putThread, saveMeta, saveRows, type ListSnap, type Warm } from './cache';
@@ -609,6 +610,7 @@ function onHash() {
     next.view === 'mail' &&
     !prev.thread !== !next.thread &&
     performance.now() - uaGestureAt > 800 &&
+    !justSwipedBack() &&
     window.matchMedia('(max-width: 900px) and (prefers-reduced-motion: no-preference)').matches;
   if (!sliding) return applyHash(prev, next);
   const root = document.documentElement;
