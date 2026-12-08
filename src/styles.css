@@ -359,10 +359,10 @@ a:hover { color: var(--violet); }
 .row.sel { background: var(--row-sel); }
 .row.chk { background: var(--row-chk); }
 .row.focus::before { content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px; border-radius: 0 2px 2px 0; background: var(--accent); }
-.row .cb { margin: 11px 4px 0 6px; transition: width 0.15s ease, height 0.15s ease, margin 0.15s ease; }
-/* Once one conversation is checked, every checkbox grows so the next ones are easier to hit than the row around them. */
-.listcol.selecting .row .cb { width: 20px; height: 20px; margin: 9px 2px 0 4px; }
-.listcol.selecting .row.compact .cb, .listcol.selecting .row.line .cb { margin-top: 0; }
+.row .cb { margin: 11px 4px 0 6px; transition: transform 0.15s ease; }
+/* Once one conversation is checked, every checkbox grows so the next ones are easier to hit than the row around them.
+   Scaled rather than resized: nothing else in the row moves (the click area grows with it). */
+.listcol.selecting .row .cb { transform: scale(1.25); }
 .row.compact .cb { margin-top: 0; }
 .row .star { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--faint); border-radius: 8px; flex: none; }
 .row .star.on { color: var(--c-star); }
