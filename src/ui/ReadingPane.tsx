@@ -5,7 +5,7 @@ import { b64urlToBase64, displayName, escapeHtml, type Attachment, type ParsedMe
 import { locale, t } from '../i18n';
 import { fullDate, labelColor, labelDisplayName, listDate, sizeLabel } from '../model';
 import { dropZone } from '../dnd';
-import { bindSwipe, setSwipeHandler, takeSwipeDir, useNarrow } from '../mobile';
+import { bindSwipe, setBackHandler, setSwipeHandler, takeSwipeDir, useNarrow } from '../mobile';
 import { go, listHash, threadHash, type MailRoute } from '../route';
 import { actions, api, closeThread, defaultReplyMode, expandQuickReply, replyAllExtras, notesEnabled, pileLabelIds, pileOf, PILES, openCompose, openDraft, personName, quickReply, senderName, setNote, setState, toast, type AppState } from '../store';
 import type { ThreadNote } from '../gmail/types';
@@ -104,7 +104,11 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
       const next = ids[idx + dir];
       if (idx >= 0 && next) go(threadHash(route, next));
     });
-    return () => setSwipeHandler(null);
+    setBackHandler(closeThread);
+    return () => {
+      setSwipeHandler(null);
+      setBackHandler(null);
+    };
   });
   useEffect(() => (scroller.current ? bindSwipe(scroller.current) : undefined), [!!scroller.current, o?.id]);
   if (o && enter.current.id !== o.id) {

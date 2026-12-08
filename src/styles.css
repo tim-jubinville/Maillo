@@ -1401,6 +1401,10 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
   [data-slide='pop']::view-transition-old(root) { animation-name: slide-out-right; z-index: 1; box-shadow: -12px 0 32px rgba(15, 22, 38, 0.18); }
   [data-slide='pop']::view-transition-new(root) { animation-name: slide-under-in; }
 }
+/* Swiping back from the left edge (mobile.ts): the conversation follows the finger, then the list comes out from under it. */
+.readcol.back-drag, .readcol.back-settle { z-index: 30; background: var(--panel); box-shadow: -12px 0 32px rgba(15, 22, 38, 0.18); will-change: transform; }
+.readcol.back-settle { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+[data-swiped-back] .listcol { animation: slide-under-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
 @keyframes slide-in-right { from { transform: translateX(100%); } }
 @keyframes slide-out-right { to { transform: translateX(100%); } }
 @keyframes slide-under-out { to { transform: translateX(-28%); filter: brightness(0.92); } }
