@@ -16,7 +16,7 @@ import { SWIPE_COLOR } from './listTouch';
 import { deviceCacheOn, setDeviceCache } from '../cache';
 import { getPrefs, setNotifyPrefs, setPrefs, TEXT_SCALES, type NotifyPrefs, type SwipeAction } from '../prefs';
 import { installState, isStandalone, onInstallChange, promptInstall } from '../pwa';
-import { SETTINGS_SECTIONS, type SettingsSection } from '../route';
+import type { SettingsSection } from '../route';
 import { api, applyUpdateCheck, loadLabels, setState, signOutClick, toast, type AppState } from '../store';
 import { callUpdater, checkForUpdate, type UpdateCheck, type UpdaterStatus } from '../updates';
 import { AppIcon, AppName, Logo, Seg, Switch, isSvgUrl } from './common';
@@ -50,22 +50,41 @@ function errMsg(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
 
-export function Settings({ s, section }: { s: AppState; section: SettingsSection }) {
+/** On phones the sections are listed in these groups, like the system's Settings app; wider screens show one list. */
+const GROUPS: SettingsSection[][] = [
+  ['general', 'appearance', 'notifications', 'app'],
+  ['labels', 'filters', 'accounts', 'vacation', 'forwarding'],
+  ['shortcuts', 'updates', 'ai', 'about']
+];
+
+export function Settings({ s, section, index }: { s: AppState; section: SettingsSection; index?: boolean }) {
+  const shown = (id: SettingsSection) => (id !== 'ai' || config.features.ai) && !(isNative && NOT_IN_APP.includes(id));
   return (
     <div class="settings">
-      <div class="settings-inner">
+      {/* Phones: #/settings is the list of sections, and each section opens on its own page with a way back to it. */}
+      <div class={`settings-inner ${index ? 'at-index' : 'at-section'}`}>
         <nav class="snav" aria-label={t('settings.title')}>
           <a class="nav" href="#/inbox">
             <Icon name="arrowLeft" />
             <span class="nav-t">{t('settings.back')}</span>
           </a>
-          {SETTINGS_SECTIONS.filter((id) => (id !== 'ai' || config.features.ai) && !(isNative && NOT_IN_APP.includes(id))).map((id) => (
-            <a class={`nav ${id === section ? 'on' : ''}`} href={`#/settings/${id}`} aria-current={id === section ? 'page' : undefined}>
-              <Icon name={ICONS[id][0]} style={{ color: ICONS[id][1] }} />
-              <span class="nav-t">{t(`settings.${id}` as StringKey)}</span>
-            </a>
+          <h1 class="snav-title">{t('settings.title')}</h1>
+          {GROUPS.map((g) => (
+            <div class="snav-group">
+              {g.filter(shown).map((id) => (
+                <a class={`nav ${id === section ? 'on' : ''}`} href={`#/settings/${id}`} aria-current={id === section && !index ? 'page' : undefined}>
+                  <span class="snav-ic" style={{ '--ic': ICONS[id][1] }}><Icon name={ICONS[id][0]} style={{ color: ICONS[id][1] }} /></span>
+                  <span class="nav-t">{t(`settings.${id}` as StringKey)}</span>
+                  <Icon name="chevRight" class="snav-chev" />
+                </a>
+              ))}
+            </div>
           ))}
         </nav>
+        <a class="s-back" href="#/settings">
+          <Icon name="chevLeft" />
+          {t('settings.title')}
+        </a>
         <main class="scontent">
           {section === 'general' && <General />}
           {section === 'appearance' && <Appearance />}
@@ -256,7 +275,7 @@ function Labels({ s }: { s: AppState }) {
       </form>
       {!labels.length && <div class="frow" style={{ color: 'var(--muted)' }}>{t('settings.noLabels')}</div>}
       {labels.map((l) => (
-        <div class="frow">
+        <div class="frow lrow">
           <span aria-hidden="true" style={{ width: '10px', height: '10px', borderRadius: '3px', background: labelColor(l) }} />
           {editing === l.id ? (
             <form
@@ -278,7 +297,7 @@ function Labels({ s }: { s: AppState }) {
             </form>
           ) : (
             <>
-              <span style={{ flex: 1, fontSize: 'calc(14px * var(--ts, 1))' }}>{l.name}</span>
+              <span class="lrow-name">{l.name}</span>
               <span style={{ fontSize: 'calc(12px * var(--ts, 1))', color: 'var(--muted)' }}>{s.counts[l.id] ? `${s.counts[l.id]} ●` : ''}</span>
               <button class="btn sm" onClick={() => { setEditing(l.id); setDraft(l.name); }}>{t('settings.rename')}</button>
               <button
@@ -1150,18 +1169,18 @@ function NotificationSettings({ s }: { s: AppState }) {
           />
         </Row>
         <Row title={t('notify.quiet')} help={t('notify.quietHelp')}>
-          <div class="nset-quiet">
-            <label>
-              <span>{t('notify.quietFrom')}</span>
-              <input class="input" type="time" value={n.quietFrom} disabled={off || !n.quiet} onInput={(e) => set({ quietFrom: (e.target as HTMLInputElement).value || '22:00' })} />
-            </label>
-            <label>
-              <span>{t('notify.quietTo')}</span>
-              <input class="input" type="time" value={n.quietTo} disabled={off || !n.quiet} onInput={(e) => set({ quietTo: (e.target as HTMLInputElement).value || '07:00' })} />
-            </label>
-            <Switch label={t('notify.quiet')} on={n.quiet} onChange={(v) => set({ quiet: v })} />
-          </div>
+          <Switch label={t('notify.quiet')} on={n.quiet} onChange={(v) => set({ quiet: v })} />
         </Row>
+        <div class="nset-quiet">
+          <label>
+            <span>{t('notify.quietFrom')}</span>
+            <input class="input" type="time" value={n.quietFrom} disabled={off || !n.quiet} onInput={(e) => set({ quietFrom: (e.target as HTMLInputElement).value || '22:00' })} />
+          </label>
+          <label>
+            <span>{t('notify.quietTo')}</span>
+            <input class="input" type="time" value={n.quietTo} disabled={off || !n.quiet} onInput={(e) => set({ quietTo: (e.target as HTMLInputElement).value || '07:00' })} />
+          </label>
+        </div>
         <Row title={t('notify.badge')} help={t('notify.badgeHelp')}>
           <Switch label={t('notify.badge')} on={n.badge} onChange={(v) => set({ badge: v })} />
         </Row>

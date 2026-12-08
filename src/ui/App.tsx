@@ -54,7 +54,7 @@ export function App() {
         <div class={`overlay-sidebar ${s.sidebarOpen ? 'open' : ''}`} onClick={() => setState({ sidebarOpen: false })} />
         {s.route.view === 'settings' ? (
           <div class="card glass settings-card">
-            <Settings s={s} section={s.route.section} />
+            <Settings s={s} section={s.route.section} index={!!s.route.index} />
           </div>
         ) : (
           <MailCard s={s} route={s.route} />
@@ -213,7 +213,7 @@ function Header({ s }: { s: AppState }) {
               {s.update && (
                 <a class="mi mi-update" href="#/settings/updates" onClick={close}><Icon name="download" />{t('header.update', { v: s.update.version })}<span class="update-dot" aria-hidden="true" /></a>
               )}
-              <a class="mi" href="#/settings/general" onClick={close}><Icon name="gear" />{t('header.settings')}</a>
+              <a class="mi" href="#/settings" onClick={close}><Icon name="gear" />{t('header.settings')}</a>
               <button class="mi desk-only" onClick={() => { close(); setState({ showKeys: true }); }}><Icon name="keyboard" />{t('header.help')}<span class="kbd mi-kbd" aria-hidden="true">?</span></button>
               {!config.demo && (
                 <button class="mi" onClick={() => { close(); signInClick(true); }}><Icon name="user" />{t('auth.switch')}</button>

@@ -30,6 +30,8 @@ export interface MailRoute {
 export interface SettingsRoute {
   view: 'settings';
   section: SettingsSection;
+  /** #/settings with no section: phones show the list of sections, wider screens the first one. */
+  index?: boolean;
 }
 
 export type Route = MailRoute | SettingsRoute;
@@ -56,8 +58,8 @@ export function parseHash(hash = location.hash): Route {
   const head = tIdx >= 0 ? parts.slice(0, tIdx) : parts;
   const [a, b] = head;
   if (a === 'settings') {
-    const section = (SETTINGS_SECTIONS as string[]).includes(b) ? (b as SettingsSection) : 'general';
-    return { view: 'settings', section };
+    const known = (SETTINGS_SECTIONS as string[]).includes(b);
+    return { view: 'settings', section: known ? (b as SettingsSection) : 'general', ...(known ? {} : { index: true }) };
   }
   if (a === 'label' && b) return { view: 'mail', label: b, category: 'primary', thread };
   if (a === 'search' && b !== undefined) return { view: 'mail', q: b, category: 'primary', thread };
@@ -67,7 +69,7 @@ export function parseHash(hash = location.hash): Route {
 }
 
 export function listHash(r: Route): string {
-  if (r.view === 'settings') return `#/settings/${r.section}`;
+  if (r.view === 'settings') return r.index ? '#/settings' : `#/settings/${r.section}`;
   if (r.q !== undefined) return `#/search/${encodeURIComponent(r.q)}`;
   if (r.label) return `#/label/${encodeURIComponent(r.label)}`;
   const f = r.folder ?? 'inbox';

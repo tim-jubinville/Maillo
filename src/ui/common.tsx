@@ -8,6 +8,7 @@ import { avatarColor, initials } from '../model';
 import { getState, personName } from '../store';
 import { ribbonMotion } from './ribbonMotion';
 import { keyProps } from '../tooltip';
+import { useNarrow } from '../mobile';
 
 /** The built-in app icon. `dark` forces one variant; otherwise it follows the colour mode. */
 export function AppIcon({ size = 30, dark }: { size?: number; dark?: boolean }) {
@@ -309,6 +310,28 @@ export function Seg<T extends string | number>({
   onChange: (v: T) => void;
   disabled?: boolean;
 }) {
+  // Phones: a row of pills only while every choice fits in its share of the width; otherwise the system's picker.
+  const narrow = useNarrow();
+  const share = (Math.min(window.innerWidth, 900) - 64) / options.length;
+  const ts = getComputedStyle(document.documentElement).getPropertyValue('--ts') || '1';
+  if (narrow && options.some((o) => o.label.length * 7.4 * Number(ts) + 24 > share)) {
+    return (
+      <select
+        class="select seg-select"
+        aria-label={label}
+        disabled={disabled}
+        value={String(value)}
+        onChange={(e) => {
+          const o = options.find((x) => String(x.value) === (e.target as HTMLSelectElement).value);
+          if (o) onChange(o.value);
+        }}
+      >
+        {options.map((o) => (
+          <option value={String(o.value)}>{o.label}</option>
+        ))}
+      </select>
+    );
+  }
   return (
     <div class="seg" role="radiogroup" aria-label={label} aria-disabled={disabled || undefined}>
       {options.map((o) => (
