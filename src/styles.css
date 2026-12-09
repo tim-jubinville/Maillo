@@ -231,7 +231,7 @@ a:hover { color: var(--violet); }
 .compose-btn:hover { filter: brightness(1.08); }
 /* Phones only: compose floats at the bottom right, since the sidebar is hidden. Above the piles when they show. */
 .compose-fab {
-  display: none; position: fixed; z-index: 47; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  display: none; position: fixed; z-index: 47; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(18px + var(--lift));
   width: 56px; height: 56px; border-radius: 18px; border: 0; align-items: center; justify-content: center; cursor: pointer;
   background: var(--accent-fill); color: #fff; box-shadow: 0 2px 4px rgba(20, 33, 61, 0.14), 0 8px 24px color-mix(in srgb, var(--accent) 40%, transparent);
   transition: bottom 0.22s ease, transform 0.22s ease, opacity 0.18s ease;
@@ -239,7 +239,7 @@ a:hover { color: var(--violet); }
 .compose-fab:hover { filter: brightness(1.08); }
 .compose-fab:active { transform: scale(0.94); }
 .compose-fab svg { width: 22px; height: 22px; }
-.app.has-pile:not(.head-hidden) .compose-fab { bottom: calc(92px + env(safe-area-inset-bottom, 0px)); }
+.app.has-pile:not(.head-hidden) .compose-fab { bottom: calc(92px + var(--lift)); }
 .app:has(.card.reading) .compose-fab, .app.kb-open .compose-fab, .app:has(.settings) .compose-fab { transform: scale(0.6); opacity: 0; pointer-events: none; }
 .nav {
   display: flex; align-items: center; gap: 14px; height: 38px; padding: 0 12px; border-radius: 10px; font-size: calc(14px * var(--ts, 1));
@@ -313,6 +313,8 @@ a:hover { color: var(--violet); }
 .listcol.full { flex: 1 1 auto; border-right: 0; }
 /* The list toolbar and side panel header share a height so their bottom lines meet. */
 :root { --head-h: 50px; }
+/* Floating bars sit inside the home-bar area, like iOS toolbars, instead of above all of it: 0 without a home bar, about 14 px with one. */
+:root { --lift: max(0px, calc(env(safe-area-inset-bottom, 0px) - 20px)); }
 .toolbar { display: flex; align-items: center; gap: 2px; padding: 6px 8px; min-height: var(--head-h); flex-wrap: wrap; position: relative; }
 .toolbar.nowrap { flex-wrap: nowrap; }
 .toolbar.nowrap .range { white-space: nowrap; min-width: 0; }
@@ -1233,16 +1235,20 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
 @supports (padding: env(safe-area-inset-top)) {
   /* The theme background runs up behind the status bar; the white card runs down behind the home bar. */
   .app { padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left); }
-  .main > .card { padding-bottom: env(safe-area-inset-bottom); }
+  /* Lists scroll under the home bar, like native apps; only their last item stays clear of it. */
+  .rows { padding-bottom: calc(var(--rhb, 0px) + 12px + env(safe-area-inset-bottom)); }
+  .app.has-pile .rows { padding-bottom: calc(84px + var(--lift)); }
+  .settings { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .center { padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
   .compose.popped { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  .toasts { bottom: calc(24px + env(safe-area-inset-bottom)); }
-  .pile-wrap { bottom: calc(14px + env(safe-area-inset-bottom)); }
-  .fan { bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .toasts { bottom: calc(24px + var(--lift)); }
+  .pile-wrap { bottom: calc(14px + var(--lift)); }
+  .fan { bottom: calc(96px + var(--lift)); }
   @media (max-width: 900px) {
     .sidebar { padding-top: calc(16px + env(safe-area-inset-top)); padding-bottom: calc(16px + env(safe-area-inset-bottom)); padding-left: calc(12px + env(safe-area-inset-left)); }
     .compose, .compose.max { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
     .scrim { padding: max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom)); }
+    .settings { padding-bottom: calc(40px + env(safe-area-inset-bottom)); }
   }
 }
 
@@ -1274,7 +1280,7 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
   .search:focus-within > .ib { display: inline-flex; }
 
   /* Reading: the ribbon moves to the bottom, within thumb reach; back stays at the top. */
-  .read-ribbon { top: auto; bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
+  .read-ribbon { top: auto; bottom: calc(10px + var(--lift)); }
   /* At the bottom, over the conversation, it needs its shadow all around. */
   .read-ribbon { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(20, 33, 61, 0.08), 0 10px 28px rgba(20, 33, 61, 0.14); }
   [data-mode='dark'] .read-ribbon { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.4); }
@@ -1286,7 +1292,7 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(20, 33, 61, 0.08), 0 10px 28px rgba(20, 33, 61, 0.1);
   }
   [data-mode='dark'] .read-back { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.3); }
-  .readscroll, .app.has-pile .readscroll { padding: 62px 14px calc(var(--rh, 76px) + 12px); }
+  .readscroll, .app.has-pile .readscroll { padding: 62px 14px calc(var(--rh, 76px) + 12px + var(--lift)); }
   .app.kb-open .read-ribbon, .app.kb-open .pile-wrap { display: none; }
   .app.kb-open .readscroll { padding-bottom: 24px; }
 
@@ -1362,8 +1368,8 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
 }
 @media (max-width: 900px) {
   /* Toasts sit above the bottom ribbon or the piles. */
-  .toasts { bottom: calc(90px + env(safe-area-inset-bottom, 0px)); }
-  .app.head-hidden:not(:has(.card.reading)) .toasts { bottom: calc(24px + env(safe-area-inset-bottom, 0px)); }
+  .toasts { bottom: calc(90px + var(--lift)); }
+  .app.head-hidden:not(:has(.card.reading)) .toasts { bottom: calc(24px + var(--lift)); }
 }
 
 .list-ribbon { transition: border-radius 260ms ease; }
