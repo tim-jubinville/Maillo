@@ -228,6 +228,12 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
       {showBack && (
         <button class="read-back" aria-label={t('act.back')} title={t('act.back')} onClick={closeThread}><Icon name="arrowLeft" /></button>
       )}
+      {narrow && idx >= 0 && ids.length > 1 && (
+        <div class="read-pager">
+          <button class="ib" aria-label={t('list.newer')} title={t('list.newer')} disabled={idx <= 0} onClick={() => go(threadHash(route, ids[idx - 1]))}><Icon name="chevLeft" /></button>
+          <button class="ib" aria-label={t('list.older')} title={t('list.older')} disabled={idx >= ids.length - 1} onClick={() => go(threadHash(route, ids[idx + 1]))}><Icon name="chevRight" /></button>
+        </div>
+      )}
 
       <div class="readscroll" ref={scroller}>
         {o.loading ? (
@@ -540,7 +546,8 @@ function RibbonBar({
   const bar = useRef<HTMLDivElement>(null);
   const width = useWidth(bar);
   const narrow = useNarrow();
-  const fixed = 18 + 38 + 76 + (showBack && !narrow ? 52 : 0);
+  // Phones: newer/older sit at the top beside Back, leaving the bottom bar to actions.
+  const fixed = 18 + 38 + (narrow ? 0 : 76) + (showBack && !narrow ? 52 : 0);
   const posW = position ? 72 : 0;
   const { shown, room } = fitItems(items, width - fixed);
   const showPos = !!position && room >= posW && shown.size === items.length;
@@ -556,9 +563,13 @@ function RibbonBar({
       )}
       <BarButtons items={items} shown={shown} />
       <MoreMenu hidden={hidden} more={more} />
-      <span class="range">{showPos ? position : ''}</span>
-      <button class="ib" aria-label={t('list.newer')} title={t('list.newer')} {...keyProps('k')} disabled={!canPrev} onClick={onPrev}><Icon name="chevLeft" /></button>
-      <button class="ib" aria-label={t('list.older')} title={t('list.older')} {...keyProps('j')} disabled={!canNext} onClick={onNext}><Icon name="chevRight" /></button>
+      {!narrow && (
+        <>
+          <span class="range">{showPos ? position : ''}</span>
+          <button class="ib" aria-label={t('list.newer')} title={t('list.newer')} {...keyProps('k')} disabled={!canPrev} onClick={onPrev}><Icon name="chevLeft" /></button>
+          <button class="ib" aria-label={t('list.older')} title={t('list.older')} {...keyProps('j')} disabled={!canNext} onClick={onNext}><Icon name="chevRight" /></button>
+        </>
+      )}
     </div>
   );
 }
