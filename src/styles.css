@@ -1286,15 +1286,6 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(20, 33, 61, 0.08), 0 10px 28px rgba(20, 33, 61, 0.1);
   }
   [data-mode='dark'] .read-back { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.3); }
-  /* Newer / older: top right, across from Back, so the bottom bar keeps its room for actions. */
-  .read-pager {
-    display: inline-flex; position: absolute; top: 10px; right: 10px; z-index: 6; height: 40px; padding: 0 2px; border-radius: 20px;
-    align-items: center; color: var(--ink-2); background: var(--ribbon-bg); border: 1px solid var(--edge);
-    -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(20, 33, 61, 0.08), 0 10px 28px rgba(20, 33, 61, 0.1);
-  }
-  .read-pager .ib { width: 38px; height: 38px; }
-  [data-mode='dark'] .read-pager { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.3); }
   .readscroll, .app.has-pile .readscroll { padding: 62px 14px calc(var(--rh, 76px) + 12px); }
   .app.kb-open .read-ribbon, .app.kb-open .pile-wrap { display: none; }
   .app.kb-open .readscroll { padding-bottom: 24px; }
@@ -1307,6 +1298,16 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
   .msg-time { max-width: none; }
   .msg-head .ib { width: 40px; height: 40px; }
   .tag .x { width: 24px; height: 24px; }
+
+  /* Newer / older: top right, across from Back, so the bottom bar keeps its room for actions. */
+  .read-pager {
+    display: inline-flex; position: absolute; top: 10px; right: 10px; z-index: 6; height: 40px; padding: 0 2px; border-radius: 20px;
+    align-items: center; color: var(--ink-2); background: var(--ribbon-bg); border: 1px solid var(--edge);
+    -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(20, 33, 61, 0.08), 0 10px 28px rgba(20, 33, 61, 0.1);
+  }
+  .read-pager .ib { width: 38px; height: 38px; }
+  [data-mode='dark'] .read-pager { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 3px rgba(0, 0, 0, 0.3), 0 10px 28px rgba(0, 0, 0, 0.3); }
 
   /* Piles step aside while reading or scrolling down the list. */
   .app:has(.card.reading) .pile-wrap:not(.is-open), .app.head-hidden .pile-wrap:not(.is-open) { transform: translateY(110px); opacity: 0; }
