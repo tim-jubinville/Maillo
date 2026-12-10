@@ -44,15 +44,29 @@ if (!is_file($secretFile) && is_file($legacySecretFile)) {
     $secretFile = $legacySecretFile;
 }
 
+$cfg = read_config($root);
+
+// The iOS app's web view (its origin is capacitor://localhost) may ask for text, once its OAuth client is
+// listed in nativeClientIds. Managing the key stays in the web install's Settings.
+$fromApp = ($_SERVER['HTTP_ORIGIN'] ?? '') === 'capacitor://localhost' && $cfg['nativeClientIds'];
+if ($fromApp) {
+    header('Access-Control-Allow-Origin: capacitor://localhost');
+    header('Access-Control-Allow-Methods: POST');
+    header('Vary: Origin');
+    if (($_SERVER['REQUEST_METHOD'] ?? '') === 'OPTIONS') {
+        http_response_code(204);
+        exit;
+    }
+}
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     fail(405, 'method_not_allowed');
 }
 
-$cfg = read_config($root);
 if (!$cfg['aiEnabled']) {
     fail(403, 'ai_disabled');
 }
-$email = authorize($cfg);
+$email = authorize($cfg, $fromApp ? $cfg['nativeClientIds'] : []);
 $model = preg_match('/^[a-z0-9.\-]{1,64}$/', $cfg['aiModel']) ? $cfg['aiModel'] : DEFAULT_MODEL;
 $limit = $cfg['aiDailyLimit'] > 0 ? $cfg['aiDailyLimit'] : DEFAULT_DAILY_LIMIT;
 
@@ -117,6 +131,9 @@ if (($action === 'set_key' || $action === 'remove_key') && in_array(key_info($cf
 }
 
 if ($action === 'set_key' || $action === 'remove_key') {
+    if ($fromApp) {
+        fail(403, 'not_from_app');
+    }
     require_admin($cfg, $email);
 }
 

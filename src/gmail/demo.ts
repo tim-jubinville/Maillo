@@ -8,6 +8,7 @@ import type {
   GSendAs,
   GThread,
   GVacation,
+  HomeFile,
   MailBackend,
   NotesMap,
   StickiesFile,
@@ -81,6 +82,9 @@ const seeds: Seed[][] = [
   ],
   [
     { from: `Me <${ME}>`, to: 'Product team <team@studio.example>', subject: 'Monthly update', body: 'Highlights: new onboarding shipped, Q1 brief in final review.', ago: 1 * D, labels: ['DRAFT'] }
+  ],
+  [
+    { from: `Me <${ME}>`, to: 'Leo Grant <leo@print.example>', subject: 'Quote for the spring print run', body: 'Hi Leo, could you send a quote for 2,000 copies of the spring catalogue, same paper as last year? Thanks!', ago: 4 * D, labels: ['SENT'] }
   ],
   [
     { from: 'Prize Center <winner@prize.example>', subject: 'Congratulations! You have been selected', body: 'Claim your gift card in the next 24 hours.', ago: 1 * D, labels: ['SPAM'] }
@@ -199,6 +203,7 @@ function latest(t: GThread) {
 
 let demoHistory = 100;
 let demoSettings: SyncedSettings | null = null;
+let demoHome: HomeFile | null = null;
 let demoStickies: StickiesFile = {
   version: 1,
   deleted: {},
@@ -433,6 +438,11 @@ export const demoBackend: MailBackend = {
   loadStickies: () => wait(structuredClone(demoStickies)),
   saveStickies: (f) => {
     demoStickies = structuredClone(f);
+    return wait(undefined);
+  },
+  loadHome: () => wait(demoHome && structuredClone(demoHome)),
+  saveHome: (d) => {
+    demoHome = structuredClone(d);
     return wait(undefined);
   },
   loadSettings: () => wait(demoSettings),

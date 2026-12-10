@@ -123,7 +123,7 @@ function Calendar() {
   );
 }
 
-function EventCard({ e }: { e: CalendarEvent }) {
+export function EventCard({ e }: { e: CalendarEvent }) {
   const join = joinLink(e);
   const ended = !!e.end?.dateTime && new Date(e.end.dateTime).getTime() < Date.now();
   return (

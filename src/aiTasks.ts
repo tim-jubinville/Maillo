@@ -1,6 +1,7 @@
 import { aiGenerate, AiError } from './ai';
 import { config } from './config';
 import type { Address, ParsedMessage } from './gmail/mime';
+import type { HomeTriage } from './gmail/types';
 import { lang } from './i18n';
 import { messageMainText } from './ui/MessageBody';
 
@@ -201,4 +202,121 @@ function demoDraft(a: DraftAsk): Promise<Draft> {
     ? [`Bonjour${name ? ` ${name}` : ''},`, n % 2 ? 'Merci pour ton message, c’est bien noté.' : 'Merci pour les détails, c’est très clair.', ask ? `Pour ta demande (« ${ask} »), je te confirme les détails d’ici [date].` : 'Je reviens vers toi d’ici [date] avec la suite.', 'Bonne journée,', me]
     : [`Hi${name ? ` ${name}` : ''},`, n % 2 ? 'Thanks for your note, all noted on my side.' : 'Thanks for the details, that’s really clear.', ask ? `About “${ask}”: I’ll confirm the details by [date].` : 'I’ll get back to you by [date] with next steps.', 'Thanks,', me];
   return wait(1000).then(() => ({ subject: a.subject || (fr() ? 'Suivi' : 'Follow-up'), body: `${body[0]}\n\n${body[1]} ${body[2]}\n\n${body[3]}\n${body[4]}` }));
+}
+
+// ---------- Home catch-up ----------
+
+/** One conversation as Home hands it to the model: headers and Gmail's short preview, never the whole message. */
+export interface CatchUpMail {
+  id: string;
+  from: Address;
+  subject: string;
+  snippet: string;
+  date: Date;
+  /** Already read by an earlier pass: sent as one short line instead of the preview. */
+  known?: { kind: string; ask: string };
+}
+
+export interface CatchUpAsk {
+  owner: Address;
+  /** Conversations from people since the last visit, newest first. */
+  mail: CatchUpMail[];
+  /** The rest, as counts only (newsletters, updates…): their content never goes to the model. */
+  others: { label: string; n: number }[];
+  /** Questions you sent that are still unanswered: "Name — Subject (n days)". */
+  waiting: string[];
+}
+
+export interface CatchUpItem {
+  id: string;
+  kind: HomeTriage['kind'];
+  ask: string;
+  due: string;
+  event?: HomeTriage['event'];
+}
+
+export interface CatchUp {
+  recap: string;
+  items: CatchUpItem[];
+}
+
+const KINDS: HomeTriage['kind'][] = ['reply', 'decide', 'review', 'deadline', 'fyi'];
+const SNIPPET = 240;
+
+const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/**
+ * Home's one AI call: a short recap, plus what each new conversation asks of you. Conversations already
+ * read go in as one line each and aren't read again, so the call stays small however often Home opens.
+ */
+export async function catchUp(a: CatchUpAsk): Promise<CatchUp> {
+  if (config.demo) return demoCatchUp(a);
+  const now = new Date();
+  const instructions = [
+    `You prepare a catch-up for the mailbox owner, ${who(a.owner)}, about the email that came in since their last visit. Today is ${day(now)} (${now.toLocaleDateString('en', { weekday: 'long' })}).`,
+    'Return JSON: {"recap": string, "items": [{"id": string, "kind": string, "ask": string, "due": string, "event": {"title": string, "date": "YYYY-MM-DD", "time": "HH:MM"} | null}]}.',
+    '- recap: two or three short sentences a busy person reads in five seconds. Lead with what needs them most, name people, mention what is still unanswered and sum up the rest in a few words. No greeting.',
+    '- items: one per conversation marked NEW, with its id. Never for conversations marked KNOWN.',
+    '- kind: "reply" (someone expects an answer), "decide" (they need a choice, approval or yes/no), "review" (look at a file or draft), "deadline" (something due by a date), "fyi" (nothing asked of the owner).',
+    '- ask: what the owner is asked to do, in one short line starting with a verb. Empty for fyi.',
+    '- due: a deadline as a short date ("Fri, Dec 12"), only if the mail gives one. Otherwise empty.',
+    '- event: only for a meeting, appointment or deadline with a precise date (resolve "Friday" from today\'s date); time only if given. Otherwise null.',
+    `Write the recap and asks in ${fr() ? 'French' : 'English'}. Be brief and concrete; never invent facts.`,
+    DATA_RULE
+  ].join('\n');
+  const lines = a.mail.map((m) =>
+    m.known
+      ? `KNOWN [${m.id}] From: ${who(m.from)} | Subject: ${m.subject} | ${m.known.kind}${m.known.ask ? `: ${m.known.ask}` : ''}`
+      : `NEW [${m.id}] From: ${who(m.from)} | Date: ${day(m.date)} | Subject: ${m.subject}\n${m.snippet.slice(0, SNIPPET)}`
+  );
+  const input = [
+    lines.length ? `Conversations from people:\n${lines.join('\n\n')}` : 'No conversations from people.',
+    a.others.length ? `Other new mail (counts only): ${a.others.map((o) => `${o.n} ${o.label}`).join(', ')}` : '',
+    a.waiting.length ? `Still waiting for an answer from others:\n${a.waiting.join('\n')}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  const r = parseJson<{ recap?: unknown; items?: unknown }>(await aiGenerate(instructions, input, { json: true, temperature: 0.2 }));
+  if (typeof r.recap !== 'string' || !r.recap.trim()) throw new AiError('bad_answer');
+  const wanted = new Set(a.mail.filter((m) => !m.known).map((m) => m.id));
+  const items: CatchUpItem[] = [];
+  for (const raw of Array.isArray(r.items) ? r.items : []) {
+    const x = raw as Record<string, unknown>;
+    const id = typeof x.id === 'string' ? x.id : '';
+    if (!wanted.has(id)) continue;
+    wanted.delete(id);
+    const kind = KINDS.includes(x.kind as HomeTriage['kind']) ? (x.kind as HomeTriage['kind']) : 'fyi';
+    const ev = x.event as Record<string, unknown> | null | undefined;
+    const event =
+      ev && typeof ev.title === 'string' && typeof ev.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ev.date)
+        ? { title: ev.title.trim().slice(0, 120), date: ev.date, ...(typeof ev.time === 'string' && /^\d{2}:\d{2}$/.test(ev.time) ? { time: ev.time } : {}) }
+        : undefined;
+    items.push({ id, kind, ask: typeof x.ask === 'string' ? x.ask.trim().slice(0, 200) : '', due: typeof x.due === 'string' ? x.due.trim().slice(0, 40) : '', event });
+  }
+  // A conversation the model skipped still counts as read, so it isn't sent again.
+  for (const id of wanted) items.push({ id, kind: 'fyi', ask: '', due: '' });
+  return { recap: r.recap.trim(), items };
+}
+
+function demoCatchUp(a: CatchUpAsk): Promise<CatchUp> {
+  const items: CatchUpItem[] = a.mail
+    .filter((m) => !m.known)
+    .map((m, i) => {
+      const q = /\?|need|please|could you|let me know/i.test(m.snippet);
+      const kind: HomeTriage['kind'] = /sign-off|budget|approve|works for you/i.test(m.snippet) ? 'decide' : /invitation|crit/i.test(m.subject) ? 'review' : q ? 'reply' : i === 0 ? 'reply' : 'fyi';
+      const soon = new Date(Date.now() + 2 * 86_400_000);
+      return {
+        id: m.id,
+        kind,
+        ask: kind === 'fyi' ? '' : fr() ? `Répondre à ${m.from.name || m.from.email} au sujet de « ${m.subject} »` : `Answer ${m.from.name || m.from.email} about “${m.subject}”`,
+        due: kind === 'decide' ? (fr() ? 'vendredi' : 'Friday') : '',
+        event: kind === 'review' ? { title: m.subject.replace(/^Invitation:\s*/i, ''), date: day(soon), time: '14:00' } : undefined
+      };
+    });
+  const first = a.mail[0];
+  const rest = a.others.reduce((n, o) => n + o.n, 0);
+  const recap = fr()
+    ? `Démo : ${first ? `${first.from.name || first.from.email} attend une réponse au sujet de « ${first.subject} ».` : 'Rien de la part de vrais gens.'} ${a.waiting.length ? `Tu attends encore ${a.waiting.length} réponse(s).` : ''} Le reste : ${rest} courriels à survoler.`
+    : `Demo: ${first ? `${first.from.name || first.from.email} is waiting on you about “${first.subject}”.` : 'Nothing from people.'} ${a.waiting.length ? `You're still waiting on ${a.waiting.length} answer(s).` : ''} The rest is ${rest} emails to skim.`;
+  return wait(1100).then(() => ({ recap: recap.replace(/\s+/g, ' ').trim(), items }));
 }

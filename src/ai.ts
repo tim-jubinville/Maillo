@@ -1,5 +1,5 @@
 import { currentToken } from './auth';
-import { config } from './config';
+import { config, isNative } from './config';
 import { t, type StringKey } from './i18n';
 
 // Talks to public/ai.php, which holds the Gemini API key server-side.
@@ -41,7 +41,8 @@ async function call<T extends { ok: boolean; error?: string }>(fields: Record<st
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   let res: Response;
   try {
-    res = await fetch('./ai.php', { method: 'POST', body: form });
+    // The iOS app asks the web install's ai.php (aiServer); its own token is accepted there.
+    res = isNative ? await fetch(`${config.aiServer}ai.php`, { method: 'POST', body: form, credentials: 'omit' }) : await fetch('./ai.php', { method: 'POST', body: form });
   } catch {
     throw new AiError('network');
   }

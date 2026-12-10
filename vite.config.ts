@@ -38,9 +38,10 @@ export default defineConfig({
       apply: 'build',
       transformIndexHtml(html) {
         if (!native) return html;
-        // The app may call its web install's push.php (pushServer in config.native.js).
-        const server = existsSync(nativeConfig) ? /pushServer:\s*['"](https:\/\/[^/'"\s]+)/.exec(readFileSync(nativeConfig, 'utf8'))?.[1] : undefined;
-        if (server) html = html.replace("connect-src 'self'", `connect-src 'self' ${server}`);
+        // The app may call its web install's push.php and ai.php (pushServer and aiServer in config.native.js).
+        const text = existsSync(nativeConfig) ? readFileSync(nativeConfig, 'utf8') : '';
+        const servers = [...new Set(['pushServer', 'aiServer'].map((k) => new RegExp(`${k}:\\s*['"](https:\\/\\/[^/'"\\s]+)`).exec(text)?.[1]).filter(Boolean))];
+        if (servers.length) html = html.replace("connect-src 'self'", `connect-src 'self' ${servers.join(' ')}`);
         return html
           .replace('<script src="./config.php"></script>', '<script src="./config.native.js"></script>')
           .replace(/<link rel="manifest"[^>]*>\n/, '')

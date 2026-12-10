@@ -186,16 +186,19 @@ const QUICK: StringKey[] = ['ai.quick.yes', 'ai.quick.no', 'ai.quick.details', '
 
 export function DraftPanel({
   c,
+  start,
   editor,
   onInsert,
   onClose
 }: {
   c: ComposeState;
+  /** Opened by a Draft button elsewhere (Home): its instruction, and whether to write at once. */
+  start?: ComposeState['ai'];
   editor: RefObject<HTMLDivElement | null>;
   onInsert: (subject: string) => void;
   onClose: () => void;
 }) {
-  const [ask, setAsk] = useState('');
+  const [ask, setAsk] = useState(start?.ask ?? '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [versions, setVersions] = useState<Draft[]>([]);
@@ -204,6 +207,10 @@ export function DraftPanel({
   const reply = c.mode !== 'new';
 
   useEffect(() => area.current?.focus(), []);
+  useEffect(() => {
+    // The button that opened this was the request: write the draft now.
+    if (start?.run) run(start.ask, false);
+  }, []);
 
   const run = async (instruction: string, another: boolean) => {
     const s = getState();

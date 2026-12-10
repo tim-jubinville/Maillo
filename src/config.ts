@@ -21,6 +21,8 @@ export interface AppConfig {
   };
   /** iOS app only: the web install that sends its notifications (its push.php), e.g. https://mail.example.com/. */
   pushServer: string;
+  /** iOS app only: the web install whose ai.php the app's AI features use. Defaults to pushServer. */
+  aiServer: string;
   demo: boolean;
   /** Settings come from maillo-config.php, which keeps the allowed accounts on the server: ask it after signing in. */
   accountCheck: boolean;
@@ -71,6 +73,7 @@ const defaults: AppConfig = {
     gmailSettings: 'https://mail.google.com/mail/u/0/#settings/general'
   },
   pushServer: '',
+  aiServer: '',
   demo: false,
   accountCheck: false
 };
@@ -114,6 +117,8 @@ export const configFile = 'maillo-config.php';
 function load(): AppConfig {
   const raw = (window.MAILLO_CONFIG ?? {}) as Partial<AppConfig>;
   const pushServer = isNative ? serverUrl(raw.pushServer) : '';
+  // The app has no PHP of its own: AI goes through the web install's ai.php, which holds the Gemini key.
+  const aiServer = isNative ? serverUrl(raw.aiServer) || pushServer : '';
   const params = new URLSearchParams(location.search);
   return {
     appName: (raw.appName ?? '').trim() || defaults.appName,
@@ -132,7 +137,7 @@ function load(): AppConfig {
       calendar: !!raw.features?.calendar,
       tasks: !!raw.features?.tasks,
       notes: !!raw.features?.notes,
-      ai: !isNative && !!raw.features?.ai,
+      ai: !!raw.features?.ai && (!isNative || !!aiServer),
       contactPhotos: !!raw.features?.contactPhotos,
       // The iOS app has no server behind it: it stays signed in on its own, and these need one.
       staySignedIn: !isNative && !!raw.features?.staySignedIn,
@@ -143,6 +148,7 @@ function load(): AppConfig {
     },
     links: { ...defaults.links, ...(raw.links ?? {}) },
     pushServer,
+    aiServer,
     demo: __DEMO_BUILD__ || !!raw.demo || params.has('demo'),
     accountCheck: !isNative && raw.accountCheck === true
   };

@@ -10,9 +10,14 @@ window.MAILLO_CONFIG = {
   language: 'auto',
   theme: 'sky',
   // The same optional features as maillo-config.php on the web; turn on the ones your web install uses.
-  // The app always stays signed in. These need a server, so they're off in the app: ai, staySignedIn.
-  features: { calendar: false, tasks: false, notes: false, stickies: false, contactPhotos: false, syncSettings: false },
+  // The app always stays signed in, so staySignedIn is off in the app. ai works through aiServer (below).
+  // Home's "since your last visit" is shared with your other devices when syncSettings or stickies is on.
+  features: { calendar: false, tasks: false, notes: false, stickies: false, contactPhotos: false, syncSettings: false, ai: false },
   // Optional. Notifications while the app is closed go through your web install's push.php: its address,
   // e.g. 'https://mail.example.com/'. That install needs push and APNs set up (docs/IOS.md, section 6).
-  pushServer: ''
+  pushServer: '',
+  // Optional. AI (Home's catch-up, summaries, proofreading, drafts) goes through your web install's ai.php,
+  // which keeps the Gemini key. Leave empty to use pushServer. That install needs features.ai on and this
+  // app's iOS client ID in nativeClientIds (docs/IOS.md, section 7).
+  aiServer: ''
 };
