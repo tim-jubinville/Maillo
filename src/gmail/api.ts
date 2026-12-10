@@ -21,6 +21,7 @@ import type {
   MailBackend,
   NotesMap,
   SyncedSettings,
+  HomeFile,
   TaskItem
 } from './types';
 
@@ -289,6 +290,8 @@ const NOTES_FILE = 'maillo-notes.json';
 const LEGACY_NOTES_FILE = 'mailmax-notes.json';
 let notesFileId: string | undefined;
 const SETTINGS_FILE = 'maillo-settings.json';
+const HOME_FILE = 'maillo-home.json';
+let homeFileId: string | undefined;
 let settingsFileId: string | undefined;
 const STICKIES_FILE = 'maillo-stickies.json';
 let stickiesFileId: string | undefined;
@@ -607,6 +610,29 @@ export const gmailBackend: MailBackend = {
       method: 'PATCH',
       body: JSON.stringify({ status: done ? 'completed' : 'needsAction' })
     });
+  },
+  loadHome: async () => {
+    if (!homeFileId) {
+      const r = await request<{ files?: { id: string }[] }>(DRIVE, {
+        query: { spaces: 'appDataFolder', q: `name = '${HOME_FILE}' and trashed = false`, fields: 'files(id)', pageSize: 1 }
+      });
+      homeFileId = r.files?.[0]?.id;
+    }
+    if (!homeFileId) return null;
+    return request<HomeFile>(`${DRIVE}/${homeFileId}`, { query: { alt: 'media' } });
+  },
+  saveHome: async (data) => {
+    if (!homeFileId) {
+      await gmailBackend.loadHome();
+      if (!homeFileId) {
+        const f = await request<{ id: string }>(DRIVE, {
+          method: 'POST',
+          body: JSON.stringify({ name: HOME_FILE, parents: ['appDataFolder'], mimeType: 'application/json' })
+        });
+        homeFileId = f.id;
+      }
+    }
+    await request(`${DRIVE_UPLOAD}/${homeFileId}`, { method: 'PATCH', query: { uploadType: 'media' }, body: JSON.stringify(data) });
   },
   loadSettings: async () => {
     if (!settingsFileId) {

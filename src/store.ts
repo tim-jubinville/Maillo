@@ -78,6 +78,8 @@ export interface ComposeState {
   /** Shown in its own browser window. */
   popout?: boolean;
   status: 'idle' | 'saving' | 'saved' | 'error';
+  /** Opens with the AI draft panel, and writes a draft at once when `run` (the user clicked a Draft button). */
+  ai?: { ask: string; run: boolean };
 }
 
 export interface ListState {
@@ -148,6 +150,17 @@ export interface AppState {
   /** Key of the list the user just emptied themselves, so Inbox Zero can celebrate once. */
   celebrate?: string;
 }
+
+/**
+ * Opens on Home when the user chose it: on a fresh start only (not a reload, and not a link to a
+ * conversation, a label or a search).
+ */
+(function startPage() {
+  if (getPrefs().startOn !== 'home') return;
+  const nav = performance.getEntriesByType?.('navigation')[0] as PerformanceNavigationTiming | undefined;
+  if (nav && nav.type !== 'navigate') return;
+  if (['', '#', '#/', '#/inbox'].includes(location.hash)) history.replaceState(null, '', '#/home');
+})();
 
 const PHOTO_CACHE = 'maillo.contactPhotos';
 const PHOTO_TTL = 12 * 60 * 60 * 1000;
@@ -1804,6 +1817,27 @@ export function replyAllExtras(msg: ParsedMessage): Address[] {
 /** Reply or Reply all, following the setting; plain Reply when there's nobody else to include. */
 export function defaultReplyMode(msg: ParsedMessage): 'reply' | 'replyAll' {
   return getPrefs().replyDefault === 'replyAll' && replyAllExtras(msg).length ? 'replyAll' : 'reply';
+}
+
+/**
+ * Opens a reply to the newest message of a conversation that isn't open (from Home): a copy kept on this
+ * device when it's current, else Gmail's. `ai` opens the draft panel too.
+ */
+export async function composeReplyTo(threadId: string, ai?: ComposeState['ai']): Promise<void> {
+  try {
+    let th = await cachedThread(threadId);
+    const row = rowCache.get(threadId);
+    if (!th || !row?.historyId || th.historyId !== row.historyId) {
+      th = await api.getThread(threadId, 'full');
+      putThread(th);
+    }
+    const msgs = (th.messages ?? []).map(parseMessage).filter((m) => !m.labelIds.includes('DRAFT'));
+    const last = msgs[msgs.length - 1];
+    if (!last) return;
+    openCompose(defaultReplyMode(last), last, ai ? { ai } : undefined);
+  } catch (e) {
+    fail(e);
+  }
 }
 
 export async function quickReply(msg: ParsedMessage, text: string): Promise<void> {

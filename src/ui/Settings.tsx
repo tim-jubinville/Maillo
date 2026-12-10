@@ -15,6 +15,7 @@ import { disablePush, enablePush, pushStatus, pushSupported, testPush, type Push
 import { SWIPE_COLOR } from './listTouch';
 import { deviceCacheOn, setDeviceCache } from '../cache';
 import { getPrefs, setNotifyPrefs, setPrefs, TEXT_SCALES, type NotifyPrefs, type SwipeAction } from '../prefs';
+import { homeAiOn } from '../home';
 import { installState, isStandalone, onInstallChange, promptInstall } from '../pwa';
 import type { SettingsSection } from '../route';
 import { api, applyUpdateCheck, loadLabels, setState, signOutClick, toast, type AppState } from '../store';
@@ -184,6 +185,17 @@ function General() {
   return (
     <Section title={t('settings.general')} note={syncEnabled() ? t('sync.note') : t('settings.syncNote')}>
       {syncEnabled() && <SyncRow />}
+      <Row title={t('settings.startOn')} help={t('settings.startOnHelp')}>
+        <Seg label={t('settings.startOn')} value={p.startOn} onChange={(v) => setPrefs({ startOn: v, homeOffered: true })} options={[{ value: 'inbox', label: t('nav.inbox') }, { value: 'home', label: t('nav.home') }]} />
+      </Row>
+      {homeAiOn() && (
+        <Row title={t('settings.homeAuto')} help={t('settings.homeAutoHelp')}>
+          <Switch label={t('settings.homeAuto')} on={p.homeAuto} onChange={(v) => setPrefs({ homeAuto: v })} />
+        </Row>
+      )}
+      <Row title={t('settings.waitDays')} help={t('settings.waitDaysHelp')}>
+        <Seg label={t('settings.waitDays')} value={p.waitDays} onChange={(v) => setPrefs({ waitDays: v })} options={[0, 1, 2, 3, 5, 7].map((n) => ({ value: n, label: n ? t('settings.days', { n }) : t('settings.off') }))} />
+      </Row>
       <Row title={t('settings.density')} help={t('settings.densityHelp')}>
         <Seg label={t('settings.density')} value={p.density} onChange={(v) => setPrefs({ density: v })} options={[{ value: 'comfortable', label: t('settings.comfortable') }, { value: 'compact', label: t('settings.compact') }]} />
       </Row>

@@ -101,7 +101,7 @@ return [
     // 'apns' => ['keyId' => '', 'teamId' => '', 'bundleId' => 'app.maillo.ios'],
 
     // Optional. The iOS app's OAuth client ID (the googleClientId in its config.native.js), so the app
-    // can turn notifications on through push.php.
+    // can turn notifications on through push.php and use AI through ai.php (docs/IOS.md).
     // 'nativeClientIds' => [],
 
     // Optional. Gemini API key for the AI features, the model to use, and how many AI

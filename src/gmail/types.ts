@@ -197,6 +197,31 @@ export interface ThreadNote {
 
 export type NotesMap = Record<string, ThreadNote>;
 
+/** What Home's AI pass made of one conversation. */
+export interface HomeTriage {
+  kind: 'reply' | 'decide' | 'review' | 'deadline' | 'fyi';
+  /** What the mailbox owner is asked to do, in a short line. */
+  ask: string;
+  /** A deadline as written in the mail ("Friday", "Dec 12"), or empty. */
+  due: string;
+  /** A date worth putting in the calendar, when the mail has one. */
+  event?: { title: string; date: string; time?: string };
+  at: number;
+}
+
+/**
+ * Home's state shared between devices (a hidden file in Drive's app folder): when Maillo was last used,
+ * and the AI's reading of recent conversations, so another device doesn't pay for it again.
+ */
+export interface HomeFile {
+  version: 1;
+  /** When Maillo was last in use, on any device (ms). */
+  seen: number;
+  /** Keyed by conversation id, message count and newest message time: a new message makes a new key. */
+  triage: Record<string, HomeTriage>;
+  recap?: { text: string; at: number; keys: string[]; lang: string };
+}
+
 /** Settings shared between devices (a hidden file in Drive's app folder). */
 export interface SyncedSettings {
   version: 1;
@@ -265,6 +290,8 @@ export interface MailBackend {
   completeTask(id: string, done: boolean): Promise<void>;
   loadStickies(): Promise<StickiesFile | null>;
   saveStickies(file: StickiesFile): Promise<void>;
+  loadHome(): Promise<HomeFile | null>;
+  saveHome(data: HomeFile): Promise<void>;
   loadSettings(): Promise<SyncedSettings | null>;
   saveSettings(data: SyncedSettings): Promise<void>;
   loadNotes(): Promise<NotesMap>;

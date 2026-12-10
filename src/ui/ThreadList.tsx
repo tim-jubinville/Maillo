@@ -9,6 +9,7 @@ import { actions, closeThread, loadList, pileOf, PILES, nextPage, openRow, prevP
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { InboxZero } from './InboxZero';
+import { HomeOffer } from './Home';
 import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
 import { LabelList, LabelMenu, MoveList, MoveMenu } from './Menus';
@@ -112,6 +113,8 @@ export function ThreadList({ s, route, split }: { s: AppState; route: MailRoute;
           })}
         </div>
       )}
+
+      {!getPrefs().homeOffered && route.folder === 'inbox' && route.q === undefined && route.category === 'primary' && !route.thread && <HomeOffer />}
 
       {route.q !== undefined && (
         <div class="chips">

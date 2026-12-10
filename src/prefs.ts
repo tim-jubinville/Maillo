@@ -72,6 +72,14 @@ export interface Prefs {
   swipeLeft: SwipeAction;
   /** Hovering a right-bar app icon while the side panel is closed shows a preview of it. */
   sidePeek: boolean;
+  /** What Maillo opens on when it starts: the Inbox, or Home (the recap since the last visit). */
+  startOn: 'inbox' | 'home';
+  /** Home writes its AI catch-up by itself when it opens (choosing this is the request). Otherwise a button asks for it. */
+  homeAuto: boolean;
+  /** Home's "Waiting on others": a question you sent, unanswered for this many days. */
+  waitDays: number;
+  /** The one-time offer to start on Home has been answered. */
+  homeOffered: boolean;
 }
 
 export const TEXT_SCALES = [0.88, 0.94, 1, 1.08, 1.16, 1.25];
@@ -102,6 +110,10 @@ const defaults: Prefs = {
   swipeRight: 'archive',
   swipeLeft: 'aside',
   sidePeek: true,
+  startOn: 'inbox',
+  homeAuto: false,
+  waitDays: 2,
+  homeOffered: false,
   notify: {
     enabled: false,
     scope: 'primary',

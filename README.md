@@ -9,6 +9,11 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 
 ## Features
 
+**Home**
+- An optional start page (**Settings → General → Start on**) with what came in since your last visit, on any device: what needs a reply, a decision or a review, today's calendar and tasks, questions you sent that are still unanswered, and newsletters, updates and promotions rolled up with Mark read and Archive all
+- Without AI, Home sorts mail by sender and category on its own. With AI on, a "Catch me up" button (or, if you choose, the moment Home opens) writes a short recap, labels each conversation from people (reply, decide, review, deadline), spots dates to add to Google Calendar, and offers a drafted reply or a nudge
+- Easy on the AI budget: one Gemini call for the whole page, only for conversations from people (subject and Gmail's short preview, never whole messages), and each conversation is read once, with the result shared between devices through Drive's app folder
+
 **Mail**
 - Inbox with categories (Primary, Promotions, Social, Updates, Forums)
 - Starred, Snoozed, Important, Sent, Scheduled, Drafts, All mail, Spam, Trash
@@ -106,7 +111,7 @@ Installs made before 0.6.9 use `config.js`, which Maillo no longer reads: move y
 
 ### iPhone app (experimental)
 
-An iOS build wrapped with Capacitor, for installing on your own iPhone through TestFlight. It signs in through the iOS sign-in sheet and keeps the refresh token in the Keychain. Haptics, Stickies, and notifications with an unread badge through your install's `push.php` and Apple (APNs). See [docs/IOS.md](docs/IOS.md).
+An iOS build wrapped with Capacitor, for installing on your own iPhone through TestFlight. It signs in through the iOS sign-in sheet and keeps the refresh token in the Keychain. Home, haptics, Stickies, AI through your install's `ai.php`, and notifications with an unread badge through your install's `push.php` and Apple (APNs). See [docs/IOS.md](docs/IOS.md).
 
 ## Try it without Google
 
@@ -156,6 +161,7 @@ src/gmail/api.ts      Gmail, Calendar and Tasks API calls
 src/gmail/demo.ts     sample data for demo mode
 src/gmail/mime.ts     message parsing and MIME building
 src/store.ts          app state and actions
+src/home.ts           Home: last visit (synced), what's new, the AI catch-up and its per-conversation cache
 src/ui/               interface components
 src/i18n.ts           English and French strings
 ```

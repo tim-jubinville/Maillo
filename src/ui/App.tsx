@@ -24,6 +24,8 @@ const SetupWizard = lazy(() => import('./SetupWizard').then((m) => m.SetupWizard
 const Settings = lazy(() => import('./Settings').then((m) => m.Settings));
 import { PanelBody, SidePanel } from './SidePanel';
 import { ThreadList } from './ThreadList';
+import { Home } from './Home';
+import { startVisits } from '../home';
 
 export function App() {
   const s = useApp();
@@ -31,7 +33,9 @@ export function App() {
   const unread = s.phase === 'ready' ? s.counts.INBOX ?? 0 : 0;
   const ready = s.phase === 'ready';
   useEffect(() => {
-    if (ready) preloadLazy();
+    if (!ready) return;
+    preloadLazy();
+    startVisits();
   }, [ready]);
   useEffect(() => {
     document.title = unread ? `(${unread > 999 ? '999+' : unread}) ${config.appName}` : config.appName;
@@ -56,6 +60,8 @@ export function App() {
           <div class="card glass settings-card">
             <Settings s={s} section={s.route.section} index={!!s.route.index} />
           </div>
+        ) : s.route.view === 'home' ? (
+          <HomeCard s={s} />
         ) : (
           <MailCard s={s} route={s.route} />
         )}
@@ -269,7 +275,7 @@ function PhoneHub({ close }: { close: () => void }) {
 function Rail({ s }: { s: AppState }) {
   return (
     <nav class="rail" aria-label={t('nav.apps')}>
-      <a class={`rl ${s.route.view === 'mail' ? 'on' : ''}`} href="#/inbox" aria-current={s.route.view === 'mail' ? 'page' : undefined}>
+      <a class={`rl ${s.route.view !== 'settings' ? 'on' : ''}`} href="#/inbox" aria-current={s.route.view === 'mail' ? 'page' : undefined}>
         <span class="rl-i">
           <CIcon name="mail" size={26} />
           {(s.counts.INBOX ?? 0) > 0 && <span class="badge">{s.counts.INBOX > 99 ? '99+' : s.counts.INBOX}</span>}
@@ -345,6 +351,10 @@ function Sidebar({ s }: { s: AppState }) {
         <Icon name="pencil" />
         {t('nav.compose')}
       </button>
+      <a class={`nav ${r.view === 'home' ? 'on' : ''}`} href="#/home" aria-current={r.view === 'home' ? 'page' : undefined} draggable={false}>
+        <CIcon name="home" size={24} />
+        <span class="nav-t">{t('nav.home')}</span>
+      </a>
       {primary.map(item)}
       {more ? secondary.map(item) : secondary.filter(active).map(item)}
       <button class="nav" onClick={() => setMore(!more)} aria-expanded={more}>
@@ -398,6 +408,21 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
       {showList && <ThreadList s={s} route={route} split={pane === 'right'} />}
       {showList && showRead && pane === 'right' && <Splitter col="list" />}
       {showRead && <ReadingPane s={s} route={route} showBack={pane === 'off' || window.innerWidth <= 900} />}
+      {s.panel && <Splitter col="panel" side="left" />}
+      {s.panel && <SidePanel s={s} />}
+      <SideIcons s={s} />
+    </div>
+  );
+}
+
+/** Home in place of the list and reading pane, with the same sidebar and side apps. */
+function HomeCard({ s }: { s: AppState }) {
+  const prefs = getPrefs();
+  return (
+    <div class={`card glass home-card ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
+      <Sidebar s={s} />
+      {!prefs.sidebarCollapsed && <Splitter col="sidebar" />}
+      <Home s={s} />
       {s.panel && <Splitter col="panel" side="left" />}
       {s.panel && <SidePanel s={s} />}
       <SideIcons s={s} />

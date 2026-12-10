@@ -7,7 +7,8 @@ How it differs from the web version:
 - **No server.** The app files ship inside the app and talk to Google directly. Settings come from `config.native.js` instead of `maillo-config.php`.
 - **Stays signed in by itself.** Sign-in opens in the iOS sign-in sheet with an iOS OAuth client (PKCE, no client secret). The refresh token stays in the iOS Keychain, on this device only, and never reaches the web view.
 - **Haptics.** Archiving, sending, moving a conversation in or out of a pile, pulling to refresh and swiping a row past its action point tap back through the Taptic Engine. They follow **Settings → Sounds & Haptics → System Haptics** on the iPhone.
-- **Not in the app yet:** AI and the updater (TestFlight handles updates). Install app and Updates are hidden in Settings.
+- **AI through your web install.** The Gemini key stays on your server: the app asks your web install's `ai.php` (section 7). Without it, the app hides the AI buttons and Home works without its catch-up.
+- **Not in the app:** the updater (TestFlight handles updates). Install app and Updates are hidden in Settings.
 
 ## What you need
 
@@ -88,6 +89,18 @@ App side:
 4. In the app, **Settings → Notifications → When Maillo is closed → Turn on**, allow notifications, then **Send a test**. Builds run from Xcode use Apple's sandbox; TestFlight builds use production. Both work with the same key.
 
 Notifications follow the rules in **Settings → Notifications**, and tapping one opens its conversation. **Unread count on the app icon** can count all, important or primary unread Inbox conversations; push.php keeps it current while the app is closed, including when you read mail elsewhere. Previews follow the preview setting; unlike web push, Apple can read what it carries.
+
+## 7. AI and Home's catch-up (optional)
+
+The app has no PHP of its own, so AI (Home's catch-up, summaries, proofreading and drafts) goes through your web install's `ai.php`, which keeps the Gemini key. The key is managed from the web version's **Settings → AI**, not from the app.
+
+1. On the web install, AI must already work: `features.ai` on in `maillo-config.php` and a Gemini key set.
+2. In `maillo-config.php`, list the app's OAuth client: `'nativeClientIds' => ['YOUR-IOS-CLIENT-ID.apps.googleusercontent.com'],` (already there if notifications are set up). `ai.php` then answers the app (origin `capacitor://localhost`) and accepts its sign-in.
+3. With Cloudflare Access (or another login wall) in front of your install, add a bypass for the path `/ai.php`, as for `/push.php`. `ai.php` still checks the Google sign-in and the allowed accounts on every request.
+4. In `config.native.js`, turn on `ai: true` in `features`. `aiServer` is the web install's address; leave it empty to use `pushServer`.
+5. `npm run ios` and build. The build adds that address to the app's content security policy.
+
+Home's "since your last visit" and the AI's reading of each conversation are shared with your other devices through Drive's app folder when `syncSettings` or `stickies` is on (in both `maillo-config.php` and `config.native.js`), so reading something on the web isn't counted again on the iPhone, and the same conversation is never sent to Gemini twice.
 
 ## Troubleshooting
 

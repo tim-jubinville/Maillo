@@ -24,7 +24,7 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [fmt, setFmt] = useState(true);
   const [showQuoted, setShowQuoted] = useState(false);
-  const [ai, setAi] = useState<AiPanel>(null);
+  const [ai, setAi] = useState<AiPanel>(c.ai && aiActionsOn() ? 'draft' : null);
   // Bumped so asking to proofread again starts a fresh check.
   const [aiRun, setAiRun] = useState(0);
   const saveTimer = useRef<number | undefined>(undefined);
@@ -233,6 +233,7 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
         {ai === 'draft' && (
           <DraftPanel
             c={c}
+            start={c.ai}
             editor={editor}
             onInsert={(subject) => {
               if (subject && !getState().compose?.subject) patch({ subject });
