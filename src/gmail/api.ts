@@ -1,6 +1,6 @@
 import { locale } from '../i18n';
 import { config } from '../config';
-import { currentToken, dropSession } from '../auth';
+import { dropSession, ensureToken } from '../auth';
 import { b64urlToBytes } from './mime';
 import type {
   CalendarEvent,
@@ -64,6 +64,8 @@ const UNIT_BUDGET = 11_000;
 const spent: { at: number; units: number }[] = [];
 let inFlight = 0;
 const waiting: (() => void)[] = [];
+/** Requests someone is waiting on (opening a conversation or a list): they skip ahead of background work. */
+const urgent: (() => void)[] = [];
 const MAX_IN_FLIGHT = 8;
 
 function unitsFor(url: string, method: string): number {
@@ -96,14 +98,14 @@ export function quotaHeadroom(): number {
   return Math.max(0, 1 - used / UNIT_BUDGET);
 }
 
-async function slot<T>(run: () => Promise<T>): Promise<T> {
-  if (inFlight >= MAX_IN_FLIGHT) await new Promise<void>((r) => waiting.push(r));
+async function slot<T>(run: () => Promise<T>, priority = false): Promise<T> {
+  if (inFlight >= MAX_IN_FLIGHT) await new Promise<void>((r) => (priority ? urgent : waiting).push(r));
   inFlight++;
   try {
     return await run();
   } finally {
     inFlight--;
-    waiting.shift()?.();
+    (urgent.shift() ?? waiting.shift())?.();
   }
 }
 
@@ -119,22 +121,30 @@ function repeatable(url: string, method = 'GET'): boolean {
   return url === BATCH || /\/(modify|trash|untrash)$/.test(url);
 }
 
-async function request<T>(url: string, init: RequestInit & { query?: Query; units?: number } = {}, attempt = 0): Promise<T> {
-  const token = currentToken();
+type Init = Omit<RequestInit, 'priority'> & { query?: Query; units?: number; urgent?: boolean };
+
+async function request<T>(url: string, init: Init = {}, attempt = 0, renewed = false): Promise<T> {
+  const token = await ensureToken();
   if (!token) throw new AuthRequired();
-  if (attempt === 0) await budget(init.units ?? unitsFor(url, init.method ?? 'GET'));
+  if (attempt === 0 && !renewed && !init.urgent) await budget(init.units ?? unitsFor(url, init.method ?? 'GET'));
+  else if (attempt === 0 && !renewed) spent.push({ at: Date.now(), units: init.units ?? unitsFor(url, init.method ?? 'GET') });
+  const { urgent: priority, ...fetchInit } = init;
   const res = await slot(() =>
     fetch(url + qs(init.query), {
-      ...init,
+      ...fetchInit,
+      ...(priority ? { priority: 'high' as const } : {}),
       headers: {
         Authorization: `Bearer ${token}`,
         ...(init.body && typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
         ...(init.headers ?? {})
       }
-    })
+    }),
+    priority
   );
   if (res.status === 401) {
+    // The token ended early (or the clock is off): renew it once from the lasting session and try again.
     dropSession();
+    if (!renewed && (await ensureToken())) return request<T>(url, init, attempt, true);
     throw new AuthRequired();
   }
   let msg = res.statusText;
@@ -153,7 +163,7 @@ async function request<T>(url: string, init: RequestInit & { query?: Query; unit
   // label, could do it twice. Those are retried only when rate-limited (refused before anything happened).
   if ((limited || (res.status >= 500 && repeatable(url, init.method))) && attempt < 4) {
     await new Promise((r) => setTimeout(r, retryDelay(res, attempt)));
-    return request<T>(url, init, attempt + 1);
+    return request<T>(url, init, attempt + 1, renewed);
   }
   if (!res.ok) {
     if (limited) throw new RateLimited(res.status, msg);
@@ -166,61 +176,83 @@ async function request<T>(url: string, init: RequestInit & { query?: Query; unit
 }
 
 const BATCH = 'https://www.googleapis.com/batch/gmail/v1';
-const BATCH_SIZE = 20;
+// Gmail answers "too many concurrent requests" for parts of big batches, so batches stay small and only
+// two run at once; the first rows of a list come back first.
+const BATCH_SIZE = 15;
+const BATCH_PARALLEL = 2;
+
+interface BatchOpts<T> {
+  priority?: boolean;
+  /** Called with each chunk's results as they arrive (for showing a list while the rest loads). */
+  onChunk?: (got: T[]) => void;
+}
+
+/** One batch call; returns the indexes whose part failed (to try again). */
+async function batchOnce<T>(paths: string[], idx: number[], out: (T | undefined)[], priority?: boolean): Promise<number[]> {
+  const boundary = 'batch_maillo_' + Math.random().toString(36).slice(2);
+  const body =
+    idx.map((i) => `--${boundary}\r\nContent-Type: application/http\r\nContent-ID: <p${i}>\r\n\r\nGET /gmail/v1/users/me${paths[i]}\r\n`).join('\r\n') +
+    `\r\n--${boundary}--`;
+  const units = idx.reduce((n, i) => n + unitsFor(GMAIL + paths[i].split('?')[0], 'GET'), 0);
+  let raw = '';
+  try {
+    raw = await request<string>(BATCH, {
+      method: 'POST',
+      body,
+      units,
+      urgent: priority,
+      headers: { 'Content-Type': `multipart/mixed; boundary=${boundary}` },
+      // The response is multipart text, not JSON.
+      ...({ raw: true } as object)
+    });
+  } catch (e) {
+    if (e instanceof AuthRequired) throw e;
+    return idx;
+  }
+  const parsed = parseBatch(typeof raw === 'string' ? raw : '');
+  const failed: number[] = [];
+  for (const i of idx) {
+    const part = parsed.get(`p${i}`);
+    if (part && part.status >= 200 && part.status < 300) out[i] = part.body as T;
+    else if (part && part.status === 404) out[i] = undefined;
+    else failed.push(i);
+  }
+  return failed;
+}
 
 /**
- * Sends several Gmail GET requests in one HTTP call (Google's batch endpoint). Quota is the same,
- * but it's far faster than dozens of separate requests. Parts that fail are retried one by one.
+ * Sends several Gmail GET requests in a few HTTP calls (Google's batch endpoint). Quota is the same,
+ * but it's far faster than dozens of separate requests. Parts that fail go again in one more batch,
+ * then one by one.
  */
-async function batchGet<T>(paths: string[]): Promise<(T | undefined)[]> {
+async function batchGet<T>(paths: string[], opts: BatchOpts<T> = {}): Promise<(T | undefined)[]> {
   const out: (T | undefined)[] = new Array(paths.length);
   const chunks: number[][] = [];
   for (let i = 0; i < paths.length; i += BATCH_SIZE) chunks.push(paths.slice(i, i + BATCH_SIZE).map((_, j) => i + j));
-  await Promise.all(
-    chunks.map(async (idx) => {
-      const retry: number[] = [];
-      if (idx.length === 1) retry.push(idx[0]);
-      else {
-        const boundary = 'batch_maillo_' + Math.random().toString(36).slice(2);
-        const body =
-          idx
-            .map((i) => `--${boundary}\r\nContent-Type: application/http\r\nContent-ID: <p${i}>\r\n\r\nGET /gmail/v1/users/me${paths[i]}\r\n`)
-            .join('\r\n') + `\r\n--${boundary}--`;
-        try {
-          const units = idx.reduce((n, i) => n + unitsFor(GMAIL + paths[i].split('?')[0], 'GET'), 0);
-          const raw = await request<string>(BATCH, {
-            method: 'POST',
-            body,
-            units,
-            headers: { 'Content-Type': `multipart/mixed; boundary=${boundary}` },
-            // The response is multipart text, not JSON.
-            ...({ raw: true } as object)
-          }).catch((e) => {
-            if (e instanceof AuthRequired) throw e;
-            return '';
-          });
-          const parsed = parseBatch(typeof raw === 'string' ? raw : '');
-          for (const i of idx) {
-            const part = parsed.get(`p${i}`);
-            if (part && part.status >= 200 && part.status < 300) out[i] = part.body as T;
-            else if (part && part.status === 404) out[i] = undefined;
-            else retry.push(i);
-          }
-        } catch (e) {
-          if (e instanceof AuthRequired) throw e;
-          retry.push(...idx);
-        }
+  const report = (idx: number[]) => {
+    const got = idx.map((i) => out[i]).filter((x): x is T => x !== undefined);
+    if (got.length) opts.onChunk?.(got);
+  };
+  await pool(chunks, BATCH_PARALLEL, async (idx) => {
+    let failed = idx.length === 1 ? idx : await batchOnce<T>(paths, idx, out, opts.priority);
+    report(idx.filter((i) => !failed.includes(i)));
+    if (failed.length > 1) {
+      // Usually "too many concurrent requests": a short pause, then once more together.
+      await new Promise((r) => setTimeout(r, 400 + Math.random() * 400));
+      const again = await batchOnce<T>(paths, failed, out, opts.priority);
+      report(failed.filter((i) => !again.includes(i)));
+      failed = again;
+    }
+    await pool(failed, 3, async (i) => {
+      try {
+        out[i] = await request<T>(GMAIL + paths[i], { urgent: opts.priority });
+        report([i]);
+      } catch (e) {
+        if (e instanceof AuthRequired || e instanceof RateLimited) throw e;
+        if (!(e instanceof ApiError && e.status === 404)) throw e;
       }
-      for (const i of retry) {
-        try {
-          out[i] = await request<T>(GMAIL + paths[i]);
-        } catch (e) {
-          if (e instanceof AuthRequired || e instanceof RateLimited) throw e;
-          if (!(e instanceof ApiError && e.status === 404)) throw e;
-        }
-      }
-    })
-  );
+    });
+  });
   return out;
 }
 
@@ -489,23 +521,27 @@ export const gmailBackend: MailBackend = {
   updateLabel: (id, patch) =>
     request<GLabel>(`${GMAIL}/labels/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteLabel: (id) => request<void>(`${GMAIL}/labels/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  listThreads: (p: ListThreadsParams) =>
-    get<GThreadList>('/threads', {
-      q: p.q,
-      labelIds: p.labelIds,
-      pageToken: p.pageToken,
-      maxResults: p.maxResults ?? 50,
-      includeSpamTrash: p.includeSpamTrash || undefined
+  listThreads: (p: ListThreadsParams, opts) =>
+    request<GThreadList>(`${GMAIL}/threads`, {
+      query: {
+        q: p.q,
+        labelIds: p.labelIds,
+        pageToken: p.pageToken,
+        maxResults: p.maxResults ?? 50,
+        includeSpamTrash: p.includeSpamTrash || undefined
+      },
+      urgent: opts?.priority
     }),
-  getThread: (id, format) =>
-    get<GThread>(`/threads/${encodeURIComponent(id)}`, {
-      format,
-      metadataHeaders: format === 'metadata' ? META_HEADERS : undefined
+  getThread: (id, format, opts) =>
+    request<GThread>(`${GMAIL}/threads/${encodeURIComponent(id)}`, {
+      query: { format, metadataHeaders: format === 'metadata' ? META_HEADERS : undefined },
+      urgent: opts?.priority
     }),
-  getThreads: async (ids) => {
-    const res = await batchGet<GThread>(ids.map((id) => `/threads/${encodeURIComponent(id)}${qs({ format: 'metadata', metadataHeaders: META_HEADERS })}`));
-    return res;
-  },
+  getThreads: (ids, opts) =>
+    batchGet<GThread>(
+      ids.map((id) => `/threads/${encodeURIComponent(id)}${qs({ format: 'metadata', metadataHeaders: META_HEADERS })}`),
+      opts
+    ),
   getLabels: async (ids) => batchGet<GLabel>(ids.map((id) => `/labels/${encodeURIComponent(id)}`)),
   history: async (start, types) => {
     try {

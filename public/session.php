@@ -33,8 +33,9 @@ const SESSION_DAYS = 180;
 // However often it's used, a session ends a year after sign-in; its cookie changes once a day.
 const SESSION_MAX_DAYS = 365;
 const ROTATE_EVERY = 86400;
-// After a change, the previous cookie still works this long (another tab may be renewing with it).
-const ROTATE_GRACE = 120;
+// After a change, the previous cookie still works this long: another tab may be renewing with it, or the
+// answer carrying the new one got lost (the computer went to sleep, a proxy dropped it).
+const ROTATE_GRACE = 900;
 
 $root = __DIR__;
 $secretFile = $root . '/.maillo-oauth.php';
@@ -301,8 +302,9 @@ if ($action === 'token') {
         'client_secret' => $secret,
         'grant_type' => 'refresh_token',
     ]);
-    if ($status === 400 || $status === 401) {
-        // Revoked, expired or the password changed: this device has to sign in again.
+    if (($status === 400 || $status === 401) && is_array($res) && ($res['error'] ?? '') === 'invalid_grant') {
+        // Revoked, expired or the password changed: this device has to sign in again. Any other refusal
+        // (a hiccup, or the client secret being changed) keeps the session so it can be tried again.
         @unlink($s['file']);
         set_cookie('', time() - 3600);
         fail(401, 'no_session');

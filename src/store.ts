@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import { config, isAllowedAccount, setup } from './config';
-import { currentToken, hadServerSession, hasServerSession, lastingSignIn, onAuthChange, prepareAuth, rememberAccount, rememberedAccount, renewFromServer, signIn, signOut, tokenExpiresSoon } from './auth';
+import { accessExpired, currentToken, hadServerSession, hasServerSession, lastingSignIn, onAuthChange, prepareAuth, rememberAccount, rememberedAccount, renewFromServer, signIn, signOut, tokenExpiresSoon } from './auth';
 import { AuthRequired, gmailBackend, pool, quotaHeadroom, RateLimited } from './gmail/api';
 import {
   buildMime,
@@ -23,7 +23,7 @@ import { haptic } from './haptics';
 import { justSwipedBack } from './mobile';
 import { startStickies } from './stickies';
 import { startSync } from './sync';
-import { clearCache, getThread as cachedThread, openCache, putThread, saveMeta, saveRows, type ListSnap, type Warm } from './cache';
+import { clearCache, deviceCacheOn, getThread as cachedThread, openCache, putThread, saveMeta, saveRows, type ListSnap, type Warm } from './cache';
 import { checkForUpdate } from './updates';
 import { CATEGORIES, go, listHash, parseHash, threadHash, type Category, type MailRoute, type Route } from './route';
 
@@ -321,23 +321,42 @@ export async function clearRowCache() {
   if (!config.demo) await clearCache();
 }
 
-/** Rows for listed threads, fetching only those that are new or changed since last time (in batches). */
-async function fetchRows(list: { id: string; historyId?: string }[]): Promise<ThreadRow[]> {
+/**
+ * Rows for listed threads, fetching only those that are new or changed since last time (in batches).
+ * `onProgress` gets the rows known so far each time a batch arrives, so a long list can show while it loads.
+ */
+async function fetchRows(
+  list: { id: string; historyId?: string }[],
+  opts: { urgent?: boolean; onProgress?: (rows: ThreadRow[]) => void } = {}
+): Promise<ThreadRow[]> {
+  const known = () => list.map((x) => rowCache.get(x.id)).filter((r): r is ThreadRow => !!r);
   const stale = list.filter((x) => {
     const c = rowCache.get(x.id);
     return !c || !x.historyId || c.historyId !== x.historyId;
   });
+  const keep = (th: GThread | undefined) => {
+    if (!th) return;
+    const row = rowFromThread(th, state.me);
+    // Re-insert so the most recently seen rows are the last to be evicted.
+    rowCache.delete(row.id);
+    rowCache.set(row.id, row);
+  };
   if (stale.length) {
-    const ths = await api.getThreads(stale.map((x) => x.id));
-    ths.forEach((th) => {
-      if (!th) return;
-      const row = rowFromThread(th, state.me);
-      // Re-insert so the most recently seen rows are the last to be evicted.
-      rowCache.delete(row.id);
-      rowCache.set(row.id, row);
-    });
+    const ths = await api.getThreads(
+      stale.map((x) => x.id),
+      {
+        priority: opts.urgent,
+        onChunk: opts.onProgress
+          ? (got) => {
+              got.forEach(keep);
+              opts.onProgress!(known());
+            }
+          : undefined
+      }
+    );
+    ths.forEach(keep);
   }
-  return list.map((x) => rowCache.get(x.id)).filter((r): r is ThreadRow => !!r);
+  return known();
 }
 
 export { fetchRows };
@@ -359,7 +378,8 @@ export function dismissToast(id: number) {
 
 function fail(e: unknown) {
   if (e instanceof AuthRequired) {
-    setState({ sessionExpired: true });
+    // Another call may have renewed the token in the meantime.
+    if (!currentToken()) setState({ sessionExpired: true });
     return;
   }
   const msg = e instanceof Error ? e.message : String(e);
@@ -379,7 +399,15 @@ export async function boot() {
     if (document.visibilityState === 'visible' && hasServerSession() && (tokenExpiresSoon() || !currentToken())) renewFromServer().catch(() => undefined);
   });
   onAuthChange(() => {
-    if (config.demo || state.phase !== 'ready' || currentToken()) return;
+    if (config.demo || state.phase !== 'ready') return;
+    if (currentToken()) {
+      // A token came back (renewed quietly, or from signing in): drop the banner and catch up on what was missed.
+      if (state.sessionExpired) {
+        setState({ sessionExpired: false });
+        checkNow();
+      }
+      return;
+    }
     // With a lasting session, a lapsed token is renewed quietly instead of asking to sign in.
     if (hasServerSession()) {
       renewFromServer().then((ok) => {
@@ -390,6 +418,7 @@ export async function boot() {
     }
     setState({ sessionExpired: true });
   });
+  watchHover();
   if (config.demo) return start();
   if (!config.googleClientId || (setup && !setup.ready)) return setState({ phase: 'signin' });
   // Signed in on this device before: show the mail it kept right away, while Google confirms the sign-in.
@@ -421,6 +450,11 @@ export async function boot() {
 
 export async function signInClick(switchAccount = false) {
   setState({ authError: undefined });
+  // The host's own login (Cloudflare Access) lapsed: only a page load gets through it. Kept mail shows again at once.
+  if (!switchAccount && state.phase === 'ready' && accessExpired()) {
+    location.reload();
+    return;
+  }
   if (switchAccount) {
     await clearRowCache();
     sessionStorage.removeItem(PHOTO_CACHE);
@@ -696,7 +730,12 @@ export function checkNow() {
 }
 
 async function pollTick() {
-  if (state.phase !== 'ready' || state.sessionExpired) return;
+  if (state.phase !== 'ready') return;
+  if (state.sessionExpired) {
+    // With a lasting session, keep trying quietly instead of waiting for the Reconnect button.
+    if (!hasServerSession() || !(await renewFromServer().catch(() => false))) return;
+    setState({ sessionExpired: false });
+  }
   try {
     const v = await pollChanges();
     if (v === seenVersion) return;
@@ -710,15 +749,21 @@ async function pollTick() {
 function startPolling() {
   clearInterval(pollTimer);
   seenVersion = mailVersion;
+  // A change check costs 2 quota units (of 15,000 a minute), so it can run often while Maillo is on screen.
   pollTimer = window.setInterval(() => {
     if (document.visibilityState === 'visible') pollTick();
-  }, 45_000);
+  }, 20_000);
   // start() runs again after signing in again or coming back online: listen only once.
   if (pollListening) return;
   pollListening = true;
-  document.addEventListener('visibilitychange', () => {
+  const back = () => {
     if (document.visibilityState === 'visible') pollTick();
-  });
+  };
+  document.addEventListener('visibilitychange', back);
+  // Switching back from another window keeps the tab "visible" the whole time: focus is the only sign.
+  window.addEventListener('focus', back);
+  // Phones restore a page from memory without reloading it.
+  window.addEventListener('pageshow', back);
   window.addEventListener('online', () => pollTick());
 }
 
@@ -802,17 +847,21 @@ export async function loadList(reset = false, silent = false) {
   const snap = !silent && state.list.key !== key && page === 0 ? snapRows(key) : undefined;
   if (!silent) setState({ list: { ...state.list, key, loading: true, error: undefined, page, tokens, rows: state.list.key === key ? state.list.rows : snap ? byDate(snap.rows) : [] } });
   try {
-    let res = await api.listThreads({ ...listParams(r, getPrefs().tabs), pageToken: tokens[page], maxResults: getPrefs().pageSize });
+    const urgent = !silent;
+    let res = await api.listThreads({ ...listParams(r, getPrefs().tabs), pageToken: tokens[page], maxResults: getPrefs().pageSize }, { priority: urgent });
     // Mailboxes Gmail never sorted into categories have no Primary label: fall back to Gmail's search.
     if (!res.threads?.length && !page && getPrefs().tabs && r.q === undefined && !r.label && (r.folder ?? 'inbox') === 'inbox' && r.category === 'primary')
-      res = await api.listThreads({ q: 'in:inbox category:primary', maxResults: getPrefs().pageSize });
+      res = await api.listThreads({ q: 'in:inbox category:primary', maxResults: getPrefs().pageSize }, { priority: urgent });
     const ids = res.threads ?? [];
-    // Show what's cached right away while the changed rows load.
-    if (!silent && state.list.key !== key) {
-      const cached = ids.map((x) => rowCache.get(x.id)).filter((x): x is ThreadRow => !!x);
-      if (cached.length === ids.length && cached.length) setState({ list: { ...state.list, key, rows: byDate(cached) } });
-    }
-    const rows = byDate(await fetchRows(ids));
+    // A list being waited on shows what's known right away, then fills in as each batch of headers arrives.
+    // (A quiet refresh swaps the whole list once, so rows don't jump around under the pointer.)
+    const showPart = (part: ThreadRow[]) => {
+      // Never trade a fuller list on screen (last time's, kept on this device) for a partial one.
+      if (mine !== listSeq || !part.length || (state.list.key === key && state.list.rows.length >= part.length)) return;
+      setState({ list: { ...state.list, key, rows: byDate(part), loading: part.length < ids.length } });
+    };
+    if (!silent) showPart(ids.map((x) => rowCache.get(x.id)).filter((x): x is ThreadRow => !!x));
+    const rows = byDate(await fetchRows(ids, { urgent, onProgress: silent ? undefined : showPart }));
     if (mine !== listSeq) return;
     clearTimeout(retryTimer);
     const visible = new Set(rows.map((x) => x.id));
@@ -820,6 +869,7 @@ export async function loadList(reset = false, silent = false) {
     const recent = collectRecent(rows);
     setState({ list: { key, rows, loading: false, page, tokens, next: res.nextPageToken, estimate: res.resultSizeEstimate }, selected, recent });
     if (page === 0 && !config.demo) saveListSnap(key, { ids: rows.map((x) => x.id), next: res.nextPageToken, estimate: res.resultSizeEstimate });
+    prefetchTop(rows);
   } catch (e) {
     if (mine !== listSeq) return;
     if (e instanceof AuthRequired) return fail(e);
@@ -1002,7 +1052,7 @@ export async function openThread(id: string, quiet = false, cacheOnly = false) {
     return;
   }
   try {
-    const th = await api.getThread(id, 'full');
+    const th = await (prefetching.get(id) ?? api.getThread(id, 'full', { priority: !quiet }));
     if (mine !== openSeq) return;
     putThread(th);
     setState({ open: openFrom(id, th) });
@@ -1029,6 +1079,104 @@ function markOpenedRead(id: string, th: GThread) {
 
 let prefetchTimer: number | undefined;
 
+/** Conversations being fetched ahead of time, so opening one that's on its way waits for it instead of asking twice. */
+const prefetching = new Map<string, Promise<GThread>>();
+
+function canPrefetch(min = 0.5) {
+  return !config.demo && deviceCacheOn() && navigator.onLine && document.visibilityState === 'visible' && quotaHeadroom() >= min && !!currentToken();
+}
+
+/** Fetches a whole conversation into this device's cache unless the kept copy is already current. */
+async function prefetchThread(id: string): Promise<void> {
+  if (prefetching.has(id) || state.open?.id === id) return;
+  const row = rowCache.get(id);
+  const c = await cachedThread(id);
+  if (c && row?.historyId && c.historyId === row.historyId) return;
+  if (prefetching.has(id)) return;
+  const p = api.getThread(id, 'full');
+  prefetching.set(id, p);
+  try {
+    putThread(await p);
+  } catch {
+    /* fetched again when opened */
+  } finally {
+    prefetching.delete(id);
+  }
+}
+
+let topTimer: number | undefined;
+
+/**
+ * Once a list has loaded and things are quiet, fetches its first few unread (then newest) conversations,
+ * so opening them shows the kept copy at once. 10 quota units each, only with plenty of room to spare.
+ */
+function prefetchTop(rows: ThreadRow[]) {
+  clearTimeout(topTimer);
+  if (!persist) return;
+  topTimer = window.setTimeout(async () => {
+    const pick = [...rows.slice(0, 12).filter((r) => r.unread), ...rows.slice(0, 6)];
+    const seen = new Set<string>();
+    for (const r of pick) {
+      if (seen.has(r.id)) continue;
+      seen.add(r.id);
+      if (seen.size > 8 || !canPrefetch(0.6)) return;
+      await prefetchThread(r.id);
+    }
+  }, 1500);
+}
+
+let hoverTimer: number | undefined;
+let hoverFor = '';
+
+/**
+ * Pointing at a conversation or a folder for a moment starts loading it, so the click that usually
+ * follows finds it ready. Touch screens start on touch, a fraction of a second before the tap lands.
+ */
+function watchHover() {
+  if (typeof document === 'undefined' || config.demo) return;
+  const target = (e: Event): string => {
+    const el = e.target as HTMLElement | null;
+    const row = el?.closest?.<HTMLElement>('.row[data-id]');
+    if (row?.dataset.id) return 't:' + row.dataset.id;
+    const a = el?.closest?.<HTMLAnchorElement>('a[href^="#/"]');
+    return a ? 'l:' + a.getAttribute('href') : '';
+  };
+  const run = (k: string) => {
+    if (state.phase !== 'ready' || !k) return;
+    if (k.startsWith('t:')) {
+      if (canPrefetch()) prefetchThread(k.slice(2));
+    } else prefetchList(k.slice(2));
+  };
+  document.addEventListener('pointerover', (e) => {
+    if ((e as PointerEvent).pointerType === 'touch') return;
+    const k = target(e);
+    if (k === hoverFor) return;
+    hoverFor = k;
+    clearTimeout(hoverTimer);
+    if (k) hoverTimer = window.setTimeout(() => run(k), 120);
+  });
+  document.addEventListener('pointerdown', (e) => run(target(e)), { passive: true });
+}
+
+const listWarm = new Map<string, number>();
+
+/** Loads a folder or label's first page into this device's cache, so switching to it shows it at once. */
+async function prefetchList(hash: string) {
+  const r = parseHash(hash);
+  if (r.view !== 'mail' || r.thread || r.q !== undefined) return;
+  const key = listHash(r);
+  if (key === state.list.key || Date.now() - (listWarm.get(key) ?? 0) < 60_000 || !canPrefetch()) return;
+  listWarm.set(key, Date.now());
+  try {
+    const res = await api.listThreads({ ...listParams(r, getPrefs().tabs), maxResults: getPrefs().pageSize });
+    const rows = byDate(await fetchRows(res.threads ?? []));
+    if (state.list.key === key) return;
+    saveListSnap(key, { ids: rows.map((x) => x.id), next: res.nextPageToken, estimate: res.resultSizeEstimate });
+  } catch {
+    listWarm.delete(key);
+  }
+}
+
 /**
  * Fetches the conversations either side of the open one, so the ribbon arrows (and j/k) open them at once.
  * Only while online and visible, and only when the minute's Gmail quota has plenty of room (20 units at most).
@@ -1044,7 +1192,7 @@ function prefetchAround(id: string) {
       const c = await cachedThread(n.id);
       if (c && n.historyId && c.historyId === n.historyId) continue;
       try {
-        putThread(await api.getThread(n.id, 'full'));
+        await prefetchThread(n.id);
       } catch {
         return;
       }

@@ -202,16 +202,31 @@ export async function sessionCall(fields: Record<string, string>, withToken = fa
   if (withToken && session) form.append('token', session.token);
   let res: Response;
   try {
-    res = await fetch('./session.php', { method: 'POST', body: form, credentials: 'same-origin', headers: { 'X-Maillo': '1' } });
+    // A login redirect (Cloudflare Access, for one) can't be followed from here: notice it instead of failing.
+    res = await fetch('./session.php', { method: 'POST', body: form, credentials: 'same-origin', redirect: 'manual', headers: { 'X-Maillo': '1' } });
   } catch {
     return { ok: false, error: 'network' };
   }
+  if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
+    accessLapsed = true;
+    return { ok: false, error: 'access' };
+  }
   try {
-    return (await res.json()) as SessionReply;
+    const r = (await res.json()) as SessionReply;
+    accessLapsed = false;
+    return r;
   } catch {
+    // An error page from the host or a proxy, not session.php's answer.
     return { ok: false, error: 'unavailable' };
   }
 }
+
+/** The host's own login in front of Maillo (Cloudflare Access, for one) lapsed: only reloading the page renews it. */
+let accessLapsed = false;
+export const accessExpired = () => accessLapsed;
+
+/** Answers that mean the server session really ended; anything else (offline, an error page, Google busy) is retried. */
+const ENDED = new Set(['no_session', 'not_allowed', 'disabled']);
 
 function useServerToken(r: SessionReply): boolean {
   if (!r.ok || !r.access_token) return false;
@@ -261,17 +276,29 @@ async function renewNative(): Promise<boolean> {
 function renewFromSessionPhp(): Promise<boolean> {
   return (async () => {
     const r = await sessionCall({ action: 'token' });
-    serverSession = !!r.ok;
-    // Offline or a server hiccup: keep the session and try again in a minute.
-    if (!r.ok && r.error !== 'network' && r.error !== 'google_unreachable') markDevice(false);
-    if (!r.ok && (r.error === 'network' || r.error === 'google_unreachable')) {
+    if (!r.ok && !ENDED.has(r.error ?? '')) {
+      // Offline, a host or proxy hiccup, or Google busy: keep the session and try again shortly.
       serverSession = true;
       clearTimeout(renewTimer);
-      renewTimer = window.setTimeout(() => renewFromServer().catch(() => undefined), 60_000);
+      renewTimer = window.setTimeout(() => renewFromServer().catch(() => undefined), 30_000);
       return false;
     }
+    serverSession = !!r.ok;
+    markDevice(serverSession);
     return useServerToken(r);
   })();
+}
+
+/**
+ * A usable access token, renewed quietly from this device's lasting session when it ran out
+ * (timers sleep with the computer, so a token often lapses before its renewal ran).
+ */
+export async function ensureToken(): Promise<string | null> {
+  const t = currentToken();
+  if (t) return t;
+  if (!serverSession || config.demo) return null;
+  await renewFromServer().catch(() => false);
+  return currentToken();
 }
 
 export function hasServerSession() {
@@ -339,8 +366,12 @@ export function signIn(opts: { switchAccount?: boolean } = {}): Promise<string> 
   if (!client) return Promise.reject(new Error('auth_not_ready'));
   // Signed in on the server already: no popup needed.
   if (serverSession && !opts.switchAccount) {
-    return renewFromServer().then((ok) => (ok && session ? session.token : signInPopup(opts)));
+    return renewFromServer().then((ok) => (ok && session ? session.token : interactiveSignIn(opts)));
   }
+  return interactiveSignIn(opts);
+}
+
+function interactiveSignIn(opts: { switchAccount?: boolean }): Promise<string> {
   // Without the client secret on the server, sign-in is the hourly kind.
   if (staySignedIn() && serverReady) return signInWithCode(!!opts.switchAccount);
   return signInPopup(opts);
