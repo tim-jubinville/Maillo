@@ -17,7 +17,7 @@ window.MAILLO_CONFIG = {
   // e.g. 'https://mail.example.com/'. That install needs push and APNs set up (docs/IOS.md, section 6).
   pushServer: '',
   // Optional. AI (Home's catch-up, summaries, proofreading, drafts) goes through your web install's ai.php,
-  // which keeps the Gemini key. Leave empty to use pushServer. That install needs features.ai on and this
+  // which keeps the AI key (Claude or Gemini). Leave empty to use pushServer. That install needs features.ai on and this
   // app's iOS client ID in nativeClientIds (docs/IOS.md, section 7).
   aiServer: ''
 };

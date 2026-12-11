@@ -117,7 +117,7 @@ export const configFile = 'maillo-config.php';
 function load(): AppConfig {
   const raw = (window.MAILLO_CONFIG ?? {}) as Partial<AppConfig>;
   const pushServer = isNative ? serverUrl(raw.pushServer) : '';
-  // The app has no PHP of its own: AI goes through the web install's ai.php, which holds the Gemini key.
+  // The app has no PHP of its own: AI goes through the web install's ai.php, which holds the AI key.
   const aiServer = isNative ? serverUrl(raw.aiServer) || pushServer : '';
   const params = new URLSearchParams(location.search);
   return {

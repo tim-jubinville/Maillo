@@ -43,7 +43,7 @@ Setup from the browser only works while `maillo-config.php` has no Client ID or 
    - **Google Tasks API** (only if you turn on the tasks panel)
    - **Google Drive API** (only if you turn on private notes, settings sync or Stickies)
    - **People API** (only if you turn on contact photos)
-   - **Generative Language API** (only if you turn on AI; see "Optional: AI with Gemini" below)
+   - **Generative Language API** (only if you turn on AI with Gemini; see "Optional: AI with Claude or Gemini" below)
 
 ## 2. Configure the consent screen
 
@@ -92,7 +92,7 @@ Unzip the release. Open `maillo-config.php` (in the `maillo-x.y.z` folder) in a 
 
 Every setting is explained in the file itself, in plain language. Text goes between straight single quotes, lists between square brackets, and every line ends with a comma.
 
-`maillo-config.php` never leaves your server. Browsers get only the safe settings (name, logo, client ID, language, theme, accent, features, links) through `config.php`; the allowed accounts, the client secret and the Gemini key stay on the server. Updates never replace this file.
+`maillo-config.php` never leaves your server. Browsers get only the safe settings (name, logo, client ID, language, theme, accent, features, links) through `config.php`; the allowed accounts, the client secret and the AI key stay on the server. Updates never replace this file.
 
 | Setting | What it does |
 |---|---|
@@ -104,7 +104,7 @@ Every setting is explained in the file itself, in plain language. Text goes betw
 | `googleClientSecret` | Optional. The client secret from step 3, needed only to stay signed in. It takes priority over a secret saved in Settings or set as an environment variable. |
 | `allowedAccounts` | Email addresses allowed to use this install. Anyone else is signed out right away. Required, unless you use `allowedDomains`. |
 | `allowedDomains` | Domains allowed to use this install, such as `'example.com'`. |
-| `adminAccounts` | Optional. Who may install updates, roll back, change the logo, and store or remove the client secret and Gemini key. Empty: the addresses in `allowedAccounts`; with only `allowedDomains`, everyone allowed. |
+| `adminAccounts` | Optional. Who may install updates, roll back, change the logo, and store or remove the client secret and AI key. Empty: the addresses in `allowedAccounts`; with only `allowedDomains`, everyone allowed. |
 | `language` | `'auto'`, `'en'` or `'fr'`. People can also change it in Settings. |
 | `theme` | Default colour theme: `sky`, `teal`, `pine`, `iris`, `plum`, `coral`, `tangerine`, `sunflower`, `cocoa` or `steel`. Each person can pick their own in Settings → Appearance, along with light, dark or system mode. |
 | `accentColor` | Optional hex colour that replaces the default theme's accent. |
@@ -120,9 +120,11 @@ Every setting is explained in the file itself, in plain language. Text goes betw
 | `pushServiceAccount` | Optional. The service account an authenticated Pub/Sub subscription signs with; `push.php` then checks Google's signature on each request. See "Optional: new mail within seconds". |
 | `apns` | Notifications in the iOS app through Apple: `['keyId' => …, 'teamId' => …, 'bundleId' => 'app.maillo.ios']`, with the key uploaded as `.maillo-push/apns.p8`. Needs `features.push`; see [IOS.md](IOS.md). |
 | `nativeClientIds` | The iOS app's OAuth client ID, so the app can turn its notifications on through `push.php`. |
-| `features.ai` | Turns on the Gemini relay (`ai.php`) and **Settings → AI**. See "Optional: AI with Gemini". |
-| `geminiApiKey` | Optional Gemini API key for the AI features. It takes priority over a key saved in Settings or set as an environment variable. |
-| `aiModel` | Gemini model used by the relay. Empty uses `gemini-flash-latest`. |
+| `features.ai` | Turns on the AI relay (`ai.php`) and **Settings → AI**. See "Optional: AI with Claude or Gemini". |
+| `anthropicApiKey` | Optional Claude API key (Anthropic) for the AI features. It takes priority over a key saved in Settings or set as an environment variable. |
+| `geminiApiKey` | Optional Gemini API key for the AI features, used the same way. With both keys set, Claude is used unless `aiProvider` says `gemini`. |
+| `aiProvider` | Optional. `anthropic` or `gemini` keeps Maillo to one service: only that service's key is used or accepted in Settings. Empty: whichever key is set. |
+| `aiModel` | Model used by the relay. Empty uses `claude-haiku-5-5` with Claude and `gemini-flash-latest` with Gemini. A model of the other service is ignored. |
 | `aiDailyLimit` | Maximum AI requests per account per day. `0` uses the default (300). |
 | `setAsideLabel` | Gmail label used for the Set aside pile. Maillo creates it the first time you set something aside. If you rename the label in Gmail, change this to match. |
 | `actionLabel` | Gmail label used for the Action required pile. Works like `setAsideLabel`. |
@@ -211,15 +213,28 @@ Maillo checks for new mail about once a minute while it is open, in a tab or an 
 
 The installed app is named "Maillo". To use another name, edit `name` and `short_name` in `manifest.webmanifest`; note that updates replace that file.
 
-## Optional: AI with Gemini
+## Optional: AI with Claude or Gemini
 
-Maillo can call the Gemini API through `ai.php`, a small relay on your server, so the API key is never sent to the browser. It uses the same sign-in check as the updater: only accounts in `allowedAccounts` or `allowedDomains` can use it.
+Maillo can call Claude (through the Anthropic API) or Gemini through `ai.php`, a small relay on your server, so the API key is never sent to the browser. It uses the same sign-in check as the updater: only accounts in `allowedAccounts` or `allowedDomains` can use it. Maillo tells which service a key is for from the key itself (Claude keys start with `sk-ant-`).
+
+**With Claude**
+
+1. In the [Claude Console](https://platform.claude.com), add credits under **Settings → Billing**. API usage is billed apart from a Claude subscription.
+2. Optional but handy: under **Settings → Workspaces**, create a workspace for Maillo and give it a monthly spend limit. Its usage then shows apart from your other apps, which still share the organization's credits.
+3. Under **Settings → API keys**, create a key in that workspace (a key can't move to another workspace later). Copy it: it's shown only once.
+4. Set `features.ai` to `true` in `maillo-config.php`.
+5. Put the key in `anthropicApiKey` in `maillo-config.php`. Or open **Settings → AI**, paste the key and click **Save key**: Maillo checks it with Anthropic, then stores it in `.maillo-ai.php` on the server (never served, backed up or replaced by updates). An `ANTHROPIC_API_KEY` environment variable also works. If more than one is set, `maillo-config.php` wins, then the environment variable.
+6. Click **Test the connection**.
+
+**With Gemini**
 
 1. In the same Google Cloud project, enable the **Generative Language API**.
 2. Create an API key in [Google AI Studio](https://aistudio.google.com/apikey) for that project. In Google Cloud, under **APIs & Services → Credentials**, restrict the key to the Generative Language API.
 3. Set `features.ai` to `true` in `maillo-config.php`.
-4. Put the key in `geminiApiKey` in `maillo-config.php`. Or open **Settings → AI**, paste the key and click **Save key**: Maillo checks it with Google, then stores it in `.maillo-ai.php` on the server (never served, backed up or replaced by updates). A `GEMINI_API_KEY` environment variable also works. If more than one is set, `maillo-config.php` wins, then the environment variable.
+4. Put the key in `geminiApiKey` in `maillo-config.php`, paste it in **Settings → AI**, or set a `GEMINI_API_KEY` environment variable (same order as above).
 5. Click **Test the connection**.
+
+To switch services, replace the key in **Settings → AI** (or in `maillo-config.php`). Set `aiProvider` to keep an install on one service.
 
 Once it's on, three AI actions appear, each with the same gradient look so AI is always easy to tell apart:
 
@@ -227,9 +242,9 @@ Once it's on, three AI actions appear, each with the same gradient look so AI is
 - **Proofread** in compose: a list of fixes to accept or skip one by one (or all at once). Undo takes them back. Your signature and quoted text are left out.
 - **Draft** in compose: say what the message should say (or pick Say yes, Decline politely, Ask for details, Say thanks in a reply), browse versions, then **Insert**. Nothing is sent for you.
 
-AI only runs when you click one of these. What it sends to Gemini: the conversation's messages without their quoted copies (Summarize, Draft) or your own text (Proofread).
+AI only runs when you click one of these. What it sends to the AI service: the conversation's messages without their quoted copies (Summarize, Draft) or your own text (Proofread).
 
-Use a paid Gemini API plan for email. On the free tier, Google may use what you send to improve its products. Each account is limited to `aiDailyLimit` requests per day (300 by default), and Google's own spending cap applies on top.
+With Gemini, use a paid API plan for email: on the free tier, Google may use what you send to improve its products. Anthropic doesn't train its models on API data by default. Each account is limited to `aiDailyLimit` requests per day (300 by default), and the service's own spend limit (the Claude Console's workspace or organization limit, or Google's spending cap) applies on top.
 
 ## Optional: Stickies
 
@@ -321,7 +336,7 @@ If you do not want browser updates at all, delete `update.php` from the server.
 
 ## Security notes
 
-- Maillo runs in the browser. Google access tokens are kept in the tab's session storage and are cleared when you sign out or close the tab. The server-side files are `update.php` (updates and logo), `ai.php` (optional Gemini relay) and `session.php` (optional lasting sign-in). They check your Google sign-in and allowed account before doing anything, using `maillo-common.php`. `config.php` gives the browser only the safe part of `maillo-config.php`; allowed accounts and secrets never leave the server, and `.htaccess` blocks `maillo-config.php` from the web. With `staySignedIn`, refresh tokens never reach the browser: they stay encrypted on the server behind an HttpOnly cookie, and `session.php` only answers requests carrying Maillo's own header (so other sites can't use the cookie). With `push`, `push.php` uses those same server-side sign-ins to read new mail's sender, subject and snippet, and sends them to your devices encrypted end to end (RFC 8291), signed with your install's own key (RFC 8292). Notifications for the iOS app (`apns`) go through Apple instead, which carries them encrypted in transit but not end to end.
+- Maillo runs in the browser. Google access tokens are kept in the tab's session storage and are cleared when you sign out or close the tab. The server-side files are `update.php` (updates and logo), `ai.php` (optional AI relay) and `session.php` (optional lasting sign-in). They check your Google sign-in and allowed account before doing anything, using `maillo-common.php`. `config.php` gives the browser only the safe part of `maillo-config.php`; allowed accounts and secrets never leave the server, and `.htaccess` blocks `maillo-config.php` from the web. With `staySignedIn`, refresh tokens never reach the browser: they stay encrypted on the server behind an HttpOnly cookie, and `session.php` only answers requests carrying Maillo's own header (so other sites can't use the cookie). With `push`, `push.php` uses those same server-side sign-ins to read new mail's sender, subject and snippet, and sends them to your devices encrypted end to end (RFC 8291), signed with your install's own key (RFC 8292). Notifications for the iOS app (`apns`) go through Apple instead, which carries them encrypted in transit but not end to end.
 - To open instantly and work offline, Maillo keeps conversation headers (sender, subject, snippet), what each list showed, labels and counts, and the last 150 conversations you opened (or that were fetched ahead of you) in the browser's IndexedDB on this device. It's tied to your account (another account starts from empty) and deleted when you sign out. Nothing is kept in demo mode. On a shared computer, turn off **Settings → General → Keep mail on this device** (it deletes what's kept right away), or sign out when you're done.
 - Email content is shown in a sandboxed frame with scripts disabled, and is sanitised before display.
 - Remote images are blocked until you allow them, so senders cannot tell when you open a message.

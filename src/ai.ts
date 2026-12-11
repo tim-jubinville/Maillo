@@ -2,13 +2,15 @@ import { currentToken } from './auth';
 import { config, isNative } from './config';
 import { t, type StringKey } from './i18n';
 
-// Talks to public/ai.php, which holds the Gemini API key server-side.
+// Talks to public/ai.php, which holds the AI service's API key (Claude or Gemini) server-side.
 
 export interface AiStatus {
   ok: boolean;
   error?: string;
   configured?: boolean;
   source?: 'stored' | 'environment' | 'config' | null;
+  /** Which service the key is for. Older servers leave it out: Gemini. */
+  provider?: 'anthropic' | 'gemini';
   model?: string;
   used?: number;
   limit?: number;
@@ -85,6 +87,9 @@ export function aiErrorText(code?: string, detail?: string): string {
   const text = known === key ? t('ai.err.generic', { code: code ?? 'unknown' }) : known;
   return detail ? `${text} (${detail})` : text;
 }
+
+/** The service's name as people know it. */
+export const aiProviderName = (p?: string) => (p === 'anthropic' ? 'Claude' : 'Gemini');
 
 export const aiStatus = () => call<AiStatus>({ action: 'status' });
 export const aiSetKey = (key: string) => call<AiStatus>({ action: 'set_key', key });

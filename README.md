@@ -12,7 +12,7 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 **Home**
 - An optional start page (**Settings → General → Start on**) with what came in since your last visit, on any device: what needs a reply, a decision or a review, today's calendar and tasks, questions you sent that are still unanswered, and newsletters, updates and promotions rolled up with Mark read and Archive all
 - Without AI, Home sorts mail by sender and category on its own. With AI on, a "Catch me up" button (or, if you choose, the moment Home opens) writes a short recap, labels each conversation from people (reply, decide, review, deadline), spots dates to add to Google Calendar, and offers a drafted reply or a nudge
-- Easy on the AI budget: one Gemini call for the whole page, only for conversations from people (subject and Gmail's short preview, never whole messages), and each conversation is read once, with the result shared between devices through Drive's app folder
+- Easy on the AI budget: one AI call for the whole page, only for conversations from people (subject and Gmail's short preview, never whole messages), and each conversation is read once, with the result shared between devices through Drive's app folder
 
 **Mail**
 - Inbox with categories (Primary, Promotions, Social, Updates, Forums)
@@ -79,7 +79,7 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 - Optional Gmail push (`push.php`): new mail within seconds, and notifications even when Maillo is closed, following each device's rules. Needs a Google Cloud Pub/Sub topic; see INSTALL.md
 
 **Extras**
-- Optional AI with Gemini, only when you ask for it: **Summarize** a conversation, **Proofread** a message (accept or skip each fix) and **Draft** a reply or new message from a short request. Nothing runs in the background and nothing is sent without you. The API key stays on your server (`ai.php`), with a daily limit per account. Set it up in Settings → AI
+- Optional AI with Claude (Anthropic API) or Gemini, only when you ask for it: **Summarize** a conversation, **Proofread** a message (accept or skip each fix) and **Draft** a reply or new message from a short request. Nothing runs in the background and nothing is sent without you. The API key stays on your server (`ai.php`), with a daily limit per account. Set it up in Settings → AI
 - Keyboard shortcuts (press `?`, or open them from the account menu), including `p` to set aside, `t` for Action required, `n` to add a note, and `v` / `l` to open Move to / Label as
 - Optional side panels: today's Calendar agenda as a list or a day view (in your Google Calendar colours, with a Join button for Meet, Zoom, Teams and Webex calls) and Google Tasks
 - Responsive layout for phones and tablets: a compose button at the bottom right, conversation actions at the bottom within thumb reach, swipe between conversations, swipe actions on the list (set in Settings → General), press and hold to select, pull to refresh, a header that slides away while scrolling, and wide emails scaled to fit the screen
@@ -152,7 +152,7 @@ public/.htaccess      headers for Apache hosts
 public/manifest.webmanifest  web app manifest (installable app)
 sw/sw.js              service worker template; the build fills in the version and file list
 public/update.php     optional in-browser updater for PHP hosts
-public/ai.php         optional Gemini relay for PHP hosts (key stays server-side)
+public/ai.php         optional AI relay for PHP hosts, Claude or Gemini (key stays server-side)
 public/push.php       optional Gmail push and web push (VAPID, encrypted payloads) for PHP hosts
 public/maillo-common.php  settings reader and sign-in check shared by the PHP files
 src/ai.ts             client for ai.php

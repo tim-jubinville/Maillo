@@ -102,6 +102,8 @@ function read_config(string $root): array
         'clientId' => trim((string) ($c['googleClientId'] ?? '')),
         'clientSecret' => trim((string) ($c['googleClientSecret'] ?? '')),
         'geminiKey' => trim((string) ($c['geminiApiKey'] ?? '')),
+        'anthropicKey' => trim((string) ($c['anthropicApiKey'] ?? '')),
+        'aiProvider' => in_array($p = strtolower(trim((string) ($c['aiProvider'] ?? ''))), ['anthropic', 'gemini'], true) ? $p : '',
         'aiModel' => trim((string) ($c['aiModel'] ?? '')),
         'aiDailyLimit' => max(0, (int) ($c['aiDailyLimit'] ?? 0)),
         'aiEnabled' => !empty($features['ai']),
