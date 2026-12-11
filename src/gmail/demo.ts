@@ -72,6 +72,9 @@ const seeds: Seed[][] = [
     { from: 'Stride Club <notify@stride.example>', subject: 'Marc and 4 others gave kudos on your run', body: 'Sunday long run · 24.1 km · 5:12 /km', ago: 1 * D, labels: ['INBOX', 'UNREAD', 'CATEGORY_SOCIAL'] }
   ],
   [
+    { from: 'Cloudbox <no-reply@cloudbox.example>', subject: 'Your Cloudbox sign-in code', body: '<div style="font-family:Arial,sans-serif;max-width:480px"><p>Hi,</p><p>Use this code to finish signing in to Cloudbox:</p><p style="font-size:28px;font-weight:bold;letter-spacing:4px">482 913</p><p>It expires in 10 minutes. If you didn’t try to sign in, you can ignore this email.</p></div>', ago: 3 * 60_000, labels: ['INBOX', 'UNREAD', 'CATEGORY_UPDATES'] }
+  ],
+  [
     { from: 'Shop Orders <orders@store.example>', subject: 'Your order has shipped', body: 'Arriving Thursday. Track your package from your account.', ago: 5 * H, labels: ['INBOX', 'UNREAD', 'CATEGORY_UPDATES', 'Label_receipts'] }
   ],
   [

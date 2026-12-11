@@ -2,8 +2,10 @@ import { aiEnabled, AiError, aiErrorText } from './ai';
 import { config } from './config';
 import { AuthRequired } from './gmail/api';
 import type { HomeFile, HomeTriage } from './gmail/types';
+import { htmlToText, parseMessage } from './gmail/mime';
 import { lang, t, type StringKey } from './i18n';
 import type { ThreadRow } from './model';
+import { findCode, mentionsCode, type FoundCode } from './otp';
 import { getPrefs } from './prefs';
 import { api, fetchRows, getState } from './store';
 
@@ -179,6 +181,12 @@ export interface HomeData {
   skim: Record<SkimKind, ThreadRow[]>;
   /** Questions you sent that nobody has answered yet. */
   waiting: ThreadRow[];
+  /** Verification codes that came in the last few minutes, newest first. */
+  codes: HomeCode[];
+}
+
+export interface HomeCode extends FoundCode {
+  row: ThreadRow;
 }
 
 /** Sender addresses that are almost always machines. */
@@ -205,9 +213,11 @@ export async function loadHomeData(): Promise<HomeData> {
   await ready;
   const from = homeSince();
   const waitDays = getPrefs().waitDays;
-  const [fresh, sent] = await Promise.all([
+  const [fresh, sent, recent] = await Promise.all([
     api.listThreads({ q: `in:inbox after:${Math.floor(from / 1000)}`, maxResults: 100 }),
-    waitDays > 0 ? api.listThreads({ q: `in:sent newer_than:${Math.max(waitDays + 14, 21)}d`, maxResults: 25 }) : Promise.resolve({ threads: [] })
+    waitDays > 0 ? api.listThreads({ q: `in:sent newer_than:${Math.max(waitDays + 14, 21)}d`, maxResults: 25 }) : Promise.resolve({ threads: [] }),
+    // Codes can skip the Inbox (filters), and are only useful for a few minutes: look everywhere, but only recently.
+    api.listThreads({ q: `after:${Math.floor((Date.now() - CODE_FRESH) / 1000)} -in:sent -in:drafts -in:chats`, maxResults: 10 })
   ]);
   const rows = (await fetchRows(fresh.threads ?? [])).filter((r) => r.date.getTime() >= from && r.labelIds.includes('INBOX'));
   const people = rows.filter(fromPerson).sort((a, b) => b.date.getTime() - a.date.getTime());
@@ -230,7 +240,58 @@ export async function loadHomeData(): Promise<HomeData> {
         !((file.dismissed?.[triageKey(r)] ?? 0) > 0)
     )
     .slice(0, 5);
-  return { since: from, fresh: rows, people, skim, waiting };
+  const codes = await findCodes(await fetchRows(recent.threads ?? []));
+  return { since: from, fresh: rows, people, skim, waiting, codes };
+}
+
+// ---------- Verification codes ----------
+
+/** How long a code stays on Home after it arrives. Most expire within 10 to 15 minutes. */
+export const CODE_FRESH = 20 * 60_000;
+/** At most this many messages a load have their body read, when the snippet mentions a code without showing it. */
+const CODE_BODIES = 3;
+
+/** What each message held, so a message's body is read once, not on every refresh. */
+const codeSeen = new Map<string, FoundCode | null>();
+const codeHidden = new Set<string>();
+
+const codeKey = (r: ThreadRow) => `${r.id}:${r.count}`;
+
+async function findCodes(rows: ThreadRow[]): Promise<HomeCode[]> {
+  const out: HomeCode[] = [];
+  let bodies = 0;
+  const recent = rows
+    .filter((r) => !r.lastFromMe && !r.labelIds.includes('CATEGORY_PROMOTIONS') && !r.labelIds.includes('SPAM') && !r.labelIds.includes('TRASH'))
+    .filter((r) => Date.now() - r.date.getTime() < CODE_FRESH)
+    .sort((a, b) => b.date.getTime() - a.date.getTime());
+  for (const r of recent) {
+    const key = codeKey(r);
+    if (codeHidden.has(key)) continue;
+    // "Your code is 1234" from a person is too likely to be a door or locker code: they need a clear sign-in word.
+    const loose = skimKind(r) !== null;
+    let found = codeSeen.has(key) ? codeSeen.get(key)! : findCode(r.subject, r.snippet, loose);
+    if (!found && !codeSeen.has(key) && bodies < CODE_BODIES && mentionsCode(r.subject, r.snippet)) {
+      bodies++;
+      try {
+        const th = await api.getThread(r.id, 'full');
+        const last = th.messages?.at(-1);
+        if (last) {
+          const m = parseMessage(last);
+          found = findCode(m.subject, (m.text || htmlToText(m.html)).slice(0, 4000), loose);
+        }
+      } catch {
+        /* the snippet's answer stands */
+      }
+    }
+    codeSeen.set(key, found);
+    if (found) out.push({ ...found, row: r });
+  }
+  return out.slice(0, 3);
+}
+
+/** Takes a code off Home (it was used, or isn't a code), for this session. */
+export function hideCode(c: HomeCode) {
+  codeHidden.add(codeKey(c.row));
 }
 
 /**
