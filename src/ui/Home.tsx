@@ -3,8 +3,10 @@ import { config } from '../config';
 import type { CalendarEvent, HomeTriage, TaskItem } from '../gmail/types';
 import {
   catchUpState,
+  CODE_FRESH,
   currentRecap,
   dismissWaiting,
+  hideCode,
   homeAiOn,
   homeSince,
   loadHomeData,
@@ -14,12 +16,14 @@ import {
   SKIM_KINDS,
   triageOf,
   unreadByAi,
+  type HomeCode,
   type HomeData,
   type SkimKind
 } from '../home';
 import { locale, t, type StringKey } from '../i18n';
 import type { ThreadRow } from '../model';
 import { getPrefs, setPrefs } from '../prefs';
+import { haptic } from '../haptics';
 import { go } from '../route';
 import { actions, api, composeReplyTo, pollChanges, personName, toast, type AppState } from '../store';
 import { AiButton, AiIcon } from './AiButton';
@@ -240,6 +244,7 @@ function Body({ s, d, drop }: { s: AppState; d: HomeData; drop: (ids: string[]) 
   const { read, needs, also } = sortPeople(d);
   return (
     <>
+      <Codes codes={d.codes} />
       <CatchUpCard d={d} />
       {!d.fresh.length && !d.waiting.length && (
         <PanelEmpty icon="home" title={t('home.zeroTitle')} sub={t('home.zero')} />
@@ -342,6 +347,76 @@ function CatchUpCard({ d }: { d: HomeData }) {
           <AiButton action="summarize" sm label={t('ai.retry')} onClick={() => runCatchUp(d, true)} />
         </div>
       )}
+    </section>
+  );
+}
+
+/** Shows a code in two halves when that makes it easier to read back: 123 456. */
+function CodeDigits({ code }: { code: string }) {
+  const split = /^\d+$/.test(code) && code.length >= 6 ? Math.ceil(code.length / 2) : 0;
+  return split ? (
+    <>
+      <span>{code.slice(0, split)}</span>
+      <span>{code.slice(split)}</span>
+    </>
+  ) : (
+    <span>{code}</span>
+  );
+}
+
+/** Verification codes that just came in, ready to copy. They leave Home once they're too old to work. */
+function Codes({ codes }: { codes: HomeCode[] }) {
+  const [, tick] = useState(0);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [copied, setCopied] = useState('');
+  useEffect(() => {
+    const timer = window.setInterval(() => tick((n) => n + 1), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  const list = codes.filter((c) => !hidden.includes(c.row.id) && Date.now() - c.row.date.getTime() < CODE_FRESH);
+  if (!list.length) return null;
+  const copy = (c: HomeCode) =>
+    navigator.clipboard?.writeText(c.code).then(
+      () => {
+        setCopied(c.row.id);
+        haptic('success', 15);
+        toast(t('home.code.copied'));
+      },
+      () => toast(t('home.code.copyFailed'))
+    );
+  const hide = (c: HomeCode) => {
+    hideCode(c);
+    setHidden((h) => [...h, c.row.id]);
+  };
+  return (
+    <section class="hcodes" aria-label={t('home.code.title')}>
+      {list.map((c) => {
+        const from = personName(c.row.lastFrom);
+        const done = copied === c.row.id;
+        return (
+          <div class="hcode" key={c.row.id}>
+            <div class="hcode-info">
+              <span class="caps">{t('home.code.title')}</span>
+              <a class="hcode-from" href={`#/inbox/t/${encodeURIComponent(c.row.id)}`}>
+                <b>{from}</b>
+                <span>{stamp(c.row.date)}</span>
+              </a>
+            </div>
+            <button class="hcode-num" onClick={() => copy(c)} aria-label={t('home.code.copyNamed', { code: c.code.split('').join(' ') })}>
+              <CodeDigits code={c.code} />
+            </button>
+            <div class="hcode-acts">
+              <button class={`btn primary sm ${done ? 'done' : ''}`} onClick={() => copy(c)}>
+                <Icon name={done ? 'tick' : 'copy'} size={16} />
+                {done ? t('home.code.copiedShort') : t('home.code.copy')}
+              </button>
+              <button class="ib sm" aria-label={t('home.code.hideNamed', { name: from })} title={t('home.code.hide')} onClick={() => hide(c)}>
+                <Icon name="x" />
+              </button>
+            </div>
+          </div>
+        );
+      })}
     </section>
   );
 }

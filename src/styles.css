@@ -1625,6 +1625,28 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
 .home-recap.plain p, .home-recap .ai-card-body p { margin: 0; font-size: calc(15px * var(--ts, 1)); line-height: 1.6; color: var(--ink-2); }
 .home-recap .btn.ghost { border: 0; background: none; color: var(--muted); }
 .home-recap .btn.ghost:hover { color: var(--ink); background: var(--hover); }
+/* Verification codes that just came in: the code large, one tap to copy. */
+.hcodes { display: flex; flex-direction: column; gap: 10px; }
+.hcode {
+  display: flex; align-items: center; gap: 12px 18px; flex-wrap: wrap; padding: 14px 16px 14px 20px; border-radius: 20px;
+  background: var(--surface); border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line-soft));
+  box-shadow: 0 1px 2px rgba(20, 33, 61, 0.05), 0 8px 24px color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.hcode-info { flex: 1 1 160px; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.hcode-info .caps { color: var(--accent); }
+[data-mode='dark'] .hcode-info .caps { color: var(--accent-hi); }
+.hcode-from { display: flex; gap: 8px; align-items: baseline; min-width: 0; color: var(--ink); text-decoration: none; font-size: calc(14px * var(--ts, 1)); border-radius: 6px; }
+.hcode-from b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hcode-from span { flex: none; font-size: calc(12.5px * var(--ts, 1)); color: var(--muted); }
+.hcode-from:hover b { text-decoration: underline; }
+.hcode-num {
+  display: inline-flex; gap: 0.45em; padding: 6px 14px; border: 0; border-radius: 14px; background: var(--surface-2); cursor: pointer;
+  font: inherit; font-size: calc(30px * var(--ts, 1)); font-weight: 800; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; color: var(--ink);
+  user-select: all; -webkit-user-select: all;
+}
+.hcode-num:hover { background: var(--hover); }
+.hcode-acts { display: flex; align-items: center; gap: 4px; }
+.hcode-acts .btn { gap: 6px; }
 .home-cols { display: flex; gap: 28px; align-items: flex-start; flex-wrap: wrap; }
 .home-main { flex: 3 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
 .home-side { flex: 2 1 280px; min-width: 0; display: flex; flex-direction: column; gap: 22px; }
@@ -1700,6 +1722,11 @@ a.hline:hover b { text-decoration: underline; }
   .htile > span:last-child { white-space: normal; line-height: 1.25; }
   .hsec.box { margin: 0 -4px; }
   .hcard { padding: 12px; }
+  .hcode { padding: 12px 12px 12px 16px; }
+  .hcode-num { flex: 1 1 auto; justify-content: center; font-size: calc(28px * var(--ts, 1)); }
+  .hcode-acts { flex: 1 1 100%; }
+  .hcode-acts .btn { flex: 1; justify-content: center; height: 44px; }
+  .hcode-acts .ib.sm { width: 44px; height: 44px; }
   .hcard > .av { display: none; }
   .hcard-acts .ib.sm { width: 40px; height: 40px; }
   .hcard-acts .btn.sm, .hrow .btn.sm, .hrow .ai-btn.sm { height: 38px; }

@@ -11,6 +11,7 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 
 **Home**
 - An optional start page (**Settings → General → Start on**) with what came in since your last visit, on any device: what needs a reply, a decision or a review, today's calendar and tasks, questions you sent that are still unanswered, and newsletters, updates and promotions rolled up with Mark read and Archive all
+- Verification codes that just came in (sign-in codes, one-time passcodes) show at the top of Home, large, with a one-tap Copy button. They're found on your device without AI, and leave Home after 20 minutes
 - Without AI, Home sorts mail by sender and category on its own. With AI on, a "Catch me up" button (or, if you choose, the moment Home opens) writes a short recap, labels each conversation from people (reply, decide, review, deadline), spots dates to add to Google Calendar, and offers a drafted reply or a nudge
 - Easy on the AI budget: one AI call for the whole page, only for conversations from people (subject and Gmail's short preview, never whole messages), and each conversation is read once, with the result shared between devices through Drive's app folder
 
