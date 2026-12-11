@@ -349,7 +349,7 @@ function CatchUpCard({ d }: { d: HomeData }) {
 function NeedCard({ r, k, drop }: { r: ThreadRow; k?: HomeTriage; drop: (ids: string[]) => void }) {
   const ai = homeAiOn();
   return (
-    <li class={`hcard k-${k?.kind ?? 'none'} ${r.unread ? 'unread' : ''}`}>
+    <li class={`hcard ${r.unread ? 'unread' : ''}`}>
       <Avatar a={r.lastFrom} />
       <div class="hcard-body">
         <a class="hcard-open" href={`#/inbox/t/${encodeURIComponent(r.id)}`}>
