@@ -220,6 +220,8 @@ export interface HomeFile {
   /** Keyed by conversation id, message count and newest message time: a new message makes a new key. */
   triage: Record<string, HomeTriage>;
   recap?: { text: string; at: number; keys: string[]; lang: string };
+  /** "Waiting on others" entries the user took off (answered elsewhere), by the same kind of key, with when. */
+  dismissed?: Record<string, number>;
 }
 
 /** Settings shared between devices (a hidden file in Drive's app folder). */

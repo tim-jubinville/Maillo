@@ -4,6 +4,7 @@ import type { CalendarEvent, HomeTriage, TaskItem } from '../gmail/types';
 import {
   catchUpState,
   currentRecap,
+  dismissWaiting,
   homeAiOn,
   homeSince,
   loadHomeData,
@@ -22,7 +23,7 @@ import { getPrefs, setPrefs } from '../prefs';
 import { go } from '../route';
 import { actions, api, composeReplyTo, pollChanges, personName, toast, type AppState } from '../store';
 import { AiButton, AiIcon } from './AiButton';
-import { CIcon } from './ColorIcons';
+import { CIcon, type ColorIconName } from './ColorIcons';
 import { Avatar } from './common';
 import { Icon } from './Icon';
 import { EventCard, PanelEmpty } from './SidePanel';
@@ -46,6 +47,14 @@ function when(ms: number): string {
   if (d.toDateString() === yest.toDateString()) return t('home.when.yesterday', { time });
   if (today.getTime() - ms < 6 * DAY) return t('home.when.day', { day: d.toLocaleDateString(loc, { weekday: 'long' }), time });
   return t('home.when.date', { date: d.toLocaleDateString(loc, { month: 'long', day: 'numeric' }) });
+}
+
+/** A message's time today, else its short date. */
+function stamp(d: Date): string {
+  const loc = locale();
+  return d.toDateString() === new Date().toDateString()
+    ? d.toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' })
+    : d.toLocaleDateString(loc, { month: 'short', day: 'numeric' });
 }
 
 function greeting(name?: string): string {
@@ -88,9 +97,13 @@ function useHomeData() {
       if (version.current >= 0 && v !== version.current) reload();
       version.current = v;
     }, 30_000);
+    // Undoing a dismissal brings the conversation back: count again.
+    const again = () => reload();
+    window.addEventListener('maillo-home-reload', again);
     return () => {
       off();
       clearInterval(timer);
+      window.removeEventListener('maillo-home-reload', again);
     };
   }, []);
   /** Takes conversations off Home at once after an action; the next count brings it up to date. */
@@ -120,7 +133,8 @@ export function Home({ s }: { s: AppState }) {
     <main class="homecol" aria-labelledby="home-title">
       <div class="home-scroll">
         <div class="home">
-          <header class="home-head">
+          <header class="home-hero">
+            <div class="home-head">
             <div class="home-hello">
               <span class="caps">{new Date().toLocaleDateString(locale(), { weekday: 'long', month: 'long', day: 'numeric' })}</span>
               <h1 id="home-title">{greeting(s.meName)}</h1>
@@ -136,6 +150,8 @@ export function Home({ s }: { s: AppState }) {
               {t('home.openInbox')}
               <Icon name="arrowRight" size={16} />
             </a>
+            </div>
+            {data && <Tiles d={data} />}
           </header>
           {!data && !error && <Loading />}
           {error && !data && (
@@ -161,32 +177,69 @@ function Loading() {
   );
 }
 
-function Body({ s, d, drop }: { s: AppState; d: HomeData; drop: (ids: string[]) => void }) {
+/** People's conversations: those that need you (once the AI has read them, the FYIs move to "Also"). */
+function sortPeople(d: HomeData) {
   const tri = d.people.map((r) => ({ r, k: triageOf(r) }));
   const read = tri.some((x) => x.k);
   const needs = tri
     .filter((x) => (read ? x.k && x.k.kind !== 'fyi' : true))
     .sort((a, b) => (a.k && b.k ? KIND_ORDER.indexOf(a.k.kind) - KIND_ORDER.indexOf(b.k.kind) : 0) || b.r.date.getTime() - a.r.date.getTime());
   const also = read ? tri.filter((x) => !x.k || x.k.kind === 'fyi').map((x) => x.r) : [];
-  const count = (k: HomeTriage['kind']) => tri.filter((x) => x.k?.kind === k).length;
-  const skimN = SKIM_KINDS.reduce((n, k) => n + d.skim[k].length, 0);
-  const chips: { label: string; tone: string }[] = read
-    ? (['deadline', 'decide', 'reply', 'review'] as const)
-        .filter((k) => count(k) > 0)
-        .map((k) => ({ label: t(`home.chip.${k}` as StringKey, { n: count(k) }), tone: k }))
-    : d.people.length
-      ? [{ label: t('home.chip.people', { n: d.people.length }), tone: 'reply' }]
-      : [];
-  if (d.waiting.length) chips.push({ label: t('home.chip.waiting', { n: d.waiting.length }), tone: '' });
-  if (skimN) chips.push({ label: t('home.chip.skim', { n: skimN }), tone: '' });
+  return { read, needs, also };
+}
 
+const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+
+/** The numbers at a glance; each one jumps to its section. */
+function Tiles({ d }: { d: HomeData }) {
+  const { read, needs } = sortPeople(d);
+  const skimN = SKIM_KINDS.reduce((n, k) => n + d.skim[k].length, 0);
+  const tiles: { icon: ColorIconName; n: number; label: string; target?: string; href?: string }[] = [
+    { icon: 'inbox', n: d.fresh.length, label: t('home.tile.new'), href: '#/inbox' },
+    { icon: 'action', n: needs.length, label: read ? t('home.tile.needs') : t('home.tile.people'), target: 'h-needs' },
+    { icon: 'sent', n: d.waiting.length, label: t('home.tile.waiting'), target: 'h-wait' },
+    { icon: 'cat-updates', n: skimN, label: t('home.tile.skim'), target: 'h-skim' }
+  ];
+  return (
+    <ul class="htiles" aria-label={t('home.summary')}>
+      {tiles.map((x) => {
+        const inner = (
+          <>
+            <span class="htile-ic" aria-hidden="true"><CIcon name={x.icon} size={22} /></span>
+            <b>{x.n}</b>
+            <span>{x.label}</span>
+          </>
+        );
+        return (
+          <li>
+            {x.href ? (
+              <a class="htile" href={x.href}>{inner}</a>
+            ) : x.n && x.target ? (
+              <button class="htile" onClick={() => scrollTo(x.target!)}>{inner}</button>
+            ) : (
+              <div class="htile quiet">{inner}</div>
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function SecHead({ id, icon, title, n }: { id: string; icon: ColorIconName; title: string; n?: number }) {
+  return (
+    <div class="hsec-head">
+      <span class="hsec-ic" aria-hidden="true"><CIcon name={icon} size={18} /></span>
+      <h2 id={id}>{title}</h2>
+      {!!n && <span class="hsec-n">{n}</span>}
+    </div>
+  );
+}
+
+function Body({ s, d, drop }: { s: AppState; d: HomeData; drop: (ids: string[]) => void }) {
+  const { read, needs, also } = sortPeople(d);
   return (
     <>
-      {!!chips.length && (
-        <ul class="home-chips" aria-label={t('home.summary')}>
-          {chips.map((c) => <li class={`hchip ${c.tone}`}>{c.label}</li>)}
-        </ul>
-      )}
       <CatchUpCard d={d} />
       {!d.fresh.length && !d.waiting.length && (
         <PanelEmpty icon="home" title={t('home.zeroTitle')} sub={t('home.zero')} />
@@ -195,10 +248,7 @@ function Body({ s, d, drop }: { s: AppState; d: HomeData; drop: (ids: string[]) 
         <div class="home-main">
           {!!needs.length && (
             <section class="hsec" aria-labelledby="h-needs">
-              <div class="hsec-head">
-                <h2 id="h-needs">{read ? t('home.needs') : t('home.fromPeople')}</h2>
-                <span class="hsec-n">{needs.length}</span>
-              </div>
+              <SecHead id="h-needs" icon="action" title={read ? t('home.needs') : t('home.fromPeople')} n={needs.length} />
               <ul class="hcards">
                 {needs.map(({ r, k }) => <NeedCard r={r} k={k} drop={drop} />)}
               </ul>
@@ -206,10 +256,7 @@ function Body({ s, d, drop }: { s: AppState; d: HomeData; drop: (ids: string[]) 
           )}
           {!!also.length && (
             <section class="hsec" aria-labelledby="h-also">
-              <div class="hsec-head">
-                <h2 id="h-also">{t('home.also')}</h2>
-                <span class="hsec-n">{also.length}</span>
-              </div>
+              <SecHead id="h-also" icon="inbox" title={t('home.also')} n={also.length} />
               <ul class="hlist">
                 {also.map((r) => (
                   <li>
@@ -225,7 +272,7 @@ function Body({ s, d, drop }: { s: AppState; d: HomeData; drop: (ids: string[]) 
         </div>
         <div class="home-side">
           <Today />
-          <Waiting rows={d.waiting} />
+          <Waiting rows={d.waiting} drop={drop} />
           <Spotted rows={d.people} />
           <Skim d={d} drop={drop} />
         </div>
@@ -302,14 +349,14 @@ function CatchUpCard({ d }: { d: HomeData }) {
 function NeedCard({ r, k, drop }: { r: ThreadRow; k?: HomeTriage; drop: (ids: string[]) => void }) {
   const ai = homeAiOn();
   return (
-    <li class={`hcard ${r.unread ? 'unread' : ''}`}>
+    <li class={`hcard k-${k?.kind ?? 'none'} ${r.unread ? 'unread' : ''}`}>
       <Avatar a={r.lastFrom} />
       <div class="hcard-body">
         <a class="hcard-open" href={`#/inbox/t/${encodeURIComponent(r.id)}`}>
           <span class="hcard-top">
             <b>{personName(r.lastFrom)}</b>
             {k && k.kind !== 'fyi' && <span class={`htag ${k.kind}`}>{t(`home.kind.${k.kind}` as StringKey)}</span>}
-            {k?.due && <span class="hdue">{k.due}</span>}
+            {k?.due ? <span class="hdue">{k.due}</span> : <span class="htime">{stamp(r.date)}</span>}
           </span>
           <span class="hcard-subj">{r.subject || t('list.noSubject')}</span>
           {k?.ask ? (
@@ -360,8 +407,8 @@ function Today() {
     }
   };
   return (
-    <section class="hsec" aria-labelledby="h-today">
-      <div class="hsec-head"><h2 id="h-today">{t('panel.today')}</h2></div>
+    <section class="hsec box" aria-labelledby="h-today">
+      <SecHead id="h-today" icon="calendar" title={t('panel.today')} />
       {events === null && cal && <div class="skeleton" />}
       {upcoming.map((e) => <EventCard e={e} />)}
       {!!due.length && (
@@ -379,27 +426,36 @@ function Today() {
   );
 }
 
-function Waiting({ rows }: { rows: ThreadRow[] }) {
+function Waiting({ rows, drop }: { rows: ThreadRow[]; drop: (ids: string[]) => void }) {
   if (!rows.length) return null;
+  const dismiss = (r: ThreadRow) => {
+    const undo = dismissWaiting(r);
+    drop([r.id]);
+    toast(t('home.dismissed'), { action: { label: t('toast.undo'), run: () => { undo(); window.dispatchEvent(new Event('maillo-home-reload')); } } });
+  };
   const ai = homeAiOn();
   return (
-    <section class="hsec" aria-labelledby="h-wait">
-      <div class="hsec-head"><h2 id="h-wait">{t('home.waiting')}</h2></div>
+    <section class="hsec box" aria-labelledby="h-wait">
+      <SecHead id="h-wait" icon="sent" title={t('home.waiting')} n={rows.length} />
       <ul class="hlist">
         {rows.map((r) => {
           const to = r.recipients[0];
           const days = Math.max(1, Math.round((Date.now() - r.date.getTime()) / DAY));
           return (
             <li class="hrow">
+              {to && <Avatar a={to} size="sm" />}
               <a class="hline" href={`#/sent/t/${encodeURIComponent(r.id)}`}>
-                <b>{to ? personName(to) : ''}{r.subject ? ` · ${r.subject}` : ''}</b>
-                <span>{t('home.askedAgo', { n: days })}</span>
+                <b>{r.subject || t('list.noSubject')}</b>
+                <span>{to ? `${personName(to)} · ` : ''}{t('home.askedAgo', { n: days })}</span>
               </a>
               {ai ? (
                 <AiButton action="draft" sm label={t('home.nudge')} onClick={() => composeReplyTo(r.id, { ask: t('home.nudgeAsk'), run: true })} />
               ) : (
                 <button class="btn sm" onClick={() => composeReplyTo(r.id)}>{t('home.followUp')}</button>
               )}
+              <button class="ib sm" aria-label={t('home.dismissNamed', { name: r.subject || (to ? personName(to) : '') })} title={t('home.dismiss')} onClick={() => dismiss(r)}>
+                <Icon name="x" />
+              </button>
             </li>
           );
         })}
@@ -445,8 +501,8 @@ function Spotted({ rows }: { rows: ThreadRow[] }) {
   if (!items.length) return null;
   const loc = locale();
   return (
-    <section class="hsec" aria-labelledby="h-spot">
-      <div class="hsec-head"><h2 id="h-spot">{t('home.spotted')}</h2></div>
+    <section class="hsec box" aria-labelledby="h-spot">
+      <SecHead id="h-spot" icon="scheduled" title={t('home.spotted')} />
       <ul class="hlist">
         {items.map(({ r, ev }) => {
           const date = new Date(`${ev.date}T${ev.time ?? '12:00'}:00`);
@@ -486,8 +542,8 @@ function Skim({ d, drop }: { d: HomeData; drop: (ids: string[]) => void }) {
   const groups = SKIM_KINDS.filter((k) => d.skim[k].length);
   if (!groups.length) return null;
   return (
-    <section class="hsec" aria-labelledby="h-skim">
-      <div class="hsec-head"><h2 id="h-skim">{t('home.skim')}</h2></div>
+    <section class="hsec box" aria-labelledby="h-skim">
+      <SecHead id="h-skim" icon="cat-updates" title={t('home.skim')} />
       <ul class="hlist">
         {groups.map((k) => {
           const rows = d.skim[k];
@@ -498,7 +554,7 @@ function Skim({ d, drop }: { d: HomeData; drop: (ids: string[]) => void }) {
           const senders = [...new Set(rows.map((r) => personName(r.lastFrom)))].slice(0, 3).join(', ');
           return (
             <li class="hrow">
-              <CIcon name={SKIM_ICON[k]} size={22} />
+              <span class="hico" aria-hidden="true"><CIcon name={SKIM_ICON[k]} size={20} /></span>
               <a class="hline" href={href}>
                 <b>{name}</b>
                 <span>{senders}</span>
