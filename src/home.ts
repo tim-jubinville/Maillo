@@ -76,7 +76,14 @@ function merge(a: HomeFile, b: HomeFile | null): HomeFile {
   const kept: Record<string, HomeTriage> = {};
   for (const k of keys.slice(0, KEEP_TRIAGE)) kept[k] = triage[k];
   const recap = !a.recap ? b.recap : !b.recap ? a.recap : a.recap.at >= b.recap.at ? a.recap : b.recap;
-  return { version: 1, seen: Math.max(a.seen || 0, b.seen || 0), triage: kept, recap };
+  // Each entry is when it was dismissed (or, negative, when that was undone): the latest change wins.
+  // Older than the Sent search window, it can't matter any more.
+  const old = Date.now() - 60 * DAY;
+  const dismissed: Record<string, number> = {};
+  for (const [k, at] of [...Object.entries(b.dismissed ?? {}), ...Object.entries(a.dismissed ?? {})]) {
+    if (Math.abs(at) > old && (!(k in dismissed) || Math.abs(at) > Math.abs(dismissed[k]))) dismissed[k] = at;
+  }
+  return { version: 1, seen: Math.max(a.seen || 0, b.seen || 0), triage: kept, recap, dismissed };
 }
 
 const boundary = (seen: number) => (seen ? Math.max(seen, Date.now() - MAX_BACK) : Date.now() - DAY);
@@ -219,10 +226,29 @@ export async function loadHomeData(): Promise<HomeData> {
         // Only messages that asked something: a "thanks!" doesn't wait for an answer.
         r.snippet.includes('?') &&
         r.recipients.some((a) => !own.has(a.email.toLowerCase())) &&
-        !r.labelIds.includes('TRASH')
+        !r.labelIds.includes('TRASH') &&
+        !((file.dismissed?.[triageKey(r)] ?? 0) > 0)
     )
     .slice(0, 5);
   return { since: from, fresh: rows, people, skim, waiting };
+}
+
+/**
+ * Takes a conversation off "Waiting on others" (they answered by phone, in person…), on every device.
+ * A new message in it, such as a follow-up, brings it back. Returns an undo.
+ */
+export function dismissWaiting(r: ThreadRow): () => void {
+  const key = triageKey(r);
+  file.dismissed = { ...(file.dismissed ?? {}), [key]: Date.now() };
+  dirty = true;
+  saveLocal();
+  push(true);
+  return () => {
+    file.dismissed = { ...(file.dismissed ?? {}), [key]: -Date.now() };
+    dirty = true;
+    saveLocal();
+    push(true);
+  };
 }
 
 // ---------- The AI catch-up ----------
