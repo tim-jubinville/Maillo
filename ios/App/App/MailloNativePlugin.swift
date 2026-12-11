@@ -5,13 +5,6 @@ import Security
 import UIKit
 import UserNotifications
 
-/// Maillo's web view, with Maillo's own plugin registered.
-class MailloViewController: CAPBridgeViewController {
-    override func capacitorDidLoad() {
-        bridge?.registerPluginInstance(MailloNativePlugin())
-    }
-}
-
 /// Google sign-in for the iOS app (src/native.ts): the system sign-in sheet, PKCE with the iOS OAuth client
 /// (no secret), and the refresh token kept in the Keychain. The refresh token never goes to the web view.
 @objc(MailloNativePlugin)
@@ -26,7 +19,8 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         CAPPluginMethod(name: "signOut", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "registerPush", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setCommands", returnType: CAPPluginReturnPromise)
     ]
 
     private var authSession: ASWebAuthenticationSession?
@@ -139,6 +133,28 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
     public func didReceive(response: UNNotificationResponse) {
         let threadId = response.notification.request.content.userInfo["threadId"] as? String ?? ""
         notifyListeners("notificationTap", data: ["threadId": threadId], retainUntilConsumed: true)
+    }
+
+    // MARK: Menu bar and keyboard commands (MailloViewController.swift, src/ui/Keys.tsx)
+
+    /// The commands that apply right now, as the page last said. Read and written on the main thread only.
+    private var enabledCommands = Set<String>()
+
+    @objc func setCommands(_ call: CAPPluginCall) {
+        let ids = call.getArray("enabled", String.self) ?? []
+        DispatchQueue.main.async {
+            self.enabledCommands = Set(ids)
+            UIMenuSystem.main.setNeedsRevalidate()
+            call.resolve()
+        }
+    }
+
+    func commandEnabled(_ id: String) -> Bool {
+        return enabledCommands.contains(id)
+    }
+
+    func sendCommand(_ id: String) {
+        notifyListeners("command", data: ["id": id])
     }
 
     // MARK: Haptics

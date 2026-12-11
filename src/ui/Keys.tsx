@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'preact/hooks';
+import { SEND_COMMAND_EVENT, type NativeCommand } from '../commands';
 import { t, type StringKey } from '../i18n';
 import { openBarMenu } from './BarItems';
 import { getPrefs } from '../prefs';
@@ -46,7 +47,93 @@ function typing(el: EventTarget | null) {
   return !!e && (e.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) || !!e.closest?.('[role="menu"]'));
 }
 
+function focusSearch() {
+  setState({ showKeys: false });
+  const el = document.getElementById('mm-search') as HTMLInputElement | null;
+  el?.focus();
+  el?.select();
+}
+
+/** The open conversation's last message that isn't a draft: the one that r, a and f answer. */
+function lastMessage(st: AppState) {
+  return st.open?.messages.filter((m) => !m.labelIds.includes('DRAFT')).at(-1);
+}
+
+/*
+ * The iOS app's menu bar and ⌘ shortcuts (ios/App/App/MailloViewController.swift). The page tells the app which
+ * commands apply right now; the app sends back the one chosen. Delete, Reply and Reply All are off while typing,
+ * so ⌘⌫ and ⌘R keep their usual meaning in a field.
+ */
+
+function commandsNow(): NativeCommand[] {
+  const st = getState();
+  if (st.phase !== 'ready') return [];
+  const focus = document.activeElement;
+  const composing = !!st.compose && !st.compose.minimized && !st.compose.popout;
+  const on: NativeCommand[] = [];
+  if (!composing) on.push('compose');
+  if (!(focus as HTMLElement | null)?.isContentEditable) on.push('search');
+  if (composing) on.push('send');
+  if (!composing && !typing(focus) && st.route.view === 'mail') {
+    if (lastMessage(st)) on.push('reply', 'replyAll');
+    if (targetIds().length) on.push('delete');
+  }
+  return on;
+}
+
+function runCommand(id: string) {
+  const st = getState();
+  if (st.phase !== 'ready') return;
+  const last = lastMessage(st);
+  switch (id) {
+    case 'compose': openCompose(); break;
+    case 'search': focusSearch(); break;
+    case 'reply': if (last) openCompose(defaultReplyMode(last), last); break;
+    case 'replyAll': if (last) openCompose('replyAll', last); break;
+    case 'delete': actions.trash(targetIds()); break;
+    case 'send': window.dispatchEvent(new Event(SEND_COMMAND_EVENT)); break;
+  }
+}
+
+declare const __NATIVE_BUILD__: boolean;
+
+let sentCommands: string | undefined;
+let sendCommands: ((on: NativeCommand[]) => void) | undefined;
+
+/** Tells the app which commands apply, when that changed. */
+function syncCommands() {
+  if (!sendCommands) return;
+  const on = commandsNow();
+  if (on.join() === sentCommands) return;
+  sentCommands = on.join();
+  sendCommands(on);
+}
+
+if (__NATIVE_BUILD__) {
+  import('../native')
+    .then((m) => {
+      sendCommands = m.nativeSetCommands;
+      m.onNativeCommand(runCommand);
+      syncCommands();
+    })
+    .catch(() => undefined);
+}
+
 export function useShortcuts(s: AppState) {
+  // The app's commands follow the state (after each render) and where the focus is.
+  useEffect(() => {
+    if (__NATIVE_BUILD__) syncCommands();
+  });
+  useEffect(() => {
+    if (!__NATIVE_BUILD__) return;
+    const later = () => setTimeout(syncCommands, 0);
+    document.addEventListener('focusin', later);
+    document.addEventListener('focusout', later);
+    return () => {
+      document.removeEventListener('focusin', later);
+      document.removeEventListener('focusout', later);
+    };
+  }, []);
   const gPressed = useRef(0);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -55,10 +142,7 @@ export function useShortcuts(s: AppState) {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
         if ((e.target as HTMLElement | null)?.isContentEditable) return;
         e.preventDefault();
-        setState({ showKeys: false });
-        const el = document.getElementById('mm-search') as HTMLInputElement | null;
-        el?.focus();
-        el?.select();
+        focusSearch();
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -85,7 +169,7 @@ export function useShortcuts(s: AppState) {
           revealRow(next.id);
         }
       };
-      const last = st.open?.messages.filter((m) => !m.labelIds.includes('DRAFT')).at(-1);
+      const last = lastMessage(st);
       if (Date.now() - gPressed.current < 1200) {
         gPressed.current = 0;
         const dest = { i: '#/inbox', s: '#/starred', t: '#/sent', d: '#/drafts' }[e.key];

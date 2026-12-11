@@ -20,7 +20,7 @@ import { CATEGORY_LABEL, listParams, rowFromThread, stripSubjectPrefix, fullDate
 import { getPrefs, onPrefs, setPrefs, type PanelId } from './prefs';
 import type { DragKind } from './dnd';
 import { haptic } from './haptics';
-import { justSwipedBack } from './mobile';
+import { isNarrow, justSwipedBack, paneMode } from './mobile';
 import { startStickies } from './stickies';
 import { startSync } from './sync';
 import { clearCache, deviceCacheOn, getThread as cachedThread, openCache, putThread, saveMeta, saveRows, type ListSnap, type Warm } from './cache';
@@ -658,7 +658,8 @@ function onHash() {
     !prev.thread !== !next.thread &&
     performance.now() - uaGestureAt > 800 &&
     !justSwipedBack() &&
-    window.matchMedia('(max-width: 900px) and (prefers-reduced-motion: no-preference)').matches;
+    isNarrow() &&
+    window.matchMedia('(prefers-reduced-motion: no-preference)').matches;
   if (!sliding) return applyHash(prev, next);
   const root = document.documentElement;
   root.dataset.slide = next.thread ? 'push' : 'pop';
@@ -1228,7 +1229,7 @@ function dropRows(ids: string[]) {
   if (state.open && set.has(state.open.id)) {
     const nextRow = remaining[Math.min(idx, remaining.length - 1)];
     const r = state.route as MailRoute;
-    if (getPrefs().pane === 'right' && nextRow) go(threadHash(r, nextRow.id), true);
+    if (paneMode() === 'right' && nextRow) go(threadHash(r, nextRow.id), true);
     else go(listHash(r), true);
   }
 }
