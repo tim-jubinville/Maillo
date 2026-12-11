@@ -29,6 +29,12 @@ export function SidePanel({ s, p = s.panel!, sheet }: { s: AppState; p?: NonNull
             <Icon name="arrowUpRight" size={18} />
           </a>
         )}
+        {/* Tablets: the panel lies over the reading pane, so it gets its own close button. */}
+        {!sheet && (
+          <button class="ib sm panel-x" aria-label={t('misc.close')} title={t('misc.close')} onClick={() => setState({ panel: undefined })}>
+            <Icon name="x" size={18} />
+          </button>
+        )}
       </div>
       <div class="panel-body">
         <PanelBody s={s} p={p} />

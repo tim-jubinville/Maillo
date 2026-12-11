@@ -3,11 +3,11 @@ import { t } from '../i18n';
 import { listDate, type ThreadRow } from '../model';
 import { go, threadHash, type MailRoute } from '../route';
 import { Avatar, useOutside } from './common';
-import { getPrefs } from '../prefs';
 import { CIcon } from './ColorIcons';
 import { Icon } from './Icon';
 import { actions, PILES, type AppState, type PileId } from '../store';
 import { dropZone } from '../dnd';
+import { paneMode } from '../mobile';
 import type { ColorIconName } from './ColorIcons';
 import type { StringKey } from '../i18n';
 
@@ -241,7 +241,7 @@ function Fan({ s, pile, rows, leaving, onClose }: { s: AppState; pile: PileId; r
           onClose(false);
           const id = s.piles[pile].labelId;
           // With the reading pane: open the first one beside the list. Without it: show the pile's list.
-          if (id && rows[0] && getPrefs().pane === 'right') go(`#/label/${encodeURIComponent(id)}/t/${encodeURIComponent(rows[0].id)}`);
+          if (id && rows[0] && paneMode() === 'right') go(`#/label/${encodeURIComponent(id)}/t/${encodeURIComponent(rows[0].id)}`);
           else if (id) go(`#/label/${encodeURIComponent(id)}`);
         }}
       >

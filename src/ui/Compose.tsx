@@ -2,6 +2,8 @@ import DOMPurify from 'dompurify';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fileToBase64, holdQuotedImages, htmlToText, parseAddressList, type Address } from '../gmail/mime';
+import { SEND_COMMAND_EVENT } from '../commands';
+import { isNative } from '../config';
 import { getPrefs } from '../prefs';
 import { t, type StringKey } from '../i18n';
 import { sizeLabel } from '../model';
@@ -111,6 +113,15 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
     sendCompose();
   };
 
+  // ⌘↩ in the iOS app's menu bar or keyboard commands (src/ui/Keys.tsx).
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  useEffect(() => {
+    const on = () => sendRef.current();
+    window.addEventListener(SEND_COMMAND_EVENT, on);
+    return () => window.removeEventListener(SEND_COMMAND_EVENT, on);
+  }, []);
+
   const onKey = (e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -150,9 +161,10 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
             <button class="ib sm" aria-label={t('compose.minimize')} title={t('compose.minimize')} onClick={() => updateCompose({ minimized: !c.minimized, maximized: false })}>
               <Icon name={c.minimized ? 'chevUp' : 'minimize'} />
             </button>
-            <button class="ib sm desk-only" aria-label={t('compose.popOut')} title={t('compose.popOut')} onClick={() => { syncHtml(true); if (!popOutCompose()) toast(t('compose.popupBlocked')); }}>
+            {/* The iOS app's web view can't open windows. */}
+            {!isNative && <button class="ib sm desk-only" aria-label={t('compose.popOut')} title={t('compose.popOut')} onClick={() => { syncHtml(true); if (!popOutCompose()) toast(t('compose.popupBlocked')); }}>
               <Icon name="external" />
-            </button>
+            </button>}
             <button class="ib sm desk-only" aria-label={t('compose.expand')} title={t('compose.expand')} onClick={() => updateCompose({ maximized: !c.maximized, minimized: false })}>
               <Icon name="maximize" />
             </button>

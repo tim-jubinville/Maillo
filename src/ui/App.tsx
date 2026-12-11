@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { config, configMissing, setup } from '../config';
+import { config, configMissing, isNative, setup } from '../config';
 import { t, type StringKey } from '../i18n';
 import { labelColor, labelDisplayName } from '../model';
 import { getPrefs, setPrefs } from '../prefs';
@@ -19,6 +19,7 @@ import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
 import { ReadingPane } from './ReadingPane';
 import { inInbox, PileBar } from './Piles';
+import { layout, paneMode, useLayout } from '../mobile';
 
 const SetupWizard = lazy(() => import('./SetupWizard').then((m) => m.SetupWizard));
 const Settings = lazy(() => import('./Settings').then((m) => m.Settings));
@@ -187,8 +188,8 @@ function Header({ s }: { s: AppState }) {
           class="ib"
           aria-label={t('nav.menu')}
           onClick={() => {
-            // Narrow screens slide the sidebar over the content; wider ones hide or show it, and remember.
-            if (window.innerWidth <= 900) setState({ sidebarOpen: !s.sidebarOpen });
+            // Phones and tablets slide the sidebar over the content; desktops hide or show it, and remember.
+            if (layout() !== 'desktop') setState({ sidebarOpen: !s.sidebarOpen });
             else setPrefs({ sidebarCollapsed: !getPrefs().sidebarCollapsed });
           }}
         >
@@ -236,8 +237,8 @@ function Header({ s }: { s: AppState }) {
 }
 
 /**
- * Phones only (the account menu): the side apps, Chat and Meet as large tiles, one tap from anywhere,
- * since the right-hand icons and the rail don't fit; and a quick light/dark switch.
+ * Phones and tablets (the account menu): the side apps, Chat and Meet as large tiles, one tap from anywhere,
+ * since the rail (and on phones the right-hand icons) doesn't fit; and a quick light/dark switch.
  */
 function PhoneHub({ close }: { close: () => void }) {
   const [mode, setMode] = useState(getPrefs().mode);
@@ -245,7 +246,14 @@ function PhoneHub({ close }: { close: () => void }) {
     <div class="phone-hub">
       <div class="hub-apps" role="group" aria-label={t('nav.apps')}>
         {panelApps().map((i) => (
-          <button class="hub-app" onClick={() => { close(); setState({ sidebarOpen: false, sheet: i.id }); }}>
+          <button
+            class="hub-app"
+            onClick={() => {
+              close();
+              // Phones open the app as a full-screen sheet; tablets in the side panel, over the reading pane.
+              setState(layout() === 'phone' ? { sidebarOpen: false, sheet: i.id } : { sidebarOpen: false, panel: i.id });
+            }}
+          >
             <CIcon name={i.icon} size={28} />
             <span>{i.label}</span>
           </button>
@@ -347,7 +355,7 @@ function Sidebar({ s }: { s: AppState }) {
   };
   return (
     <nav class={`sidebar ${s.sidebarOpen ? 'open' : ''}`} aria-label={t('nav.mailboxes')}>
-      <button class="compose-btn" title={t('compose.shiftHint')} onClick={(e) => (e.shiftKey ? composeInWindow() : openCompose())}>
+      <button class="compose-btn" title={t('compose.shiftHint')} onClick={(e) => (e.shiftKey && !isNative ? composeInWindow() : openCompose())}>
         <Icon name="pencil" />
         {t('nav.compose')}
       </button>
@@ -397,18 +405,19 @@ function Sidebar({ s }: { s: AppState }) {
 
 function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
   const prefs = getPrefs();
-  const pane = prefs.pane;
+  const lay = useLayout();
+  const pane = paneMode();
   const reading = !!route.thread;
   const showList = pane === 'right' || !reading;
   const showRead = pane === 'right' || reading;
   return (
     <div class={`card glass ${reading ? 'reading' : ''} ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
       <Sidebar s={s} />
-      {!prefs.sidebarCollapsed && <Splitter col="sidebar" />}
+      {!prefs.sidebarCollapsed && lay === 'desktop' && <Splitter col="sidebar" />}
       {showList && <ThreadList s={s} route={route} split={pane === 'right'} />}
       {showList && showRead && pane === 'right' && <Splitter col="list" />}
-      {showRead && <ReadingPane s={s} route={route} showBack={pane === 'off' || window.innerWidth <= 900} />}
-      {s.panel && <Splitter col="panel" side="left" />}
+      {showRead && <ReadingPane s={s} route={route} showBack={pane === 'off' || lay === 'phone'} />}
+      {s.panel && lay === 'desktop' && <Splitter col="panel" side="left" />}
       {s.panel && <SidePanel s={s} />}
       <SideIcons s={s} />
     </div>
@@ -418,12 +427,13 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
 /** Home in place of the list and reading pane, with the same sidebar and side apps. */
 function HomeCard({ s }: { s: AppState }) {
   const prefs = getPrefs();
+  const lay = useLayout();
   return (
     <div class={`card glass home-card ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
       <Sidebar s={s} />
-      {!prefs.sidebarCollapsed && <Splitter col="sidebar" />}
+      {!prefs.sidebarCollapsed && lay === 'desktop' && <Splitter col="sidebar" />}
       <Home s={s} />
-      {s.panel && <Splitter col="panel" side="left" />}
+      {s.panel && lay === 'desktop' && <Splitter col="panel" side="left" />}
       {s.panel && <SidePanel s={s} />}
       <SideIcons s={s} />
     </div>
@@ -478,8 +488,9 @@ function SideIcons({ s }: { s: AppState }) {
           aria-label={i.label}
           title={enabled ? undefined : i.label}
           aria-pressed={s.panel === i.id}
-          onMouseEnter={(e) => show(i.id, e.currentTarget)}
-          onMouseLeave={hide}
+          // A mouse, trackpad or pen only: a finger's tap on a touch screen also "enters" the button.
+          onPointerEnter={(e) => e.pointerType !== 'touch' && show(i.id, e.currentTarget)}
+          onPointerLeave={(e) => e.pointerType !== 'touch' && hide()}
           onClick={() => {
             clearTimeout(timer.current);
             setPeek(null);

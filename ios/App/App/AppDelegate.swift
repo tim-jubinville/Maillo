@@ -33,6 +33,29 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         // Called when the application is about to terminate. Save data if appropriate. See also applicationDidEnterBackground:.
     }
 
+    // The iPad's menu bar and keyboard commands (MailloViewController.swift).
+    override func buildMenu(with builder: UIMenuBuilder) {
+        super.buildMenu(with: builder)
+        MailloCommands.build(builder)
+    }
+
+    // When nothing in the window has focus, a command can reach the app delegate first: hand it to the web view's controller.
+    @objc func runMailloCommand(_ sender: UICommand) {
+        mailloController?.runMailloCommand(sender)
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(runMailloCommand(_:)) {
+            return mailloController?.canPerformAction(action, withSender: sender) ?? false
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    private var mailloController: MailloViewController? {
+        let windows = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        return windows.first(where: { $0.isKeyWindow })?.rootViewController as? MailloViewController
+    }
+
     // iOS hands the push token to the app delegate only. Capacitor passes it on to plugins through these
     // notifications; without them MailloNativePlugin.registerPush never hears back (src/push.ts).
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {

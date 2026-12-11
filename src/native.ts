@@ -2,6 +2,7 @@
 // PKCE and the iOS OAuth client, which has no secret. The refresh token never reaches the web view:
 // the native plugin (ios/App/App/MailloNativePlugin.swift) keeps it in the Keychain and hands out access tokens.
 import { registerPlugin, type PluginListenerHandle } from '@capacitor/core';
+import type { NativeCommand } from './commands';
 
 export interface NativeToken {
   access_token: string;
@@ -24,7 +25,11 @@ interface MailloNativePlugin {
   registerPush(o: { ask: boolean }): Promise<{ token: string; env: 'sandbox' | 'production' }>;
   setBadge(o: { count: number }): Promise<void>;
   addListener(event: 'notificationTap', fn: (d: { threadId: string }) => void): Promise<PluginListenerHandle>;
+  /** Which menu bar and keyboard commands apply right now (ios/App/App/MailloViewController.swift). */
+  setCommands(o: { enabled: NativeCommand[] }): Promise<void>;
+  addListener(event: 'command', fn: (d: { id: string }) => void): Promise<PluginListenerHandle>;
 }
+
 
 export type HapticKind = 'light' | 'medium' | 'soft' | 'selection' | 'success' | 'warning';
 
@@ -123,4 +128,12 @@ export function nativeSetBadge(count: number): void {
 
 export function onNotificationTap(fn: (threadId: string) => void): void {
   Native.addListener('notificationTap', (d) => fn(d.threadId)).catch(() => undefined);
+}
+
+export function nativeSetCommands(enabled: NativeCommand[]): void {
+  Native.setCommands({ enabled }).catch(() => undefined);
+}
+
+export function onNativeCommand(fn: (id: string) => void): void {
+  Native.addListener('command', (d) => fn(d.id)).catch(() => undefined);
 }

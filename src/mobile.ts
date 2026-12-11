@@ -1,23 +1,73 @@
 import { useEffect, useState } from 'preact/hooks';
+import { getPrefs } from './prefs';
 import { isStandalone } from './pwa';
 
-/** Phones and other narrow screens: the same breakpoint as the single-column layout in styles.css. */
-const NARROW = '(max-width: 900px)';
-const mq = typeof matchMedia === 'function' ? matchMedia(NARROW) : undefined;
+export type Layout = 'phone' | 'tablet' | 'desktop';
 
+/**
+ * The three layouts, from the window's width and how it's used:
+ * - phone: up to 700px (phones, Slide Over, a narrow iPad window): one column, the mailboxes in a drawer, side apps as sheets;
+ * - tablet: up to 900px, or any width on a touch screen with no trackpad or mouse (an iPad on its own):
+ *   the mailboxes in a drawer, the side apps over the reading pane, touch-sized targets;
+ * - desktop: everything else.
+ * styles.css keys the phone layout off the same 700px query, and the tablet layout off data-layout on <html>.
+ */
+const PHONE = '(max-width: 700px)';
+const TABLET = '(max-width: 900px)';
+/** From this width a tablet always shows the list and the conversation side by side. */
+const SPLIT = '(min-width: 768px)';
+
+const media = (q: string) => (typeof matchMedia === 'function' ? matchMedia(q) : undefined);
+const mq = {
+  phone: media(PHONE),
+  tablet: media(TABLET),
+  split: media(SPLIT),
+  coarse: media('(pointer: coarse)'),
+  fine: media('(any-pointer: fine)')
+};
+
+export function layout(): Layout {
+  if (mq.phone?.matches) return 'phone';
+  if (mq.tablet?.matches || (mq.coarse?.matches && !mq.fine?.matches)) return 'tablet';
+  return 'desktop';
+}
+
+/** Phones and other narrow windows: the single-column layout. */
 export function isNarrow(): boolean {
-  return !!mq?.matches;
+  return layout() === 'phone';
+}
+
+/** The reading pane as shown: a tablet wide enough for two columns always splits, whatever the setting. */
+export function paneMode(): 'right' | 'off' {
+  return layout() === 'tablet' && mq.split?.matches ? 'right' : getPrefs().pane;
+}
+
+const listeners = new Set<() => void>();
+function layoutChanged() {
+  if (typeof document !== 'undefined') document.documentElement.dataset.layout = layout();
+  for (const fn of listeners) fn();
+}
+for (const m of Object.values(mq)) m?.addEventListener('change', layoutChanged);
+if (typeof document !== 'undefined') document.documentElement.dataset.layout = layout();
+
+/** Re-renders when the layout or the tablet's two-column width changes. */
+function useLayoutChanges() {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    const on = () => tick((n) => n + 1);
+    listeners.add(on);
+    return () => void listeners.delete(on);
+  }, []);
+}
+
+export function useLayout(): Layout {
+  useLayoutChanges();
+  return layout();
 }
 
 export function useNarrow(): boolean {
-  const [narrow, setNarrow] = useState(isNarrow());
-  useEffect(() => {
-    if (!mq) return;
-    const on = () => setNarrow(mq.matches);
-    mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
-  }, []);
-  return narrow;
+  useLayoutChanges();
+  return isNarrow();
 }
 
 function appEl() {
@@ -31,7 +81,7 @@ function setHeaderHidden(hidden: boolean) {
 /**
  * Phone behaviours that don't belong to one component:
  * - the header slides away while scrolling down a list or conversation, and comes back when scrolling up;
- * - the visible area above the on-screen keyboard is kept in --vvh / --vvt, so full-screen compose fits above it.
+ * - the visible area above the on-screen keyboard is kept in --vvh / --vvt, so compose fits above it (phones and tablets).
  */
 export function initMobile() {
   const last = new WeakMap<EventTarget, number>();
@@ -50,7 +100,7 @@ export function initMobile() {
     { capture: true, passive: true }
   );
   window.addEventListener('hashchange', () => setHeaderHidden(false));
-  mq?.addEventListener('change', () => setHeaderHidden(false));
+  listeners.add(() => setHeaderHidden(false));
 
   const vv = window.visualViewport;
   if (vv) {
@@ -59,7 +109,7 @@ export function initMobile() {
       root.style.setProperty('--vvh', `${vv.height}px`);
       root.style.setProperty('--vvt', `${vv.offsetTop}px`);
       const kb = window.innerHeight - vv.height > 120;
-      appEl()?.classList.toggle('kb-open', kb && isNarrow());
+      appEl()?.classList.toggle('kb-open', kb && layout() !== 'desktop');
       // Keep the field being typed in visible once the keyboard is up.
       const a = document.activeElement as HTMLElement | null;
       if (kb && a?.closest('.quick')) a.scrollIntoView({ block: 'center', behavior: 'smooth' });
