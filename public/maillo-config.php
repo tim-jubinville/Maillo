@@ -12,7 +12,7 @@
  *
  * This file stays on your server. Browsers never see it: they only get the safe settings
  * (name, logo, client ID, language, theme, features, links) through config.php. Secrets in
- * this file (client secret, Gemini key) take priority over any saved from Maillo's Settings.
+ * this file (client secret, AI key) take priority over any saved from Maillo's Settings.
  * Updates never replace this file. See INSTALL.md for every option.
  */
 
@@ -52,7 +52,7 @@ return [
     'allowedAccounts' => [],    // e.g. ['you@example.com']
     'allowedDomains' => [],     // e.g. ['example.com']
 
-    // Optional. Who may install updates, change the logo and store the client secret or Gemini key.
+    // Optional. Who may install updates, change the logo and store the client secret or AI key.
     // Empty: the addresses in allowedAccounts (or, with only domains, everyone allowed).
     // 'adminAccounts' => [],
 
@@ -73,7 +73,7 @@ return [
         'tasks' => false,           // Tasks side panel and "Add to Tasks"
         'notes' => false,           // private notes on conversations, kept in a hidden
                                     // app folder in Google Drive (needs the Drive API)
-        'ai' => false,              // Gemini relay (ai.php). Put the key in geminiApiKey below,
+        'ai' => false,              // AI relay (ai.php), Claude or Gemini. Put the key below,
                                     // or add it in Settings > AI
         'contactPhotos' => false,   // photos and contact cards from Google Contacts and, on
                                     // Workspace, your organisation's directory (People API)
@@ -104,10 +104,15 @@ return [
     // can turn notifications on through push.php and use AI through ai.php (docs/IOS.md).
     // 'nativeClientIds' => [],
 
-    // Optional. Gemini API key for the AI features, the model to use, and how many AI
-    // requests each account may make per day. Leave empty or 0 for the defaults
-    // ('gemini-flash-latest', 300 a day).
+    // Optional. API key for the AI features: Claude (anthropicApiKey, from the Claude Console)
+    // or Gemini (geminiApiKey, from Google AI Studio). With both, Claude is used unless
+    // aiProvider says 'gemini'. aiProvider ('anthropic' or 'gemini') also limits which key
+    // Settings accepts. aiModel overrides the model; leave it empty for the defaults
+    // ('claude-haiku-5-5' or 'gemini-flash-latest'). aiDailyLimit: AI requests per account
+    // per day (0 = 300).
+    'anthropicApiKey' => '',
     'geminiApiKey' => '',
+    'aiProvider' => '',
     'aiModel' => '',
     'aiDailyLimit' => 0,
 

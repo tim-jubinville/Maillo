@@ -1,7 +1,7 @@
 import DOMPurify from 'dompurify';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { aiErrorText, aiGenerate, aiRemoveKey, aiSetKey, aiStatus, AiError, type AiStatus } from '../ai';
+import { aiErrorText, aiGenerate, aiProviderName, aiRemoveKey, aiSetKey, aiStatus, AiError, type AiStatus } from '../ai';
 import { hasServerSession, sessionCall, setServerReady, staySignedIn, type SessionReply } from '../auth';
 import { changeLanguage, onSyncStatus, pull, syncEnabled, syncStatus } from '../sync';
 import { config, isNative } from '../config';
@@ -727,7 +727,7 @@ function AiSettings() {
     setTest('');
     try {
       const reply = await aiGenerate('Reply with the single word OK.', 'ping');
-      setTest(t('ai.testOk', { reply: reply.trim().slice(0, 40) }));
+      setTest(t('ai.testOk', { provider: aiProviderName(status?.provider), reply: reply.trim().slice(0, 40) }));
       load();
     } catch (e) {
       setError(e instanceof AiError ? aiErrorText(e.message, e.detail) : aiError('network'));
@@ -737,6 +737,14 @@ function AiSettings() {
   };
 
   const configured = !!status?.ok && status.configured;
+  const anthropic = status?.provider === 'anthropic';
+  const keyHelp = !configured
+    ? t('ai.keyMissing')
+    : status?.source === 'environment'
+      ? t('ai.keyEnv', { env: anthropic ? 'ANTHROPIC_API_KEY' : 'GEMINI_API_KEY' })
+      : status?.source === 'config'
+        ? t('ai.keyConfig', { field: anthropic ? 'anthropicApiKey' : 'geminiApiKey' })
+        : t('ai.keyStored');
   return (
     <Section title={t('settings.ai')} note={t('ai.help')}>
       {!config.features.ai && !config.demo && <div class="frow" style={{ color: 'var(--muted)' }}>{t('ai.off')}</div>}
@@ -745,9 +753,14 @@ function AiSettings() {
       {status && !status.ok && <div class="frow err">{aiError(status.error)}</div>}
       {status?.ok && (
         <>
-          <Row title={t('ai.key')} help={configured ? (status.source === 'environment' ? t('ai.keyEnv') : status.source === 'config' ? t('ai.keyConfig') : t('ai.keyStored')) : t('ai.keyMissing')}>
+          <Row title={t('ai.key')} help={keyHelp}>
             <span class="tag" style={{ fontSize: 'calc(13px * var(--ts, 1))', height: '26px' }}>{configured ? t('ai.keySet') : t('ai.keyNotSet')}</span>
           </Row>
+          {configured && (
+            <Row title={t('ai.provider')} help={t('ai.providerHelp')}>
+              <span class="tag" style={{ fontSize: 'calc(13px * var(--ts, 1))', height: '26px' }}>{aiProviderName(status.provider)}</span>
+            </Row>
+          )}
           <Row title={t('ai.model')} help={t('ai.modelHelp')}>
             <span class="tag" style={{ fontSize: 'calc(13px * var(--ts, 1))', height: '26px' }}>{status.model}</span>
           </Row>
