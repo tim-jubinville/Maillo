@@ -10,6 +10,7 @@ How it differs from the web version:
 - **AI through your web install.** The AI key (Claude or Gemini) stays on your server: the app asks your web install's `ai.php` (section 7). Without it, the app hides the AI buttons and Home works without its catch-up.
 - **Native menus (experimental).** With `nativeMenus: true` in `config.native.js`, pressing and holding a conversation opens the iPhone's or iPad's own context menu, with the row lifted: Select, Archive, Read or unread, Star, the piles, Move to (folders, labels, Inbox categories, Spam), Label as and Delete. Without it, pressing and holding selects the conversation, as on the web.
 - **Native toolbar (experimental).** With `nativeBars: true` in `config.native.js`, the buttons under an open conversation on an iPhone, and the actions for selected conversations, become a real iOS toolbar, in Liquid Glass: the four most used actions, then "…" with the others, Move to and Label as as submenus. It steps aside while typing, in compose and over the side apps. iPads keep the ribbon.
+- **Drag and drop on iPad.** Press and hold a conversation, then drag it onto a category tab, a pile or the open conversation. To reach the folders and labels, hold the drag at the left edge of the screen: the mailbox drawer springs open, and closes again after the drop.
 - **Attachments page.** Works as on the web (it only needs Gmail). On a phone, files show two per row with their actions always visible.
 - **Not in the app:** the updater (TestFlight handles updates). Install app and Updates are hidden in Settings.
 
