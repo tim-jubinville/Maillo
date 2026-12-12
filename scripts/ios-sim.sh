@@ -6,6 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 OUT=build/ios-screenshots
+DEMO=0
 DERIVED=build/ios-derived
 mkdir -p "$OUT"
 
@@ -13,7 +14,10 @@ mkdir -p "$OUT"
 # The copy is removed at the end, so a later npm run ios doesn't build the demo by surprise.
 if [ ! -f config.native.js ]; then
   trap 'rm -f config.native.js' EXIT
-  awk '{ print } /^  appName: /{ print "  demo: true,"; print "  nativeMenus: true," }' config.native.example.js > config.native.js
+  # Sample data, and the experimental native pieces turned on so they show up in the screenshots.
+  awk '{ print } /^  appName: /{ print "  demo: true," }' config.native.example.js \
+    | sed -e 's/^  nativeMenus: false/  nativeMenus: true/' -e 's/^  nativeBars: false/  nativeBars: true/' > config.native.js
+  DEMO=1
   grep -q "demo: true" config.native.js || { echo "Could not turn on demo mode in config.native.js"; exit 1; }
 fi
 
@@ -40,9 +44,12 @@ if [ "$LOWEST" != "$TARGET" ]; then
   echo "The Simulator here has iOS $LOWEST at most, older than the app's target ($TARGET): building for $LOWEST."
   EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$LOWEST")
 fi
-xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
-  -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" \
-  CODE_SIGNING_ALLOWED=NO ${EXTRA[@]+"${EXTRA[@]}"} build | tail -n 30
+build() {
+  xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" \
+    CODE_SIGNING_ALLOWED=NO ${EXTRA[@]+"${EXTRA[@]}"} build | tail -n 30
+}
+build
 
 APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name 'App.app' -path '*iphonesimulator*' | head -n 1)
 [ -n "$APP" ] || { echo "The build made no App.app"; exit 1; }
@@ -59,7 +66,7 @@ print(match[-1] if match else '')
 }
 
 shoot() {
-  local kind=$1 udid
+  local kind=$1 screen=$2 udid
   udid=$(pick "$kind")
   if [ -z "$udid" ]; then echo "No $kind simulator available"; return 1; fi
   xcrun simctl boot "$udid" 2>/dev/null || true
@@ -70,11 +77,19 @@ shoot() {
     xcrun simctl terminate "$udid" "$BUNDLE" 2>/dev/null || true
     xcrun simctl launch "$udid" "$BUNDLE" >/dev/null
     sleep 8
-    xcrun simctl io "$udid" screenshot "$OUT/$(echo "$kind" | tr '[:upper:]' '[:lower:]')-$mode.png" >/dev/null
+    xcrun simctl io "$udid" screenshot "$OUT/$(echo "$kind" | tr '[:upper:]' '[:lower:]')-$screen-$mode.png" >/dev/null
   done
   xcrun simctl shutdown "$udid" || true
 }
 
-shoot iPhone
-shoot iPad
+shoot iPhone inbox
+shoot iPad inbox
+
+# With sample data, open a conversation too: the app starts on the address in its config file.
+if [ "$DEMO" = 1 ]; then
+  echo "location.hash = '#/inbox/t/t1';" >> ios/App/App/public/config.native.js
+  build
+  shoot iPhone reading
+  shoot iPad reading
+fi
 ls -l "$OUT"

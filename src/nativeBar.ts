@@ -1,0 +1,152 @@
+// The iOS app's native toolbar (config.nativeBars): on phones, the reading ribbon becomes a real iOS toolbar at the
+// bottom of the screen, in Liquid Glass. The page keeps deciding what the bar holds (the same items as the ribbon)
+// and pushes it to Swift whenever it changes; taps and menu picks come back by id.
+import { config } from './config';
+import { t } from './i18n';
+import type { NativeBarItem } from './native';
+import { labelItems, moveItems, strip, type Item } from './nativeMenu';
+import type { BarItem } from './ui/BarItems';
+import type { ColorIconName } from './ui/ColorIcons';
+
+declare const __NATIVE_BUILD__: boolean;
+
+let native: typeof import('./native') | undefined;
+let runs = new Map<string, () => void>();
+let shown: { id: string; json: string } | null = null;
+/** The bars the page wants, by id; the last one set is shown. */
+const wanted = new Map<string, Item[]>();
+
+if (__NATIVE_BUILD__ && config.nativeBars) {
+  import('./native')
+    .then((m) => {
+      native = m;
+      m.onNativeBar(
+        (bar, item) => {
+          if (shown?.id === bar) runs.get(item)?.();
+        },
+        (height) => document.documentElement.style.setProperty('--native-bar-h', `${height}px`)
+      );
+      flush();
+    })
+    .catch(() => undefined);
+}
+
+/** True in the iOS app with nativeBars on. */
+export function nativeBarsOn(): boolean {
+  return __NATIVE_BUILD__ && config.nativeBars;
+}
+
+export const SF_SYMBOL: Record<ColorIconName, string> = {
+  attachments: 'paperclip',
+  'ai-summarize': 'sparkles',
+  'ai-proofread': 'text.badge.checkmark',
+  'ai-draft': 'sparkles',
+  action: 'flag',
+  aside: 'square.stack',
+  note: 'note.text',
+  settings: 'gearshape',
+  'cat-promo': 'tag',
+  'cat-social': 'person.2',
+  'cat-updates': 'bell',
+  'cat-forums': 'bubble.left.and.bubble.right',
+  home: 'house',
+  reading: 'book',
+  inbox: 'tray',
+  starred: 'star',
+  snoozed: 'clock',
+  important: 'bookmark',
+  sent: 'paperplane',
+  scheduled: 'clock.badge',
+  drafts: 'doc',
+  all: 'tray.2',
+  spam: 'xmark.octagon',
+  trash: 'trash',
+  mail: 'envelope',
+  chat: 'bubble.left',
+  meet: 'video',
+  calendar: 'calendar',
+  stickies: 'note',
+  tasks: 'checklist',
+  contacts: 'person.crop.circle',
+  archive: 'archivebox',
+  move: 'folder',
+  label: 'tag',
+  unread: 'envelope.badge',
+  read: 'envelope.open',
+  reply: 'arrowshape.turn.up.left',
+  replyAll: 'arrowshape.turn.up.left.2',
+  forward: 'arrowshape.turn.up.right',
+  more: 'ellipsis.circle'
+};
+
+/** Symbols that have a filled form, for buttons shown pressed in (a conversation in a pile). */
+const FILLED = new Set(['flag', 'square.stack', 'bookmark', 'star', 'tag', 'folder', 'trash', 'tray', 'envelope']);
+
+/** How many buttons the bar shows before the rest go into "…". */
+const MAX_BUTTONS = 4;
+
+/**
+ * A native toolbar from a ribbon's items: the most important ones as buttons, in the ribbon's order, the rest
+ * in "…" with `extras` (the ribbon's own "…" entries). Move to and Label as open as submenus.
+ */
+export function nativeBarItems(items: BarItem[], ids: string[], labelIds: string[], extras: Item[]): Item[] {
+  const toItem = (b: BarItem): Item => {
+    const base = SF_SYMBOL[b.icon];
+    const symbol = b.pressed && FILLED.has(base) ? `${base}.fill` : base;
+    const it: Item = { id: b.id, title: b.label, symbol, checked: b.pressed || undefined, run: b.run };
+    if (b.id === 'move') return { ...it, run: undefined, children: moveItems(ids, labelIds) };
+    if (b.id === 'labels') return { ...it, run: undefined, children: labelItems(ids, labelIds) };
+    return it;
+  };
+  const usable = items.filter((b) => b.run || b.id === 'move' || b.id === 'labels');
+  const top = new Set([...usable].sort((a, b) => b.prio - a.prio).slice(0, MAX_BUTTONS).map((b) => b.id));
+  const buttons = usable.filter((b) => top.has(b.id)).map(toItem);
+  const rest = usable.filter((b) => !top.has(b.id)).map(toItem);
+  const more: Item[] = [...rest];
+  if (extras.length) more.push({ id: 'extras', title: '', inline: true, children: extras });
+  if (more.length) buttons.push({ id: 'more', title: t('act.more'), symbol: 'ellipsis.circle', children: more });
+  return buttons;
+}
+
+/**
+ * Shows `items` as the native bar `id`, or takes that bar away with null. Sends to Swift only when something
+ * changed, so calling it on every render is cheap.
+ */
+export function syncNativeBar(id: string, items: Item[] | null): void {
+  if (!nativeBarsOn()) return;
+  if (items) wanted.set(id, items);
+  else wanted.delete(id);
+  document.documentElement.classList.toggle('native-bar', wanted.size > 0);
+  if (native) flush();
+}
+
+function flush(): void {
+  if (!native) return;
+  const last = [...wanted.entries()].pop();
+  if (!last) {
+    if (shown) {
+      shown = null;
+      native.nativeClearBar();
+      document.documentElement.style.removeProperty('--native-bar-h');
+    }
+    return;
+  }
+  const [id, items] = last;
+  const next = new Map<string, () => void>();
+  const bar: NativeBarItem[] = items.map(({ run, children, ...rest }) => {
+    if (run) next.set(rest.id, run);
+    return {
+      id: rest.id,
+      title: rest.title,
+      symbol: rest.symbol ?? 'circle',
+      pressed: rest.checked,
+      disabled: rest.disabled,
+      menu: children ? strip(children, next) : undefined
+    };
+  });
+  runs = next;
+  const json = JSON.stringify(bar);
+  if (shown?.id === id && shown.json === json) return;
+  shown = { id, json };
+  native.nativeSetBar(id, bar);
+}

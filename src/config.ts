@@ -27,6 +27,8 @@ export interface AppConfig {
   aiServer: string;
   /** iOS app only: long press on a conversation opens the system's context menu instead of selecting it. */
   nativeMenus: boolean;
+  /** iOS app only: on phones, the reading ribbon is a native iOS toolbar (Liquid Glass). */
+  nativeBars: boolean;
   demo: boolean;
   /** Settings come from maillo-config.php, which keeps the allowed accounts on the server: ask it after signing in. */
   accountCheck: boolean;
@@ -80,6 +82,7 @@ const defaults: AppConfig = {
   pushServer: '',
   aiServer: '',
   nativeMenus: false,
+  nativeBars: false,
   demo: false,
   accountCheck: false
 };
@@ -157,6 +160,7 @@ function load(): AppConfig {
     pushServer,
     aiServer,
     nativeMenus: isNative && raw.nativeMenus === true,
+    nativeBars: isNative && raw.nativeBars === true,
     demo: __DEMO_BUILD__ || !!raw.demo || params.has('demo'),
     accountCheck: !isNative && raw.accountCheck === true
   };
