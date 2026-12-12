@@ -23,6 +23,8 @@ export interface AppConfig {
   pushServer: string;
   /** iOS app only: the web install whose ai.php the app's AI features use. Defaults to pushServer. */
   aiServer: string;
+  /** iOS app only: long press on a conversation opens the system's context menu instead of selecting it. */
+  nativeMenus: boolean;
   demo: boolean;
   /** Settings come from maillo-config.php, which keeps the allowed accounts on the server: ask it after signing in. */
   accountCheck: boolean;
@@ -74,6 +76,7 @@ const defaults: AppConfig = {
   },
   pushServer: '',
   aiServer: '',
+  nativeMenus: false,
   demo: false,
   accountCheck: false
 };
@@ -149,6 +152,7 @@ function load(): AppConfig {
     links: { ...defaults.links, ...(raw.links ?? {}) },
     pushServer,
     aiServer,
+    nativeMenus: isNative && raw.nativeMenus === true,
     demo: __DEMO_BUILD__ || !!raw.demo || params.has('demo'),
     accountCheck: !isNative && raw.accountCheck === true
   };

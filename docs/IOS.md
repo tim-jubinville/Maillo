@@ -8,6 +8,7 @@ How it differs from the web version:
 - **Stays signed in by itself.** Sign-in opens in the iOS sign-in sheet with an iOS OAuth client (PKCE, no client secret). The refresh token stays in the iOS Keychain, on this device only, and never reaches the web view.
 - **Haptics.** Archiving, sending, moving a conversation in or out of a pile, pulling to refresh and swiping a row past its action point tap back through the Taptic Engine. They follow **Settings → Sounds & Haptics → System Haptics** on the iPhone.
 - **AI through your web install.** The AI key (Claude or Gemini) stays on your server: the app asks your web install's `ai.php` (section 7). Without it, the app hides the AI buttons and Home works without its catch-up.
+- **Native menus (experimental).** With `nativeMenus: true` in `config.native.js`, pressing and holding a conversation opens the iPhone's or iPad's own context menu, with the row lifted: Select, Archive, Read or unread, Star, the piles, Move to (folders, labels, Inbox categories, Spam), Label as and Delete. Without it, pressing and holding selects the conversation, as on the web.
 - **Not in the app:** the updater (TestFlight handles updates). Install app and Updates are hidden in Settings.
 
 ## What you need

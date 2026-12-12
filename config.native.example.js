@@ -19,5 +19,8 @@ window.MAILLO_CONFIG = {
   // Optional. AI (Home's catch-up, summaries, proofreading, drafts) goes through your web install's ai.php,
   // which keeps the AI key (Claude or Gemini). Leave empty to use pushServer. That install needs features.ai on and this
   // app's iOS client ID in nativeClientIds (docs/IOS.md, section 7).
-  aiServer: ''
+  aiServer: '',
+  // Experimental. Pressing and holding a conversation opens the iPhone's own menu (archive, read, star, piles,
+  // Move to, Label as, delete) with the row lifted, instead of selecting it. "Select" is the menu's first item.
+  nativeMenus: false
 };

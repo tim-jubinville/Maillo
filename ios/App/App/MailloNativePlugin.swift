@@ -20,7 +20,9 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         CAPPluginMethod(name: "haptic", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "registerPush", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setCommands", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setCommands", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "armMenu", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "disarmMenu", returnType: CAPPluginReturnPromise)
     ]
 
     private var authSession: ASWebAuthenticationSession?
@@ -155,6 +157,100 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
 
     func sendCommand(_ id: String) {
         notifyListeners("command", data: ["id": id])
+    }
+
+    // MARK: Context menus (src/nativeMenu.ts)
+
+    /// A menu the page got ready as a finger landed on a conversation: shown if the press inside `rect` lasts long
+    /// enough. `rect` is in the web view's coordinates, which are the page's CSS pixels. Main thread only.
+    fileprivate struct ArmedMenu {
+        let id: String
+        let rect: CGRect
+        let items: [JSObject]
+    }
+
+    fileprivate var armedMenu: ArmedMenu?
+    /// The menu on screen, for its lifted preview, even if the page arms another one meanwhile.
+    fileprivate var shownMenu: ArmedMenu?
+    private var menuInteraction: UIContextMenuInteraction?
+
+    @objc func armMenu(_ call: CAPPluginCall) {
+        guard let id = call.getString("id"), let r = call.getObject("rect") else {
+            call.reject("bad_menu")
+            return
+        }
+        let items = (call.getArray("items") ?? []).compactMap { $0 as? JSObject }
+        let rect = CGRect(x: Self.number(r["x"]), y: Self.number(r["y"]), width: Self.number(r["width"]), height: Self.number(r["height"]))
+        DispatchQueue.main.async {
+            self.armedMenu = ArmedMenu(id: id, rect: rect, items: items)
+            // Added the first time it's needed, so the web view is left alone when native menus are off.
+            if self.menuInteraction == nil, let webView = self.bridge?.webView {
+                let interaction = UIContextMenuInteraction(delegate: self)
+                webView.addInteraction(interaction)
+                self.menuInteraction = interaction
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func disarmMenu(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.armedMenu = nil
+            call.resolve()
+        }
+    }
+
+    fileprivate func menuElements(_ items: [JSObject], menu: String) -> [UIMenuElement] {
+        return items.compactMap { item -> UIMenuElement? in
+            guard let id = item["id"] as? String else { return nil }
+            let title = item["title"] as? String ?? ""
+            var image: UIImage?
+            if let symbol = item["symbol"] as? String {
+                image = UIImage(systemName: symbol)
+                if let hex = item["color"] as? String, let color = Self.color(hex) {
+                    image = image?.withTintColor(color, renderingMode: .alwaysOriginal)
+                }
+            }
+            if let children = item["children"] as? JSArray {
+                let elements = menuElements(children.compactMap { $0 as? JSObject }, menu: menu)
+                if elements.isEmpty { return nil }
+                let inline = item["inline"] as? Bool ?? false
+                return UIMenu(title: title, image: image, options: inline ? .displayInline : [], children: elements)
+            }
+            var attributes: UIMenuElement.Attributes = []
+            if item["destructive"] as? Bool == true { attributes.insert(.destructive) }
+            if item["disabled"] as? Bool == true { attributes.insert(.disabled) }
+            let state: UIMenuElement.State = item["checked"] as? Bool == true ? .on : .off
+            return UIAction(title: title, image: image, attributes: attributes, state: state) { [weak self] _ in
+                self?.notifyListeners("menuPick", data: ["menu": menu, "item": id])
+            }
+        }
+    }
+
+    /// The conversation's row, lifted out of the page while its menu is open.
+    fileprivate func menuPreview() -> UITargetedPreview? {
+        guard let menu = shownMenu, let webView = bridge?.webView, menu.rect.width > 0, menu.rect.height > 0,
+              let snapshot = webView.resizableSnapshotView(from: menu.rect, afterScreenUpdates: false, withCapInsets: .zero) else { return nil }
+        snapshot.frame = CGRect(origin: .zero, size: menu.rect.size)
+        let parameters = UIPreviewParameters()
+        parameters.visiblePath = UIBezierPath(roundedRect: snapshot.bounds, cornerRadius: 14)
+        let target = UIPreviewTarget(container: webView, center: CGPoint(x: menu.rect.midX, y: menu.rect.midY))
+        return UITargetedPreview(view: snapshot, parameters: parameters, target: target)
+    }
+
+    private static func number(_ v: JSValue?) -> CGFloat {
+        if let d = v as? Double { return CGFloat(d) }
+        if let i = v as? Int { return CGFloat(i) }
+        if let n = v as? NSNumber { return CGFloat(truncating: n) }
+        return 0
+    }
+
+    /// "#rrggbb", as label colours come from the page.
+    private static func color(_ hex: String) -> UIColor? {
+        var s = hex.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6, let n = UInt32(s, radix: 16) else { return nil }
+        return UIColor(red: CGFloat((n >> 16) & 255) / 255, green: CGFloat((n >> 8) & 255) / 255, blue: CGFloat(n & 255) / 255, alpha: 1)
     }
 
     // MARK: Haptics
@@ -295,5 +391,32 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
 
     private func keychainRemove() {
         SecItemDelete(keychainQuery as CFDictionary)
+    }
+}
+
+extension MailloNativePlugin: UIContextMenuInteractionDelegate {
+    /// Only inside the armed conversation: elsewhere WebKit keeps its own menus (links in a message, text).
+    public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint) -> UIContextMenuConfiguration? {
+        guard let menu = armedMenu, menu.rect.contains(location) else { return nil }
+        shownMenu = menu
+        return UIContextMenuConfiguration(identifier: menu.id as NSString, previewProvider: nil) { [weak self] _ in
+            UIMenu(children: self?.menuElements(menu.items, menu: menu.id) ?? [])
+        }
+    }
+
+    public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
+                                       highlightPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? {
+        return menuPreview()
+    }
+
+    public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, configuration: UIContextMenuConfiguration,
+                                       dismissalPreviewForItemWithIdentifier identifier: any NSCopying) -> UITargetedPreview? {
+        return menuPreview()
+    }
+
+    public func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willEndFor configuration: UIContextMenuConfiguration,
+                                       animator: (any UIContextMenuInteractionAnimating)?) {
+        armedMenu = nil
+        animator?.addCompletion { [weak self] in self?.shownMenu = nil }
     }
 }
