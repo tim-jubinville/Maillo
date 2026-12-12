@@ -8,6 +8,7 @@ How it differs from the web version:
 - **Stays signed in by itself.** Sign-in opens in the iOS sign-in sheet with an iOS OAuth client (PKCE, no client secret). The refresh token stays in the iOS Keychain, on this device only, and never reaches the web view.
 - **Haptics.** Archiving, sending, moving a conversation in or out of a pile, pulling to refresh and swiping a row past its action point tap back through the Taptic Engine. They follow **Settings → Sounds & Haptics → System Haptics** on the iPhone.
 - **AI through your web install.** The AI key (Claude or Gemini) stays on your server: the app asks your web install's `ai.php` (section 7). Without it, the app hides the AI buttons and Home works without its catch-up.
+- **Attachments page.** Works as on the web (it only needs Gmail). On a phone, files show two per row with their actions always visible.
 - **Not in the app:** the updater (TestFlight handles updates). Install app and Updates are hidden in Settings.
 
 ## What you need

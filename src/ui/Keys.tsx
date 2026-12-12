@@ -36,6 +36,7 @@ const MAP: [string, StringKey][] = [
   ['g then s', 'keys.goStarred'],
   ['g then t', 'keys.goSent'],
   ['g then d', 'keys.goDrafts'],
+  ['g then a', 'keys.goAttachments'],
   ['Ctrl/⌘ + Enter', 'keys.send'],
   ['Esc', 'keys.close'],
   ['?', 'keys.help']
@@ -172,7 +173,7 @@ export function useShortcuts(s: AppState) {
       const last = lastMessage(st);
       if (Date.now() - gPressed.current < 1200) {
         gPressed.current = 0;
-        const dest = { i: '#/inbox', s: '#/starred', t: '#/sent', d: '#/drafts' }[e.key];
+        const dest = { i: '#/inbox', s: '#/starred', t: '#/sent', d: '#/drafts', a: '#/attachments' }[e.key];
         if (dest) {
           e.preventDefault();
           go(dest);
