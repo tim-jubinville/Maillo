@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { config } from '../config';
-import { b64urlToBase64, displayName, escapeHtml, type Attachment, type ParsedMessage } from '../gmail/mime';
+import { b64urlToBase64, displayName, escapeHtml, type ParsedMessage } from '../gmail/mime';
 import { locale, t } from '../i18n';
 import { fullDate, labelColor, labelDisplayName, listDate, sizeLabel } from '../model';
 import { dropZone } from '../dnd';
@@ -9,7 +9,8 @@ import { bindSwipe, setBackHandler, setSwipeHandler, takeSwipeDir, useNarrow } f
 import { go, listHash, threadHash, type MailRoute } from '../route';
 import { actions, api, closeThread, defaultReplyMode, expandQuickReply, replyAllExtras, notesEnabled, pileLabelIds, pileOf, PILES, openCompose, openDraft, personName, quickReply, senderName, setNote, setState, toast, type AppState } from '../store';
 import type { ThreadNote } from '../gmail/types';
-import { Avatar, Menu, Ribbon, downloadBase64 } from './common';
+import { Avatar, Menu, Ribbon } from './common';
+import { ext, openAttachment, tint } from './files';
 import { CIcon } from './ColorIcons';
 import { Icon } from './Icon';
 import { aiActionsOn } from '../ai';
@@ -22,48 +23,6 @@ import { isDark } from '../theme';
 import { PILE_ICON, pileKey } from './Piles';
 import { keyProps } from '../tooltip';
 import { addToReading, inReading, removeFromReading, useReading } from '../reading';
-
-const TINTS: [RegExp, string][] = [
-  [/pdf/, '#EE8F78'],
-  [/sheet|excel|csv/, '#93DCC2'],
-  [/word|document|text/, '#9CC4EC'],
-  [/image/, '#AE9FE6'],
-  [/zip|compressed/, '#93A6C0'],
-  [/presentation|powerpoint/, '#FFBE7A'],
-  [/calendar/, '#F1B3C2']
-];
-
-function tint(mime: string) {
-  return TINTS.find(([re]) => re.test(mime))?.[1] ?? '#CBC2F0';
-}
-
-function ext(name: string) {
-  const e = name.split('.').pop() ?? '';
-  return e.length <= 4 ? e : 'file';
-}
-
-async function fetchAttachment(a: Attachment): Promise<string> {
-  const data = a.inlineData ?? (a.attachmentId ? await api.getAttachment(a.messageId, a.attachmentId) : '');
-  return b64urlToBase64(data);
-}
-
-async function openAttachment(a: Attachment, download: boolean) {
-  try {
-    const b64 = await fetchAttachment(a);
-    // Only types that can't carry scripts open in a tab (as this site's own page). SVG and the rest download.
-    if (download || !/^(image\/(png|jpe?g|gif|webp|avif|bmp)|application\/pdf|text\/plain)$/i.test(a.mimeType.split(';')[0].trim())) {
-      downloadBase64(b64, a.filename, a.mimeType);
-      return;
-    }
-    const bin = atob(b64);
-    const bytes = Uint8Array.from(bin, (c) => c.charCodeAt(0));
-    const url = URL.createObjectURL(new Blob([bytes], { type: a.mimeType }));
-    window.open(url, '_blank', 'noopener');
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  } catch (e) {
-    toast(t('toast.error', { msg: e instanceof Error ? e.message : String(e) }));
-  }
-}
 
 async function showOriginal(id: string) {
   try {
@@ -188,7 +147,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
           ...(notesEnabled && !note ? [{ id: 'note', group: 2, prio: 7.5, w: 38, label: t('act.addNote'), icon: 'note' as const, key: 'n', run: () => setState({ noteEditing: o.id }) }] : []),
           { id: 'unread', group: 2, prio: 7, w: 38, label: t('act.markUnread'), icon: 'unread' as const, key: 'Shift + u', run: () => actions.read(id, false) },
           ...(config.features.tasks ? [{ id: 'tasks', group: 2, prio: 3, w: 38, label: t('act.addTask'), icon: 'tasks' as const, run: () => actions.addTask(o.id) }] : []),
-          { id: 'move', group: 3, prio: 5, w: 38, label: t('act.moveTo'), icon: 'move' as const, menu: <MoveMenu s={s} ids={id} />, sub: (close) => <MoveList s={s} ids={id} onDone={close} /> },
+          { id: 'move', group: 3, prio: 5, w: 38, label: t('act.moveTo'), icon: 'move' as const, menu: <MoveMenu s={s} ids={id} current={o.labelIds} />, sub: (close) => <MoveList s={s} ids={id} current={o.labelIds} onDone={close} /> },
           { id: 'labels', group: 3, prio: 4, w: 38, label: t('act.labelAs'), icon: 'label' as const, menu: <LabelMenu s={s} ids={id} current={o.labelIds} />, sub: (close) => <LabelList s={s} ids={id} current={o.labelIds} onDone={close} /> },
           ...(ai
             ? [{ id: 'summarize', group: 4, prio: 8, w: 124, label: t('ai.summarize'), icon: 'ai-summarize' as const, run: () => requestSummary(o.id, msgs, owner), menu: <SummarizeButton threadId={o.id} msgs={msgs} owner={owner} /> }]

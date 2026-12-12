@@ -28,6 +28,7 @@ import { ThreadList } from './ThreadList';
 import { Home } from './Home';
 import { ReadingFeed } from './Reading';
 import { readingLabelId } from '../reading';
+import { Attachments } from './Attachments';
 import { startVisits } from '../home';
 
 export function App() {
@@ -66,7 +67,9 @@ export function App() {
         ) : s.route.view === 'home' ? (
           <HomeCard s={s} />
         ) : s.route.view === 'reading' ? (
-          <HomeCard s={s} reading />
+          <HomeCard s={s} page="reading" />
+        ) : s.route.view === 'attachments' ? (
+          <HomeCard s={s} page="attachments" />
         ) : (
           <MailCard s={s} route={s.route} />
         )}
@@ -375,6 +378,10 @@ function Sidebar({ s }: { s: AppState }) {
         <span class="nav-t">{t('nav.reading')}</span>
         {readingN > 0 && <span class="nav-c quiet">{readingN}</span>}
       </a>
+      <a class={`nav ${r.view === 'attachments' ? 'on' : ''}`} href="#/attachments" aria-current={r.view === 'attachments' ? 'page' : undefined} draggable={false}>
+        <CIcon name="attachments" size={24} />
+        <span class="nav-t">{t('nav.attachments')}</span>
+      </a>
       {primary.map(item)}
       {more ? secondary.map(item) : secondary.filter(active).map(item)}
       <button class="nav" onClick={() => setMore(!more)} aria-expanded={more}>
@@ -436,15 +443,15 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
   );
 }
 
-/** Home (or the Reading feed) in place of the list and reading pane, with the same sidebar and side apps. */
-function HomeCard({ s, reading }: { s: AppState; reading?: boolean }) {
+/** Home (or Attachments, or the Reading feed) in place of the list and reading pane, with the same sidebar and side apps. */
+function HomeCard({ s, page = 'home' }: { s: AppState; page?: 'home' | 'attachments' | 'reading' }) {
   const prefs = getPrefs();
   const lay = useLayout();
   return (
     <div class={`card glass home-card ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
       <Sidebar s={s} />
       {!prefs.sidebarCollapsed && lay === 'desktop' && <Splitter col="sidebar" />}
-      {reading ? <ReadingFeed s={s} /> : <Home s={s} />}
+      {page === 'home' ? <Home s={s} /> : page === 'reading' ? <ReadingFeed s={s} /> : <Attachments s={s} />}
       {s.panel && lay === 'desktop' && <Splitter col="panel" side="left" />}
       {s.panel && <SidePanel s={s} />}
       <SideIcons s={s} />

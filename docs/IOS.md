@@ -8,6 +8,7 @@ How it differs from the web version:
 - **Stays signed in by itself.** Sign-in opens in the iOS sign-in sheet with an iOS OAuth client (PKCE, no client secret). The refresh token stays in the iOS Keychain, on this device only, and never reaches the web view.
 - **Haptics.** Archiving, sending, moving a conversation in or out of a pile, pulling to refresh and swiping a row past its action point tap back through the Taptic Engine. They follow **Settings → Sounds & Haptics → System Haptics** on the iPhone.
 - **AI through your web install.** The AI key (Claude or Gemini) stays on your server: the app asks your web install's `ai.php` (section 7). Without it, the app hides the AI buttons and Home works without its catch-up.
+- **Attachments page.** Works as on the web (it only needs Gmail). On a phone, files show two per row with their actions always visible.
 - **Not in the app:** the updater (TestFlight handles updates). Install app and Updates are hidden in Settings.
 
 ## What you need
@@ -53,6 +54,10 @@ npm run ios:open   # opens Xcode
 ```
 
 To run it on your iPhone over a cable, pick your iPhone as the destination in Xcode and press Run. Run `npm run ios` again after every code change.
+
+### Try it in the Simulator with sample data
+
+`scripts/ios-sim.sh` builds the app with sample data (demo mode), opens it in the iOS Simulator on an iPhone and an iPad, and saves light and dark screenshots to `build/ios-screenshots`. It needs Xcode but no Apple account, since nothing is signed. If you already have a `config.native.js`, it uses yours; add `demo: true` to it for sample data. The **iOS app** check on GitHub runs the same script on every pull request and attaches the screenshots to the run.
 
 ## 5. TestFlight
 

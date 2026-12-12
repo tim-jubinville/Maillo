@@ -6,3 +6,4 @@ release/
 /config.local.js
 dist-native/
 /config.native.js
+build/

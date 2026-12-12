@@ -48,7 +48,7 @@ const LT = 'The Long Table <hello@longtable.example>';
 const seeds: Seed[][] = [
   [
     { from: 'Léa Fontaine <lea@studio.example>', subject: 'Q1 campaign brief: final review', body: 'Kicking off the Q1 brief. First draft attached. Main open question is the audience.', ago: 3 * D, labels: ['INBOX', 'CATEGORY_PERSONAL', 'Label_work'] },
-    { from: `Me <${ME}>`, to: 'Léa Fontaine <lea@studio.example>', subject: 'Re: Q1 campaign brief: final review', body: 'Thanks Léa. A few notes on the audience section: lead with the people who already know us.', ago: 2 * D, labels: ['SENT', 'Label_work'] },
+    { from: `Me <${ME}>`, to: 'Léa Fontaine <lea@studio.example>', subject: 'Re: Q1 campaign brief: final review', body: 'Thanks Léa. A few notes on the audience section: lead with the people who already know us.', ago: 2 * D, labels: ['SENT', 'Label_work'], files: [{ name: 'Audience-notes.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 42_000 }] },
     { from: 'Léa Fontaine <lea@studio.example>', subject: 'Re: Q1 campaign brief: final review', body: '<p>Hi,</p><p>Attached is v3 of the Q1 brief. I folded in your notes on the audience section and tightened the key message to a single line.</p><p>Two things I still need before Friday:</p><ol><li>Sign-off on the budget split (60/40 paid vs. owned)</li><li>The final list of channels for launch week</li></ol><p>Happy to walk you through it on a quick call Thursday morning.</p><p>Thanks,<br>Léa</p><div class="gmail_quote">On Tue, you wrote:<blockquote>Thanks Léa. A few notes on the audience section.</blockquote></div>', ago: 0.8 * H, labels: ['INBOX', 'UNREAD', 'IMPORTANT', 'CATEGORY_PERSONAL', 'Label_work'], files: [{ name: 'Q1-brief-v3.pdf', type: 'application/pdf', size: 2_400_000 }, { name: 'Budget-split.xlsx', type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 86_000 }] }
   ],
   [
@@ -69,10 +69,10 @@ const seeds: Seed[][] = [
     { from: 'Priya Shah <priya@mail.example>', subject: 'Photos from the cottage', body: '12 photos from the weekend. The sunrise ones came out great.', ago: 5 * D, labels: ['CATEGORY_PERSONAL', 'Label_personal', 'Label_aside'], files: [{ name: 'IMG_2041.jpg', type: 'image/jpeg', size: 4_200_000 }, { name: 'IMG_2044.jpg', type: 'image/jpeg', size: 3_800_000 }] }
   ],
   [
-    { from: 'Northline Mobile <billing@northline.example>', subject: 'Your monthly bill is ready', body: '<table width="640" cellpadding="0" cellspacing="0" style="width:640px;font-family:Arial,sans-serif;background:#f2f1f6"><tr><td style="padding:16px 24px;text-align:right;color:#777;font-size:13px">Trouble viewing this email? View it online</td></tr><tr><td style="padding:24px 40px;font-size:40px;color:#3d2466;font-weight:bold">Your monthly bill is ready</td></tr><tr><td style="padding:0 40px 24px"><table width="560" cellpadding="0" cellspacing="0"><tr><td width="280" style="padding:16px;background:#fff;font-size:15px">Amount due<br><b style="font-size:28px">$84.20</b></td><td width="280" style="padding:16px;background:#fff;font-size:15px">Due date<br><b style="font-size:28px">Dec 12</b></td></tr></table></td></tr><tr><td style="padding:0 40px 32px"><a href="https://northline.example/bill" style="display:inline-block;padding:14px 28px;background:#3d2466;color:#fff;border-radius:6px;text-decoration:none;font-weight:bold">View my bill</a></td></tr></table>', ago: 4 * H, labels: ['INBOX', 'IMPORTANT', 'CATEGORY_UPDATES'], unsub: true }
+    { from: 'Northline Mobile <billing@northline.example>', subject: 'Your monthly bill is ready', body: '<table width="640" cellpadding="0" cellspacing="0" style="width:640px;font-family:Arial,sans-serif;background:#f2f1f6"><tr><td style="padding:16px 24px;text-align:right;color:#777;font-size:13px">Trouble viewing this email? View it online</td></tr><tr><td style="padding:24px 40px;font-size:40px;color:#3d2466;font-weight:bold">Your monthly bill is ready</td></tr><tr><td style="padding:0 40px 24px"><table width="560" cellpadding="0" cellspacing="0"><tr><td width="280" style="padding:16px;background:#fff;font-size:15px">Amount due<br><b style="font-size:28px">$84.20</b></td><td width="280" style="padding:16px;background:#fff;font-size:15px">Due date<br><b style="font-size:28px">Dec 12</b></td></tr></table></td></tr><tr><td style="padding:0 40px 32px"><a href="https://northline.example/bill" style="display:inline-block;padding:14px 28px;background:#3d2466;color:#fff;border-radius:6px;text-decoration:none;font-weight:bold">View my bill</a></td></tr></table>', ago: 4 * H, labels: ['INBOX', 'IMPORTANT', 'CATEGORY_UPDATES'], unsub: true, files: [{ name: 'Bill-December.pdf', type: 'application/pdf', size: 188_000 }] }
   ],
   [
-    { from: 'Club de design <info@club.example>', subject: 'Soirée des membres : programme de décembre', body: '<p>Bonjour à tous,</p><p>Voici le programme de notre soirée des membres : trois courtes présentations, suivies d’un apéro.</p><p>Au plaisir de vous y voir,<br>L’équipe du Club</p>', ago: 6 * D, labels: ['INBOX', 'CATEGORY_PERSONAL'] }
+    { from: 'Club de design <info@club.example>', subject: 'Soirée des membres : programme de décembre', body: '<p>Bonjour à tous,</p><p>Voici le programme de notre soirée des membres : trois courtes présentations, suivies d’un apéro.</p><p>Au plaisir de vous y voir,<br>L’équipe du Club</p>', ago: 6 * D, labels: ['INBOX', 'CATEGORY_PERSONAL'], files: [{ name: 'Programme-decembre.pdf', type: 'application/pdf', size: 1_100_000 }, { name: 'Affiche.png', type: 'image/png', size: 640_000 }] }
   ],
   [
     { from: 'Atelier Goods <hello@shop.example>', subject: 'Winter knitwear, 20% off for members', body: '<div style="text-align:center;font-family:Georgia,serif"><h1 style="font-weight:normal">The merino collection is back</h1><img src="https://picsum.photos/seed/knit/560/280" alt="Knitwear" width="560" height="280"><p>Free shipping over $100.</p></div>', ago: 3 * H, labels: ['INBOX', 'UNREAD', 'CATEGORY_PROMOTIONS'], unsub: true }
@@ -87,10 +87,10 @@ const seeds: Seed[][] = [
     { from: 'Cloudbox <no-reply@cloudbox.example>', subject: 'Your Cloudbox sign-in code', body: '<div style="font-family:Arial,sans-serif;max-width:480px"><p>Hi,</p><p>Use this code to finish signing in to Cloudbox:</p><p style="font-size:28px;font-weight:bold;letter-spacing:4px">482 913</p><p>It expires in 10 minutes. If you didn’t try to sign in, you can ignore this email.</p></div>', ago: 3 * 60_000, labels: ['INBOX', 'UNREAD', 'CATEGORY_UPDATES'] }
   ],
   [
-    { from: 'Shop Orders <orders@store.example>', subject: 'Your order has shipped', body: 'Arriving Thursday. Track your package from your account.', ago: 5 * H, labels: ['INBOX', 'UNREAD', 'CATEGORY_UPDATES', 'Label_receipts'] }
+    { from: 'Shop Orders <orders@store.example>', subject: 'Your order has shipped', body: 'Arriving Thursday. Track your package from your account.', ago: 5 * H, labels: ['INBOX', 'UNREAD', 'CATEGORY_UPDATES', 'Label_receipts'], files: [{ name: 'Receipt-48213.pdf', type: 'application/pdf', size: 74_000 }] }
   ],
   [
-    { from: 'City Power <billing@power.example>', subject: 'Your monthly statement is ready', body: 'Amount due: $84.20. View your statement online.', ago: 1.2 * D, labels: ['INBOX', 'CATEGORY_UPDATES', 'Label_finance', 'Label_receipts'] }
+    { from: 'City Power <billing@power.example>', subject: 'Your monthly statement is ready', body: 'Amount due: $84.20. View your statement online.', ago: 1.2 * D, labels: ['INBOX', 'CATEGORY_UPDATES', 'Label_finance', 'Label_receipts'], files: [{ name: 'Statement-November.csv', type: 'text/csv', size: 9_000 }] }
   ],
   [
     { from: 'design-systems group <group@lists.example>', subject: 'Weekly digest: 12 new topics', body: 'Token naming, dark mode contrast, variables in components…', ago: 1.1 * D, labels: ['INBOX', 'CATEGORY_FORUMS'] }
@@ -114,12 +114,41 @@ const seeds: Seed[][] = [
     { from: `Me <${ME}>`, to: 'Product team <team@studio.example>', subject: 'Monthly update', body: 'Highlights: new onboarding shipped, Q1 brief in final review.', ago: 1 * D, labels: ['DRAFT'] }
   ],
   [
-    { from: `Me <${ME}>`, to: 'Leo Grant <leo@print.example>', subject: 'Quote for the spring print run', body: 'Hi Leo, could you send a quote for 2,000 copies of the spring catalogue, same paper as last year? Thanks!', ago: 4 * D, labels: ['SENT'] }
+    { from: `Me <${ME}>`, to: 'Leo Grant <leo@print.example>', subject: 'Quote for the spring print run', body: 'Hi Leo, could you send a quote for 2,000 copies of the spring catalogue, same paper as last year? Thanks!', ago: 4 * D, labels: ['SENT'], files: [{ name: 'Spring-catalogue-specs.zip', type: 'application/zip', size: 5_600_000 }] }
   ],
   [
     { from: 'Prize Center <winner@prize.example>', subject: 'Congratulations! You have been selected', body: 'Claim your gift card in the next 24 hours.', ago: 1 * D, labels: ['SPAM'] }
   ]
 ];
+
+/** A soft gradient "photo" for demo image attachments, so their previews have something to show. */
+async function demoPhoto(seed: string): Promise<string> {
+  let h = 0;
+  for (const c of seed) h = (h * 31 + c.charCodeAt(0)) % 360;
+  const canvas = document.createElement('canvas');
+  canvas.width = 480;
+  canvas.height = 320;
+  const g = canvas.getContext('2d')!;
+  const sky = g.createLinearGradient(0, 0, 0, 320);
+  sky.addColorStop(0, `hsl(${h} 70% 72%)`);
+  sky.addColorStop(1, `hsl(${(h + 40) % 360} 80% 86%)`);
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 480, 320);
+  g.fillStyle = `hsl(${(h + 20) % 360} 90% 92%)`;
+  g.beginPath();
+  g.arc(340, 120, 46, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = `hsl(${(h + 200) % 360} 30% 34%)`;
+  g.beginPath();
+  g.moveTo(0, 320);
+  g.lineTo(0, 230);
+  g.bezierCurveTo(120, 170, 220, 260, 330, 210);
+  g.bezierCurveTo(400, 180, 450, 200, 480, 190);
+  g.lineTo(480, 320);
+  g.fill();
+  const url = canvas.toDataURL('image/png');
+  return url.slice(url.indexOf(',') + 1).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
 
 let seq = 1;
 const threads: GThread[] = [];
@@ -370,7 +399,22 @@ export const demoBackend: MailBackend = {
   },
   trashThread: (id) => demoBackend.modifyThread(id, ['TRASH'], ['INBOX']),
   untrashThread: (id) => demoBackend.modifyThread(id, ['INBOX'], ['TRASH']),
-  getAttachment: () => wait(strToB64url('This is a sample attachment from the demo.')),
+  getAttachment: async (_mid, aid) => (/\.(jpe?g|png)$/i.test(aid) ? demoPhoto(aid) : wait(strToB64url('This is a sample attachment from the demo.'))),
+  listFileMessages: (q, pageToken) => {
+    // Only the plain terms: the page checks file types, dates and senders itself.
+    const rest = q.replace(/\{[^}]*\}/g, ' ').replace(/(^|\s)-?(filename|has|in|newer_than|older_than):\S+/g, ' ').trim();
+    const list = threads
+      .flatMap((t) => t.messages ?? [])
+      .filter((m) => !m.labelIds?.some((l) => l === 'SPAM' || l === 'TRASH' || l === 'DRAFT') && m.payload?.parts?.some((p) => p.filename))
+      .filter((m) => {
+        if (!rest) return true;
+        const names = (m.payload?.parts ?? []).map((p) => p.filename ?? '').join(' ').toLowerCase();
+        return matches({ id: m.threadId, messages: [m] }, rest) || rest.toLowerCase().split(/\s+/).every((w) => names.includes(w));
+      })
+      .sort((a, b) => Number(b.internalDate) - Number(a.internalDate));
+    const start = Number(pageToken ?? 0);
+    return wait({ messages: list.slice(start, start + 40), nextPageToken: start + 40 < list.length ? String(start + 40) : undefined }, 300);
+  },
   getRawMessage: (mid) => {
     const m = threads.flatMap((t) => t.messages ?? []).find((x) => x.id === mid);
     const head = (m?.payload?.headers ?? []).map((h) => `${h.name}: ${h.value}`).join('\r\n');

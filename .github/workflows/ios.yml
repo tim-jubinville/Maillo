@@ -1,0 +1,42 @@
+name: iOS app
+
+# Builds the iOS app for the Simulator with sample data, opens it on an iPhone and an iPad, and attaches
+# light and dark screenshots to the run (Summary → Artifacts). Nothing is signed, so it needs no Apple account.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: No Finder or iCloud duplicates in ios/
+        run: |
+          dupes=$(git ls-files ios | grep -E ' [0-9]+(\.[^/]*)?$' || true)
+          if [ -n "$dupes" ]; then echo "Remove these duplicate files:"; echo "$dupes"; exit 1; fi
+      # The app needs the SDK of its deployment target (ios/App/App.xcodeproj): use the newest Xcode on the runner.
+      - name: Pick the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          echo "Using $xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -showsdks | grep -i iphonesimulator
+      - run: npm ci
+      - run: scripts/ios-sim.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: build/ios-screenshots
+          if-no-files-found: ignore
