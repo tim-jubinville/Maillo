@@ -373,6 +373,15 @@ function Sidebar({ s }: { s: AppState }) {
         <CIcon name="home" size={24} />
         <span class="nav-t">{t('nav.home')}</span>
       </a>
+      {primary.map(item)}
+      {more ? secondary.map(item) : secondary.filter(active).map(item)}
+      <button class="nav" onClick={() => setMore(!more)} aria-expanded={more}>
+        <Icon name={more ? 'chevUp' : 'chevDown'} />
+        <span class="nav-t">{more ? t('nav.less') : t('nav.more')}</span>
+      </button>
+      <div class="nav-head solo">
+        <span class="caps">{t('nav.tools')}</span>
+      </div>
       <a class={`nav ${r.view === 'reading' ? 'on' : ''}`} href="#/reading" aria-current={r.view === 'reading' ? 'page' : undefined} draggable={false}>
         <CIcon name="reading" size={24} />
         <span class="nav-t">{t('nav.reading')}</span>
@@ -382,12 +391,6 @@ function Sidebar({ s }: { s: AppState }) {
         <CIcon name="attachments" size={24} />
         <span class="nav-t">{t('nav.attachments')}</span>
       </a>
-      {primary.map(item)}
-      {more ? secondary.map(item) : secondary.filter(active).map(item)}
-      <button class="nav" onClick={() => setMore(!more)} aria-expanded={more}>
-        <Icon name={more ? 'chevUp' : 'chevDown'} />
-        <span class="nav-t">{more ? t('nav.less') : t('nav.more')}</span>
-      </button>
       <div class="nav-head">
         <span class="caps">{t('nav.labels')}</span>
         <a class="ib sm" href="#/settings/labels" aria-label={t('nav.newLabel')} title={t('nav.newLabel')}>
