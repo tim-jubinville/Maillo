@@ -23,7 +23,7 @@ import { isDark } from '../theme';
 import { PILE_ICON, pileKey } from './Piles';
 import { keyProps } from '../tooltip';
 import { addToReading, inReading, removeFromReading, useReading } from '../reading';
-import { nativeBarsOn, readingBar, syncNativeBar } from '../nativeBar';
+import { nativeBarsOn, nativeBarItems, syncNativeBar } from '../nativeBar';
 
 async function showOriginal(id: string) {
   try {
@@ -147,7 +147,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
   syncNativeBar(
     'reading',
     nativeBar
-      ? readingBar(barItems, id, o.labelIds, [
+      ? nativeBarItems(barItems, id, o.labelIds, [
           { id: 'important', title: important ? t('act.markNotImportant') : t('act.markImportant'), symbol: 'bookmark', run: () => actions.important(id, !important) },
           { id: 'filter', title: t('act.filterLike'), symbol: 'line.3.horizontal.decrease', run: () => go('#/settings/filters') },
           ...(last ? [{ id: 'original', title: t('act.original'), symbol: 'doc.plaintext', run: () => showOriginal(last.id) }] : [])

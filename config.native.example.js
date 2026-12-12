@@ -23,7 +23,7 @@ window.MAILLO_CONFIG = {
   // Experimental. Pressing and holding a conversation opens the iPhone's own menu (archive, read, star, piles,
   // Move to, Label as, delete) with the row lifted, instead of selecting it. "Select" is the menu's first item.
   nativeMenus: false,
-  // Experimental. On iPhone, the buttons under an open conversation become a real iOS toolbar (Liquid Glass): the
-  // four most used actions, with the rest, Move to and Label as in its "…" menu.
+  // Experimental. On iPhone, the buttons under an open conversation and the actions for selected conversations
+  // become a real iOS toolbar (Liquid Glass): the four most used actions, with the rest, Move to and Label as in "…".
   nativeBars: false
 };

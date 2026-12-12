@@ -13,6 +13,7 @@ import { HomeOffer } from './Home';
 import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
 import { CAT_ICON, LabelList, LabelMenu, MoveList, MoveMenu } from './Menus';
+import { nativeBarItems, nativeBarsOn, syncNativeBar } from '../nativeBar';
 import { PILE_ICON } from './Piles';
 import { useVirtualRows } from './virtual';
 import { useListTouch } from './listTouch';
@@ -373,10 +374,18 @@ function ListRibbon({ s, route, sel, all, title, range, joined }: { s: AppState;
   const width = useWidth(bar);
   const countW = useWidth(count);
   const narrow = useNarrow();
+  useEffect(() => () => syncNativeBar('bulk', null), []);
   const selecting = sel.length > 0;
   // Phones keep only the number and drop the paging arrows while selecting, leaving room for actions.
   const compact = narrow && selecting;
-  const items = selecting ? bulkItems(s, route, sel) : [];
+  const allItems = selecting ? bulkItems(s, route, sel) : [];
+  // iOS app with nativeBars, phones: the selection's actions go in a native toolbar (src/nativeBar.ts), and the
+  // ribbon keeps the count and the way out of selecting.
+  const nativeBulk = nativeBarsOn() && narrow && selecting && !route.thread && !s.compose && !s.sheet;
+  const selRows = s.list.rows.filter((r) => s.selected.has(r.id));
+  const common = selRows.length ? selRows[0].labelIds.filter((l) => selRows.every((r) => r.labelIds.includes(l))) : [];
+  syncNativeBar('bulk', nativeBulk ? nativeBarItems(allItems, sel, common, []) : null);
+  const items = nativeBulk ? [] : allItems;
   // Padding, checkbox, count, clear, "…", paging arrows.
   const fixed = 16 + 34 + (countW > 1000 ? 110 : countW + 8) + 38 + 38 + (compact ? 0 : 76);
   const { shown, room } = fitItems(items, width - fixed);
@@ -393,7 +402,7 @@ function ListRibbon({ s, route, sel, all, title, range, joined }: { s: AppState;
           <>
             <span class="sel-n" ref={count}>{compact ? sel.length : t('list.selected', { n: sel.length })}</span>
             <button class="ib clear-sel" aria-label={t('list.clearSelection')} title={t('list.clearSelection')} onClick={() => selectAll(false)}><Icon name="x" /></button>
-            <span class="sep" />
+            {!nativeBulk && <span class="sep" />}
             <BarButtons items={items} shown={shown} />
             {hidden.length > 0 && <MoreMenu hidden={hidden} align="right" />}
           </>

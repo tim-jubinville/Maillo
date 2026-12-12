@@ -1923,3 +1923,5 @@ a.hline:hover b { text-decoration: underline; }
 :root.native-bar .read-ribbon { display: none; }
 :root.native-bar .app .readscroll { padding-bottom: calc(var(--native-bar-h, 90px) + 12px); }
 :root.native-bar .toasts { bottom: calc(var(--native-bar-h, 90px) + 10px); }
+:root.native-bar .app .rows { padding-bottom: calc(var(--native-bar-h, 90px) + 12px); }
+:root.native-bar .compose-fab, :root.native-bar .pile-wrap { display: none; }

@@ -13,7 +13,8 @@ declare const __NATIVE_BUILD__: boolean;
 let native: typeof import('./native') | undefined;
 let runs = new Map<string, () => void>();
 let shown: { id: string; json: string } | null = null;
-let pending: { id: string; items: Item[] | null } | null = null;
+/** The bars the page wants, by id; the last one set is shown. */
+const wanted = new Map<string, Item[]>();
 
 if (__NATIVE_BUILD__ && config.nativeBars) {
   import('./native')
@@ -25,7 +26,7 @@ if (__NATIVE_BUILD__ && config.nativeBars) {
         },
         (height) => document.documentElement.style.setProperty('--native-bar-h', `${height}px`)
       );
-      if (pending) syncNativeBar(pending.id, pending.items);
+      flush();
     })
     .catch(() => undefined);
 }
@@ -85,10 +86,10 @@ const FILLED = new Set(['flag', 'square.stack', 'bookmark', 'star', 'tag', 'fold
 const MAX_BUTTONS = 4;
 
 /**
- * The reading toolbar from the ribbon's items: the most important ones as buttons, in the ribbon's order, the rest
+ * A native toolbar from a ribbon's items: the most important ones as buttons, in the ribbon's order, the rest
  * in "…" with `extras` (the ribbon's own "…" entries). Move to and Label as open as submenus.
  */
-export function readingBar(items: BarItem[], ids: string[], labelIds: string[], extras: Item[]): Item[] {
+export function nativeBarItems(items: BarItem[], ids: string[], labelIds: string[], extras: Item[]): Item[] {
   const toItem = (b: BarItem): Item => {
     const base = SF_SYMBOL[b.icon];
     const symbol = b.pressed && FILLED.has(base) ? `${base}.fill` : base;
@@ -108,24 +109,29 @@ export function readingBar(items: BarItem[], ids: string[], labelIds: string[], 
 }
 
 /**
- * Shows `items` as the native bar `id`, or takes the bar away with null. Sends to Swift only when something
+ * Shows `items` as the native bar `id`, or takes that bar away with null. Sends to Swift only when something
  * changed, so calling it on every render is cheap.
  */
 export function syncNativeBar(id: string, items: Item[] | null): void {
   if (!nativeBarsOn()) return;
-  document.documentElement.classList.toggle('native-bar', !!items);
-  if (!native) {
-    pending = { id, items };
-    return;
-  }
-  if (!items) {
-    if (shown?.id === id) {
+  if (items) wanted.set(id, items);
+  else wanted.delete(id);
+  document.documentElement.classList.toggle('native-bar', wanted.size > 0);
+  if (native) flush();
+}
+
+function flush(): void {
+  if (!native) return;
+  const last = [...wanted.entries()].pop();
+  if (!last) {
+    if (shown) {
       shown = null;
       native.nativeClearBar();
       document.documentElement.style.removeProperty('--native-bar-h');
     }
     return;
   }
+  const [id, items] = last;
   const next = new Map<string, () => void>();
   const bar: NativeBarItem[] = items.map(({ run, children, ...rest }) => {
     if (run) next.set(rest.id, run);
