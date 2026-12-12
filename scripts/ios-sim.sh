@@ -20,14 +20,25 @@ fi
 npm run ios
 
 xcodebuild -version
-# With an Xcode older than the app's deployment target (GitHub's runners can lag behind), build for the newest
-# iOS that Xcode's Simulator has, so the app still installs there. Release builds keep the project's target.
+# The newest iOS the Simulator can run on this Mac, and its runtime.
+read -r RUNTIME_VERSION RUNTIME_ID < <(xcrun simctl list runtimes available -j | python3 -c "
+import json, sys
+rts = [r for r in json.load(sys.stdin)['runtimes'] if r.get('platform') == 'iOS' and r.get('isAvailable', True)]
+rts.sort(key=lambda r: [int(x) for x in r['version'].split('.')])
+print(rts[-1]['version'], rts[-1]['identifier']) if rts else print('', '')
+")
+[ -n "$RUNTIME_ID" ] || { echo "No iOS Simulator runtime available"; exit 1; }
+echo "Simulator runtime: iOS $RUNTIME_VERSION"
+
+# With an Xcode or Simulator older than the app's deployment target (GitHub's runners can lag behind), build for
+# the newest iOS both have, so the app still installs. Release builds keep the project's target.
 TARGET=$(grep -m1 -o 'IPHONEOS_DEPLOYMENT_TARGET = 2[0-9.]*' ios/App/App.xcodeproj/project.pbxproj | awk '{ print $3 }')
 SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+LOWEST=$(printf '%s\n%s\n%s\n' "$TARGET" "$SDK" "$RUNTIME_VERSION" | sort -V | head -n 1)
 EXTRA=()
-if [ "$(printf '%s\n%s\n' "$SDK" "$TARGET" | sort -V | head -n 1)" != "$TARGET" ]; then
-  echo "Xcode's Simulator has iOS $SDK, older than the app's target ($TARGET): building for $SDK."
-  EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$SDK")
+if [ "$LOWEST" != "$TARGET" ]; then
+  echo "The Simulator here has iOS $LOWEST at most, older than the app's target ($TARGET): building for $LOWEST."
+  EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$LOWEST")
 fi
 xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" \
@@ -37,21 +48,14 @@ APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name 'App.app' -path '*iphones
 [ -n "$APP" ] || { echo "The build made no App.app"; exit 1; }
 BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
 
-# The newest available iPhone and iPad simulators.
+# An iPhone and an iPad of that runtime (the last listed is usually the newest model).
 pick() {
   xcrun simctl list devices available -j | python3 -c "
 import json, sys
-kind = sys.argv[1]
-runtimes = json.load(sys.stdin)['devices']
-best = None
-for rt, devs in runtimes.items():
-    if 'iOS' not in rt:
-        continue
-    for d in devs:
-        if d['name'].startswith(kind):
-            best = d['udid']
-print(best or '')
-" "$1"
+devs = json.load(sys.stdin)['devices'].get(sys.argv[2], [])
+match = [d['udid'] for d in devs if d['name'].startswith(sys.argv[1])]
+print(match[-1] if match else '')
+" "$1" "$RUNTIME_ID"
 }
 
 shoot() {
