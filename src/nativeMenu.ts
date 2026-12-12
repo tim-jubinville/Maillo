@@ -12,7 +12,7 @@ import { actions, getState, pileOf, PILES, toggleSelect } from './store';
 
 declare const __NATIVE_BUILD__: boolean;
 
-interface Item extends Omit<NativeMenuItem, 'children'> {
+export interface Item extends Omit<NativeMenuItem, 'children'> {
   run?: () => void;
   children?: Item[];
 }
@@ -41,13 +41,11 @@ const CAT_SYMBOL = { primary: 'tray', promotions: 'tag', social: 'person.2', upd
 
 /** The context menu of one conversation, following the same rules as its swipes and the ribbons. */
 export function rowMenu(r: ThreadRow): Item[] {
-  const s = getState();
   const id = [r.id];
   const has = (l: string) => r.labelIds.includes(l);
   const inTrash = has('TRASH');
   const inSpam = has('SPAM');
   const inInbox = has('INBOX');
-  const labels = s.labels.filter((l) => l.type === 'user').sort((a, b) => a.name.localeCompare(b.name));
 
   const acts: Item[] = [];
   if (inInbox) acts.push({ id: 'archive', title: t('act.archive'), symbol: 'archivebox', run: () => actions.archive(id) });
@@ -73,28 +71,8 @@ export function rowMenu(r: ThreadRow): Item[] {
     }
   }
 
-  const move: Item[] = [];
-  if (!inInbox) move.push({ id: 'move:INBOX', title: t('nav.inbox'), symbol: 'tray', run: () => actions.moveToInbox(id) });
-  for (const l of labels) {
-    if (SYSTEM_LABELS.has(l.id) || has(l.id)) continue;
-    move.push({ id: `move:${l.id}`, title: l.name, symbol: 'circle.fill', color: labelColor(l), run: () => actions.moveTo(id, l.id) });
-  }
-  if (inInbox && getPrefs().tabs) {
-    const current = CATEGORIES.find((c) => has(CATEGORY_LABEL[c])) ?? 'primary';
-    const cats = CATEGORIES.filter((c) => c !== current).map((c) => ({
-      id: `cat:${c}`,
-      title: t(`cat.${c}` as StringKey),
-      symbol: CAT_SYMBOL[c],
-      run: () => actions.moveCategory(id, c)
-    }));
-    move.push({ id: 'cats', title: t('cat.label'), inline: true, children: cats });
-  }
-  if (!inSpam) move.push({ id: 'move-spam', title: '', inline: true, children: [{ id: 'spam', title: t('nav.spam'), symbol: 'xmark.octagon', run: () => actions.spam(id) }] });
-
-  const label: Item[] = labels.map((l) => {
-    const on = has(l.id);
-    return { id: `label:${l.id}`, title: l.name, symbol: 'circle.fill', color: labelColor(l), checked: on, run: () => actions.label(id, on ? [] : [l.id], on ? [l.id] : []) };
-  });
+  const move = moveItems(id, r.labelIds);
+  const label = labelItems(id, r.labelIds);
 
   const menu: Item[] = [
     { id: 'select-section', title: '', inline: true, children: [{ id: 'select', title: t('act.select'), symbol: 'checkmark.circle', run: () => toggleSelect(r.id, true) }] },
@@ -108,8 +86,44 @@ export function rowMenu(r: ThreadRow): Item[] {
   return menu;
 }
 
+function userLabels() {
+  return getState().labels.filter((l) => l.type === 'user').sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** "Move to" as a native submenu: Inbox, folders and labels, the Inbox categories, Spam. */
+export function moveItems(id: string[], labelIds: string[]): Item[] {
+  const has = (l: string) => labelIds.includes(l);
+  const inInbox = has('INBOX');
+  const move: Item[] = [];
+  if (!inInbox) move.push({ id: 'move:INBOX', title: t('nav.inbox'), symbol: 'tray', run: () => actions.moveToInbox(id) });
+  for (const l of userLabels()) {
+    if (SYSTEM_LABELS.has(l.id) || has(l.id)) continue;
+    move.push({ id: `move:${l.id}`, title: l.name, symbol: 'circle.fill', color: labelColor(l), run: () => actions.moveTo(id, l.id) });
+  }
+  if (inInbox && getPrefs().tabs) {
+    const current = CATEGORIES.find((c) => has(CATEGORY_LABEL[c])) ?? 'primary';
+    const cats = CATEGORIES.filter((c) => c !== current).map((c) => ({
+      id: `cat:${c}`,
+      title: t(`cat.${c}` as StringKey),
+      symbol: CAT_SYMBOL[c],
+      run: () => actions.moveCategory(id, c)
+    }));
+    move.push({ id: 'cats', title: t('cat.label'), inline: true, children: cats });
+  }
+  if (!has('SPAM')) move.push({ id: 'move-spam', title: '', inline: true, children: [{ id: 'spam', title: t('nav.spam'), symbol: 'xmark.octagon', run: () => actions.spam(id) }] });
+  return move;
+}
+
+/** "Label as" as a native submenu, with checkmarks on the labels the conversation has. */
+export function labelItems(id: string[], labelIds: string[]): Item[] {
+  return userLabels().map((l) => {
+    const on = labelIds.includes(l.id);
+    return { id: `label:${l.id}`, title: l.name, symbol: 'circle.fill', color: labelColor(l), checked: on, run: () => actions.label(id, on ? [] : [l.id], on ? [l.id] : []) };
+  });
+}
+
 /** Splits the items into what Swift reads and the actions to run when one is picked. */
-function strip(items: Item[], runs: Map<string, () => void>): NativeMenuItem[] {
+export function strip(items: Item[], runs: Map<string, () => void>): NativeMenuItem[] {
   return items.map(({ run, children, ...rest }) => {
     if (run) runs.set(rest.id, run);
     return children ? { ...rest, children: strip(children, runs) } : rest;

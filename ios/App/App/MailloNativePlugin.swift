@@ -22,7 +22,9 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         CAPPluginMethod(name: "setBadge", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setCommands", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "armMenu", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "disarmMenu", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "disarmMenu", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setBar", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearBar", returnType: CAPPluginReturnPromise)
     ]
 
     private var authSession: ASWebAuthenticationSession?
@@ -70,6 +72,8 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         bridge?.notificationRouter.pushNotificationHandler = self
         NotificationCenter.default.addObserver(self, selector: #selector(didRegisterForPush(_:)), name: .capacitorDidRegisterForRemoteNotifications, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(didFailToRegisterForPush(_:)), name: .capacitorDidFailToRegisterForRemoteNotifications, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillShow(_:)), name: UIResponder.keyboardWillShowNotification, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(keyboardWillHide(_:)), name: UIResponder.keyboardWillHideNotification, object: nil)
     }
 
     /// Resolves with this device's APNs token. With ask false, never shows the permission prompt (for refreshing at launch).
@@ -201,6 +205,13 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
     }
 
     fileprivate func menuElements(_ items: [JSObject], menu: String) -> [UIMenuElement] {
+        return menuElements(items) { [weak self] id in
+            self?.notifyListeners("menuPick", data: ["menu": menu, "item": id])
+        }
+    }
+
+    /// Native menu elements from the page's items (src/nativeMenu.ts); `pick` gets the id of the item chosen.
+    fileprivate func menuElements(_ items: [JSObject], pick: @escaping (String) -> Void) -> [UIMenuElement] {
         return items.compactMap { item -> UIMenuElement? in
             guard let id = item["id"] as? String else { return nil }
             let title = item["title"] as? String ?? ""
@@ -212,7 +223,7 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
                 }
             }
             if let children = item["children"] as? JSArray {
-                let elements = menuElements(children.compactMap { $0 as? JSObject }, menu: menu)
+                let elements = menuElements(children.compactMap { $0 as? JSObject }, pick: pick)
                 if elements.isEmpty { return nil }
                 let inline = item["inline"] as? Bool ?? false
                 return UIMenu(title: title, image: image, options: inline ? .displayInline : [], children: elements)
@@ -221,9 +232,7 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
             if item["destructive"] as? Bool == true { attributes.insert(.destructive) }
             if item["disabled"] as? Bool == true { attributes.insert(.disabled) }
             let state: UIMenuElement.State = item["checked"] as? Bool == true ? .on : .off
-            return UIAction(title: title, image: image, attributes: attributes, state: state) { [weak self] _ in
-                self?.notifyListeners("menuPick", data: ["menu": menu, "item": id])
-            }
+            return UIAction(title: title, image: image, attributes: attributes, state: state) { _ in pick(id) }
         }
     }
 
@@ -251,6 +260,115 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         if s.hasPrefix("#") { s.removeFirst() }
         guard s.count == 6, let n = UInt32(s, radix: 16) else { return nil }
         return UIColor(red: CGFloat((n >> 16) & 255) / 255, green: CGFloat((n >> 8) & 255) / 255, blue: CGFloat(n & 255) / 255, alpha: 1)
+    }
+
+    // MARK: Native toolbar (src/nativeBar.ts)
+
+    /// The bottom toolbar standing in for a web ribbon. Built with the iOS 26 SDK or later, it's Liquid Glass.
+    private var toolbar: MailloToolbar?
+    private var barId: String?
+    private var keyboardUp = false
+    private var lastBarHeight: CGFloat = -1
+
+    @objc func setBar(_ call: CAPPluginCall) {
+        guard let id = call.getString("id") else {
+            call.reject("bad_bar")
+            return
+        }
+        let items = (call.getArray("items") ?? []).compactMap { $0 as? JSObject }
+        DispatchQueue.main.async {
+            guard let view = self.bridge?.viewController?.view else {
+                call.reject("no_view")
+                return
+            }
+            let bar = self.toolbar ?? self.makeToolbar(in: view)
+            let appearing = self.barId == nil
+            self.barId = id
+            var buttons: [UIBarButtonItem] = []
+            for (i, item) in items.enumerated() {
+                if i > 0 { buttons.append(.flexibleSpace()) }
+                buttons.append(self.barButton(item, bar: id))
+            }
+            bar.setItems(buttons, animated: !appearing)
+            view.layoutIfNeeded()
+            if appearing {
+                bar.alpha = 0
+                bar.isHidden = self.keyboardUp
+                UIView.animate(withDuration: 0.2) { bar.alpha = 1 }
+            }
+            self.reportBarHeight()
+            call.resolve()
+        }
+    }
+
+    @objc func clearBar(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.barId = nil
+            if let bar = self.toolbar {
+                UIView.animate(withDuration: 0.15, animations: { bar.alpha = 0 }, completion: { _ in
+                    if self.barId == nil { bar.setItems([], animated: false) }
+                })
+            }
+            self.reportBarHeight()
+            call.resolve()
+        }
+    }
+
+    private func makeToolbar(in view: UIView) -> MailloToolbar {
+        let bar = MailloToolbar()
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(bar)
+        NSLayoutConstraint.activate([
+            bar.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor),
+            bar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
+        ])
+        bar.onLayout = { [weak self] in self?.reportBarHeight() }
+        toolbar = bar
+        return bar
+    }
+
+    private func barButton(_ item: JSObject, bar: String) -> UIBarButtonItem {
+        let id = item["id"] as? String ?? ""
+        let title = item["title"] as? String ?? ""
+        let image = UIImage(systemName: item["symbol"] as? String ?? "circle")
+        let pick: (String) -> Void = { [weak self] picked in
+            self?.notifyListeners("barPick", data: ["bar": bar, "item": picked])
+        }
+        let button: UIBarButtonItem
+        if let menu = item["menu"] as? JSArray {
+            button = UIBarButtonItem(title: title, image: image, primaryAction: nil, menu: UIMenu(children: menuElements(menu.compactMap { $0 as? JSObject }, pick: pick)))
+        } else {
+            button = UIBarButtonItem(title: title, image: image, primaryAction: UIAction(title: title, image: image) { _ in pick(id) }, menu: nil)
+        }
+        button.accessibilityLabel = title
+        button.isSelected = item["pressed"] as? Bool == true
+        button.isEnabled = item["disabled"] as? Bool != true
+        return button
+    }
+
+    /// Tells the page how much of the bottom of the screen the bar covers (home indicator area included).
+    private func reportBarHeight() {
+        guard let view = bridge?.viewController?.view else { return }
+        var height: CGFloat = 0
+        if let bar = toolbar, barId != nil, !bar.isHidden {
+            height = max(0, view.bounds.maxY - bar.frame.minY)
+        }
+        if height == lastBarHeight { return }
+        lastBarHeight = height
+        notifyListeners("barMetrics", data: ["height": Double(height)])
+    }
+
+    @objc private func keyboardWillShow(_ note: Notification) {
+        keyboardUp = true
+        toolbar?.isHidden = true
+        reportBarHeight()
+    }
+
+    @objc private func keyboardWillHide(_ note: Notification) {
+        keyboardUp = false
+        toolbar?.isHidden = barId == nil
+        reportBarHeight()
     }
 
     // MARK: Haptics
@@ -418,5 +536,15 @@ extension MailloNativePlugin: UIContextMenuInteractionDelegate {
                                        animator: (any UIContextMenuInteractionAnimating)?) {
         armedMenu = nil
         animator?.addCompletion { [weak self] in self?.shownMenu = nil }
+    }
+}
+
+/// A toolbar that says when its size changes (rotation, safe area), so the page can make room for it.
+fileprivate class MailloToolbar: UIToolbar {
+    var onLayout: (() -> Void)?
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        onLayout?()
     }
 }

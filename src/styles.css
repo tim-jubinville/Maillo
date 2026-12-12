@@ -1917,3 +1917,9 @@ a.hline:hover b { text-decoration: underline; }
   .fthumb-ext { width: 42px; height: 52px; padding-bottom: 7px; font-size: calc(10px * var(--ts, 1)); }
   .fsize { right: 6px; bottom: 6px; }
 }
+
+/* iOS app with nativeBars (src/nativeBar.ts): on phones, the reading ribbon is a native toolbar at the bottom,
+   which reports how much of the screen it covers as --native-bar-h. */
+:root.native-bar .read-ribbon { display: none; }
+:root.native-bar .app .readscroll { padding-bottom: calc(var(--native-bar-h, 90px) + 12px); }
+:root.native-bar .toasts { bottom: calc(var(--native-bar-h, 90px) + 10px); }

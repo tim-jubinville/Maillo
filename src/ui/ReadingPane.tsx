@@ -23,6 +23,7 @@ import { isDark } from '../theme';
 import { PILE_ICON, pileKey } from './Piles';
 import { keyProps } from '../tooltip';
 import { addToReading, inReading, removeFromReading, useReading } from '../reading';
+import { nativeBarsOn, readingBar, syncNativeBar } from '../nativeBar';
 
 async function showOriginal(id: string) {
   try {
@@ -71,11 +72,13 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
     };
   });
   useEffect(() => (scroller.current ? bindSwipe(scroller.current) : undefined), [!!scroller.current, o?.id]);
+  useEffect(() => () => syncNativeBar('reading', null), []);
   if (o && enter.current.id !== o.id) {
     const d = takeSwipeDir();
     enter.current = { id: o.id, cls: d ? (d > 0 ? 'enter-next' : 'enter-prev') : '' };
   }
   if (!o || !route.thread) {
+    syncNativeBar('reading', null);
     return (
       <section class="readcol" aria-label={t('read.label')}>
         <div class="empty" style={{ margin: 'auto' }}>
@@ -102,6 +105,56 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
   const owner = { name: meSendAs?.displayName ?? '', email: s.me };
   const ai = aiActionsOn() && !o.loading && !o.error && msgs.length > 0;
 
+  const barItems: BarItem[] = [
+      // Phones: the ribbon sits at the bottom, so replying is in thumb reach.
+      ...(narrow && last && !draft
+        ? [
+            { id: 'reply', group: 0, prio: 9.5, w: 38, label: t(defaultReplyMode(last) === 'replyAll' ? 'act.replyAll' : 'act.reply'), icon: defaultReplyMode(last), run: () => openCompose(defaultReplyMode(last), last) },
+            { id: 'forward', group: 0, prio: 2, w: 38, label: t('act.forward'), icon: 'forward' as const, run: () => openCompose('forward', last) }
+          ]
+        : []),
+      // Wider screens: shown first when there's room, folded first (they're also under the conversation).
+      ...(!narrow && last && !draft ? replyItems(last) : []),
+      ...(inSpam
+        ? [{ id: 'notspam', group: 1, prio: 10, w: 104, label: t('act.notSpam'), icon: 'spam' as const, text: true, run: () => actions.notSpam(id) }]
+        : inTrash
+          ? [{ id: 'restore', group: 1, prio: 10, w: 96, label: t('act.restore'), icon: 'inbox' as const, text: true, run: () => actions.restore(id) }]
+          : pile
+            ? [{ id: 'done', group: 1, prio: 10, w: 38, label: t('act.asideDone'), icon: 'archive' as const, key: 'e', run: () => actions.unpin(id, false) }]
+            : inInbox
+              ? [{ id: 'archive', group: 1, prio: 10, w: 38, label: t('act.archive'), icon: 'archive' as const, key: 'e', run: () => actions.archive(id) }]
+              : [{ id: 'inbox', group: 1, prio: 10, w: 38, label: t('act.moveInbox'), icon: 'inbox' as const, run: () => actions.moveToInbox(id) }]),
+      ...(!inSpam ? [{ id: 'spam', group: 1, prio: 6, w: 38, label: t('act.spam'), icon: 'spam' as const, key: '!', run: () => actions.spam(id) }] : []),
+      ...(!inTrash ? [{ id: 'trash', group: 1, prio: 9, w: 38, label: t('act.delete'), icon: 'trash' as const, key: '#', run: () => actions.trash(id) }] : []),
+      ...(!inSpam && !inTrash
+        ? PILES.map((p, i) =>
+            pile === p
+              ? { id: `pile-${p}`, group: 2, prio: 8.5 - i * 0.2, w: 38, label: t(p === 'aside' ? 'act.unpin.aside' : 'act.unpin.action'), icon: PILE_ICON[p], key: (p === 'aside' ? 'p' : 't'), pressed: true, run: () => actions.unpin(id, true) }
+              : { id: `pile-${p}`, group: 2, prio: 8.5 - i * 0.2, w: 38, label: t(p === 'aside' ? 'act.pin.aside' : 'act.pin.action'), icon: PILE_ICON[p], key: (p === 'aside' ? 'p' : 't'), pressed: false, run: () => actions.pin(p, id) }
+          )
+        : []),
+      ...(notesEnabled && !note ? [{ id: 'note', group: 2, prio: 7.5, w: 38, label: t('act.addNote'), icon: 'note' as const, key: 'n', run: () => setState({ noteEditing: o.id }) }] : []),
+      { id: 'unread', group: 2, prio: 7, w: 38, label: t('act.markUnread'), icon: 'unread' as const, key: 'Shift + u', run: () => actions.read(id, false) },
+      ...(config.features.tasks ? [{ id: 'tasks', group: 2, prio: 3, w: 38, label: t('act.addTask'), icon: 'tasks' as const, run: () => actions.addTask(o.id) }] : []),
+      { id: 'move', group: 3, prio: 5, w: 38, label: t('act.moveTo'), icon: 'move' as const, menu: <MoveMenu s={s} ids={id} current={o.labelIds} />, sub: (close) => <MoveList s={s} ids={id} current={o.labelIds} onDone={close} /> },
+      { id: 'labels', group: 3, prio: 4, w: 38, label: t('act.labelAs'), icon: 'label' as const, menu: <LabelMenu s={s} ids={id} current={o.labelIds} />, sub: (close) => <LabelList s={s} ids={id} current={o.labelIds} onDone={close} /> },
+      ...(ai
+        ? [{ id: 'summarize', group: 4, prio: 8, w: 124, label: t('ai.summarize'), icon: 'ai-summarize' as const, run: () => requestSummary(o.id, msgs, owner), menu: <SummarizeButton threadId={o.id} msgs={msgs} owner={owner} /> }]
+        : [])
+  ];
+  // iOS app with nativeBars, phones: the ribbon becomes a native toolbar (src/nativeBar.ts).
+  const nativeBar = nativeBarsOn() && narrow && !o.loading && !o.error && !s.compose && !s.sheet;
+  syncNativeBar(
+    'reading',
+    nativeBar
+      ? readingBar(barItems, id, o.labelIds, [
+          { id: 'important', title: important ? t('act.markNotImportant') : t('act.markImportant'), symbol: 'bookmark', run: () => actions.important(id, !important) },
+          { id: 'filter', title: t('act.filterLike'), symbol: 'line.3.horizontal.decrease', run: () => go('#/settings/filters') },
+          ...(last ? [{ id: 'original', title: t('act.original'), symbol: 'doc.plaintext', run: () => showOriginal(last.id) }] : [])
+        ])
+      : null
+  );
+
   return (
     <section
       class={`readcol ${s.dragging === 'label' ? 'drop-ok' : ''}`}
@@ -116,43 +169,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
         canNext={idx >= 0 && idx < ids.length - 1}
         onPrev={() => go(threadHash(route, ids[idx - 1]))}
         onNext={() => go(threadHash(route, ids[idx + 1]))}
-        items={[
-          // Phones: the ribbon sits at the bottom, so replying is in thumb reach.
-          ...(narrow && last && !draft
-            ? [
-                { id: 'reply', group: 0, prio: 9.5, w: 38, label: t(defaultReplyMode(last) === 'replyAll' ? 'act.replyAll' : 'act.reply'), icon: defaultReplyMode(last), run: () => openCompose(defaultReplyMode(last), last) },
-                { id: 'forward', group: 0, prio: 2, w: 38, label: t('act.forward'), icon: 'forward' as const, run: () => openCompose('forward', last) }
-              ]
-            : []),
-          // Wider screens: shown first when there's room, folded first (they're also under the conversation).
-          ...(!narrow && last && !draft ? replyItems(last) : []),
-          ...(inSpam
-            ? [{ id: 'notspam', group: 1, prio: 10, w: 104, label: t('act.notSpam'), icon: 'spam' as const, text: true, run: () => actions.notSpam(id) }]
-            : inTrash
-              ? [{ id: 'restore', group: 1, prio: 10, w: 96, label: t('act.restore'), icon: 'inbox' as const, text: true, run: () => actions.restore(id) }]
-              : pile
-                ? [{ id: 'done', group: 1, prio: 10, w: 38, label: t('act.asideDone'), icon: 'archive' as const, key: 'e', run: () => actions.unpin(id, false) }]
-                : inInbox
-                  ? [{ id: 'archive', group: 1, prio: 10, w: 38, label: t('act.archive'), icon: 'archive' as const, key: 'e', run: () => actions.archive(id) }]
-                  : [{ id: 'inbox', group: 1, prio: 10, w: 38, label: t('act.moveInbox'), icon: 'inbox' as const, run: () => actions.moveToInbox(id) }]),
-          ...(!inSpam ? [{ id: 'spam', group: 1, prio: 6, w: 38, label: t('act.spam'), icon: 'spam' as const, key: '!', run: () => actions.spam(id) }] : []),
-          ...(!inTrash ? [{ id: 'trash', group: 1, prio: 9, w: 38, label: t('act.delete'), icon: 'trash' as const, key: '#', run: () => actions.trash(id) }] : []),
-          ...(!inSpam && !inTrash
-            ? PILES.map((p, i) =>
-                pile === p
-                  ? { id: `pile-${p}`, group: 2, prio: 8.5 - i * 0.2, w: 38, label: t(p === 'aside' ? 'act.unpin.aside' : 'act.unpin.action'), icon: PILE_ICON[p], key: (p === 'aside' ? 'p' : 't'), pressed: true, run: () => actions.unpin(id, true) }
-                  : { id: `pile-${p}`, group: 2, prio: 8.5 - i * 0.2, w: 38, label: t(p === 'aside' ? 'act.pin.aside' : 'act.pin.action'), icon: PILE_ICON[p], key: (p === 'aside' ? 'p' : 't'), pressed: false, run: () => actions.pin(p, id) }
-              )
-            : []),
-          ...(notesEnabled && !note ? [{ id: 'note', group: 2, prio: 7.5, w: 38, label: t('act.addNote'), icon: 'note' as const, key: 'n', run: () => setState({ noteEditing: o.id }) }] : []),
-          { id: 'unread', group: 2, prio: 7, w: 38, label: t('act.markUnread'), icon: 'unread' as const, key: 'Shift + u', run: () => actions.read(id, false) },
-          ...(config.features.tasks ? [{ id: 'tasks', group: 2, prio: 3, w: 38, label: t('act.addTask'), icon: 'tasks' as const, run: () => actions.addTask(o.id) }] : []),
-          { id: 'move', group: 3, prio: 5, w: 38, label: t('act.moveTo'), icon: 'move' as const, menu: <MoveMenu s={s} ids={id} current={o.labelIds} />, sub: (close) => <MoveList s={s} ids={id} current={o.labelIds} onDone={close} /> },
-          { id: 'labels', group: 3, prio: 4, w: 38, label: t('act.labelAs'), icon: 'label' as const, menu: <LabelMenu s={s} ids={id} current={o.labelIds} />, sub: (close) => <LabelList s={s} ids={id} current={o.labelIds} onDone={close} /> },
-          ...(ai
-            ? [{ id: 'summarize', group: 4, prio: 8, w: 124, label: t('ai.summarize'), icon: 'ai-summarize' as const, run: () => requestSummary(o.id, msgs, owner), menu: <SummarizeButton threadId={o.id} msgs={msgs} owner={owner} /> }]
-            : [])
-        ]}
+        items={barItems}
         more={(close) => (
           <>
             <button class="mi" onClick={() => { actions.important(id, !important); close(); }}>

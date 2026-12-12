@@ -35,6 +35,13 @@ interface MailloNativePlugin {
   armMenu(o: { id: string; rect: NativeRect; items: NativeMenuItem[] }): Promise<void>;
   disarmMenu(): Promise<void>;
   addListener(event: 'menuPick', fn: (d: { menu: string; item: string }) => void): Promise<PluginListenerHandle>;
+  /** Shows a native toolbar (Liquid Glass) at the bottom of the screen, or replaces its items. */
+  setBar(o: { id: string; items: NativeBarItem[] }): Promise<void>;
+  clearBar(): Promise<void>;
+  /** A tap on a bar button or a pick in one of its menus. */
+  addListener(event: 'barPick', fn: (d: { bar: string; item: string }) => void): Promise<PluginListenerHandle>;
+  /** How much of the bottom of the screen the bar covers, in CSS pixels (0 when it's hidden). */
+  addListener(event: 'barMetrics', fn: (d: { height: number }) => void): Promise<PluginListenerHandle>;
 }
 
 
@@ -58,6 +65,16 @@ export interface NativeMenuItem {
   disabled?: boolean;
   inline?: boolean;
   children?: NativeMenuItem[];
+}
+
+/** A button of the native toolbar. With `menu`, tapping it opens that menu instead. */
+export interface NativeBarItem {
+  id: string;
+  title: string;
+  symbol: string;
+  pressed?: boolean;
+  disabled?: boolean;
+  menu?: NativeMenuItem[];
 }
 
 export type HapticKind = 'light' | 'medium' | 'soft' | 'selection' | 'success' | 'warning';
@@ -177,4 +194,17 @@ export function nativeDisarmMenu(): void {
 
 export function onNativeMenuPick(fn: (menu: string, item: string) => void): void {
   Native.addListener('menuPick', (d) => fn(d.menu, d.item)).catch(() => undefined);
+}
+
+export function nativeSetBar(id: string, items: NativeBarItem[]): void {
+  Native.setBar({ id, items }).catch(() => undefined);
+}
+
+export function nativeClearBar(): void {
+  Native.clearBar().catch(() => undefined);
+}
+
+export function onNativeBar(pick: (bar: string, item: string) => void, metrics: (height: number) => void): void {
+  Native.addListener('barPick', (d) => pick(d.bar, d.item)).catch(() => undefined);
+  Native.addListener('barMetrics', (d) => metrics(d.height)).catch(() => undefined);
 }
