@@ -4,7 +4,7 @@ import { t, type StringKey } from '../i18n';
 import { labelColor, labelDisplayName, listDate, nudgeDays, SYSTEM_LABELS, type ThreadRow } from '../model';
 import { getPrefs } from '../prefs';
 import { dropZone, endDrag, startThreadDrag } from '../dnd';
-import { CATEGORIES, go, listHash, type Category, type MailRoute } from '../route';
+import { CATEGORIES, go, listHash, type MailRoute } from '../route';
 import { actions, closeThread, loadList, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
@@ -12,7 +12,7 @@ import { InboxZero } from './InboxZero';
 import { HomeOffer } from './Home';
 import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
-import { LabelList, LabelMenu, MoveList, MoveMenu } from './Menus';
+import { CAT_ICON, LabelList, LabelMenu, MoveList, MoveMenu } from './Menus';
 import { PILE_ICON } from './Piles';
 import { useVirtualRows } from './virtual';
 import { useListTouch } from './listTouch';
@@ -27,14 +27,6 @@ export function revealRow(id: string) {
 
 // First guesses at row heights (line or card layout, by density), corrected as rows are measured.
 const ROW_ESTIMATE = { line: { compact: 33, normal: 45 }, card: { compact: 39, normal: 92 } };
-
-const CAT_ICON: Record<Category, ColorIconName> = {
-  primary: 'inbox',
-  promotions: 'cat-promo',
-  social: 'cat-social',
-  updates: 'cat-updates',
-  forums: 'cat-forums'
-};
 
 export function ThreadList({ s, route, split }: { s: AppState; route: MailRoute; split: boolean }) {
   const prefs = getPrefs();

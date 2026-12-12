@@ -1,10 +1,34 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { t } from '../i18n';
-import { labelColor, SYSTEM_LABELS } from '../model';
+import { t, type StringKey } from '../i18n';
+import { CATEGORY_LABEL, labelColor, SYSTEM_LABELS } from '../model';
+import { getPrefs } from '../prefs';
+import { CATEGORIES, type Category } from '../route';
 import { actions, type AppState } from '../store';
 import { Menu } from './common';
-import { CIcon } from './ColorIcons';
+import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
+
+export const CAT_ICON: Record<Category, ColorIconName> = {
+  primary: 'inbox',
+  promotions: 'cat-promo',
+  social: 'cat-social',
+  updates: 'cat-updates',
+  forums: 'cat-forums'
+};
+
+/**
+ * The inbox categories these conversations can move to, leaving out the one they're all in already. Only for
+ * Inbox conversations with category tabs on. Dragging onto a tab does the same; this is the way without a mouse.
+ */
+function categoryTargets(s: AppState, ids: string[], current?: string[]): Category[] {
+  if (!getPrefs().tabs || !ids.length) return [];
+  const sets = current ? [current] : s.list.rows.filter((r) => ids.includes(r.id)).map((r) => r.labelIds);
+  if (!sets.length || !sets.every((l) => l.includes('INBOX'))) return [];
+  // A conversation with no category label is in Primary.
+  const catOf = (l: string[]) => CATEGORIES.find((c) => l.includes(CATEGORY_LABEL[c])) ?? 'primary';
+  const shared = sets.every((l) => catOf(l) === catOf(sets[0])) ? catOf(sets[0]) : undefined;
+  return CATEGORIES.filter((c) => c !== shared);
+}
 
 function userLabels(s: AppState) {
   return s.labels.filter((l) => l.type === 'user').sort((a, b) => a.name.localeCompare(b.name));
@@ -91,14 +115,18 @@ export function LabelList({ s, ids, current, onDone }: { s: AppState; ids: strin
   );
 }
 
-/** Filterable "Move to" list: Inbox, then user labels; Spam and Trash when not filtering. */
-export function MoveList({ s, ids, onDone }: { s: AppState; ids: string[]; onDone: () => void }) {
+/**
+ * Filterable "Move to" list: Inbox, then user labels; the inbox categories, Spam and Trash when not filtering.
+ * `current` is the open conversation's labels; without it, the selected rows' labels are used.
+ */
+export function MoveList({ s, ids, current, onDone }: { s: AppState; ids: string[]; current?: string[]; onDone: () => void }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
   const targets = [
     { id: 'INBOX', name: t('nav.inbox') },
     ...userLabels(s).filter((l) => !SYSTEM_LABELS.has(l.id)).map((l) => ({ id: l.id, name: l.name }))
   ].filter((x) => matches(x.name, q));
+  const cats = categoryTargets(s, ids, current);
   const move = (id: string) => {
     if (id === 'INBOX') actions.moveToInbox(ids);
     else actions.moveTo(ids, id);
@@ -122,6 +150,18 @@ export function MoveList({ s, ids, onDone }: { s: AppState; ids: string[]; onDon
       })}
       {!q.trim() && (
         <>
+          {cats.length > 0 && (
+            <>
+              <hr />
+              <div class="pop-h">{t('cat.label')}</div>
+              {cats.map((c) => (
+                <button class="mi" onClick={() => { actions.moveCategory(ids, c); onDone(); }}>
+                  <CIcon name={CAT_ICON[c]} size={16} />
+                  {t(`cat.${c}` as StringKey)}
+                </button>
+              ))}
+            </>
+          )}
           <hr />
           <button class="mi" onClick={() => { actions.spam(ids); onDone(); }}>
             <Icon name="spam" size={16} style={{ color: 'var(--c-spam)' }} />
@@ -150,13 +190,13 @@ export function LabelMenu({ s, ids, current }: { s: AppState; ids: string[]; cur
   );
 }
 
-export function MoveMenu({ s, ids }: { s: AppState; ids: string[] }) {
+export function MoveMenu({ s, ids, current }: { s: AppState; ids: string[]; current?: string[] }) {
   return (
     <Menu label={t('act.moveTo')} button={<CIcon name="move" />} shortcut="v">
       {(close) => (
         <>
           <div class="pop-h">{t('act.moveTo')}</div>
-          <MoveList s={s} ids={ids} onDone={close} />
+          <MoveList s={s} ids={ids} current={current} onDone={close} />
         </>
       )}
     </Menu>
