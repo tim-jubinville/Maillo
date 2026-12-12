@@ -108,6 +108,7 @@ function public_config(array $c): array
         'accentColor' => preg_match('/^#[0-9a-fA-F]{3,8}$/', text($c['accentColor'] ?? '')) ? text($c['accentColor']) : '',
         'setAsideLabel' => text($c['setAsideLabel'] ?? '', 100),
         'actionLabel' => text($c['actionLabel'] ?? '', 100),
+        'readingLabel' => text($c['readingLabel'] ?? '', 100),
         'features' => $features,
         'links' => (object) $links,
         'demo' => !empty($c['demo']),

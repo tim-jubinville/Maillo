@@ -33,6 +33,18 @@ interface Seed {
   unsub?: boolean;
 }
 
+
+/** A long newsletter issue, for the Reading feed. */
+function issue(name: string, color: string, title: string, paras: string[]): string {
+  const p = (x: string) => `<p style="margin:0 0 16px;font-size:16px;line-height:1.65;color:#2b2b2b">${x}</p>`;
+  const h = (x: string) => `<h2 style="margin:28px 0 12px;font-size:20px;color:#1d1d1d">${x}</h2>`;
+  const body = paras.map((x) => (x.startsWith('## ') ? h(x.slice(3)) : p(x))).join('');
+  return `<table width="600" cellpadding="0" cellspacing="0" style="width:600px;font-family:Georgia,serif;background:#ffffff"><tr><td style="padding:22px 40px;border-top:6px solid ${color};font-family:Arial,sans-serif;font-size:13px;letter-spacing:2px;text-transform:uppercase;color:${color};font-weight:bold">${name}</td></tr><tr><td style="padding:0 40px 8px"><h1 style="margin:0 0 20px;font-size:32px;line-height:1.2;color:#111">${title}</h1>${body}</td></tr><tr><td style="padding:20px 40px 32px;font-family:Arial,sans-serif;font-size:12px;color:#888">You are receiving this because you subscribed. <a href="https://example.com/unsubscribe" style="color:#888">Unsubscribe</a></td></tr></table>`;
+}
+
+const FN = 'Field Notes <letters@fieldnotes.example>';
+const LT = 'The Long Table <hello@longtable.example>';
+
 const seeds: Seed[][] = [
   [
     { from: 'Léa Fontaine <lea@studio.example>', subject: 'Q1 campaign brief: final review', body: 'Kicking off the Q1 brief. First draft attached. Main open question is the audience.', ago: 3 * D, labels: ['INBOX', 'CATEGORY_PERSONAL', 'Label_work'] },
@@ -82,6 +94,21 @@ const seeds: Seed[][] = [
   ],
   [
     { from: 'design-systems group <group@lists.example>', subject: 'Weekly digest: 12 new topics', body: 'Token naming, dark mode contrast, variables in components…', ago: 1.1 * D, labels: ['INBOX', 'CATEGORY_FORUMS'] }
+  ],
+  [
+    { from: FN, subject: 'The quiet interface', body: issue('Field Notes', '#3d6b5a', 'The quiet interface', ['Most software asks for attention it has not earned. This week: what happens when a tool waits until it is needed, and why the best screens feel almost empty.', '## Less, but on time', 'A calendar that only speaks up ten minutes before you need to leave. A mail app that groups the noise and lets people through. None of this is new, but it is rare to see it done with restraint.', 'The trick is not hiding things. It is choosing a moment. Notifications that arrive in batches, at the edges of focused work, are read; the ones that interrupt are dismissed without a glance.', '## Three small examples', 'First, a weather app that shows one sentence instead of a dashboard. Second, a reading app that remembers where you stopped on every device. Third, a timer that dims the screen instead of ringing.', 'Each one removes a decision. That is the quiet part: the interface makes a reasonable choice, and lets you change it when you care.', '## From the mailbag', 'A reader asked whether quiet design is just minimalism with a new name. Not quite. Minimalism is about what is on the screen; quiet design is about when it shows up.', 'See you next week.']), ago: 2 * H, labels: ['INBOX', 'UNREAD', 'CATEGORY_UPDATES', 'Label_reading'], unsub: true }
+  ],
+  [
+    { from: LT, subject: 'Winter soups, and the case for leftovers', body: issue('The Long Table', '#b4532a', 'Winter soups, and the case for leftovers', ['Soup is the most forgiving thing you can cook. This issue: a base you can make on Sunday and turn into four different dinners.', '## The base', 'Onions, slowly. Then garlic, a little tomato paste, and whatever stock you have. Twenty minutes of patience at the start pays off all week.', '## Four directions', 'White beans and greens with a spoonful of pesto. Lentils with cumin and lemon. Roasted squash blended smooth. Or noodles, ginger and a soft egg.', 'Leftovers are not a compromise. Most soups are better the next day, once the flavours have had a night to settle.', '## Reader tip', 'Freeze it flat in bags: it thaws in minutes and stacks like books.']), ago: 1 * D, labels: ['INBOX', 'UNREAD', 'CATEGORY_PROMOTIONS', 'Label_reading'], unsub: true }
+  ],
+  [
+    { from: FN, subject: 'Defaults are decisions', body: issue('Field Notes', '#3d6b5a', 'Defaults are decisions', ['Every setting you never change was chosen by someone else. A look at the defaults that shape how we work.', '## Why defaults win', 'Most people never open settings. That makes the default the real product, and the settings page a place for exceptions.', 'Good defaults are boring on purpose: dark mode follows the system, text is readable, nothing autoplays.', '## Next week', 'Interfaces that explain themselves without a tour.']), ago: 7 * D, labels: ['CATEGORY_UPDATES', 'Label_reading'], unsub: true }
+  ],
+  [
+    { from: LT, subject: 'A loaf a week', body: issue('The Long Table', '#b4532a', 'A loaf a week', ['Bread without the fuss: one bowl, no kneading, and an oven you already own.', '## The method', 'Mix flour, water, salt and a little yeast at night. Fold it twice in the morning. Bake it in a hot pot with the lid on, then off.', 'That is the whole recipe. The rest is practice, and a willingness to eat the mistakes.']), ago: 8 * D, labels: ['INBOX', 'CATEGORY_PROMOTIONS', 'Label_reading'], unsub: true }
+  ],
+  [
+    { from: FN, subject: 'Notes on a slower inbox', body: issue('Field Notes', '#3d6b5a', 'Notes on a slower inbox', ['What if email arrived twice a day, like the post? A small experiment, and what it changed.', '## The setup', 'Two windows, morning and late afternoon. Everything else waits.', 'The surprise was not productivity. It was calm: fewer half-read messages, fewer replies written in a hurry.']), ago: 14 * D, labels: ['CATEGORY_UPDATES', 'Label_reading'], unsub: true }
   ],
   [
     { from: `Me <${ME}>`, to: 'Product team <team@studio.example>', subject: 'Monthly update', body: 'Highlights: new onboarding shipped, Q1 brief in final review.', ago: 1 * D, labels: ['DRAFT'] }
@@ -148,6 +175,7 @@ const labels: GLabel[] = [
   { id: 'Label_finance', name: 'Finance', type: 'user', color: { backgroundColor: '#8e63ce', textColor: '#ffffff' } },
   { id: 'Label_receipts', name: 'Finance/Receipts', type: 'user', color: { backgroundColor: '#8e63ce', textColor: '#ffffff' } },
   { id: 'Label_aside', name: 'Set aside', type: 'user' },
+  { id: 'Label_reading', name: 'Reading', type: 'user' },
   { id: 'Label_action', name: 'Action required', type: 'user' }
 ];
 
@@ -155,7 +183,9 @@ let sendAs: GSendAs[] = [{ sendAsEmail: ME, displayName: 'Demo User', isPrimary:
 let vacation: GVacation = { enableAutoReply: false, responseSubject: '', responseBodyPlainText: '' };
 let filters: GFilter[] = [
   { id: 'f1', criteria: { from: '@studio.example' }, action: { addLabelIds: ['Label_work', 'IMPORTANT'] } },
-  { id: 'f2', criteria: { subject: 'receipt OR invoice OR statement' }, action: { addLabelIds: ['Label_receipts'], removeLabelIds: ['INBOX'] } }
+  { id: 'f2', criteria: { subject: 'receipt OR invoice OR statement' }, action: { addLabelIds: ['Label_receipts'], removeLabelIds: ['INBOX'] } },
+  { id: 'f3', criteria: { from: 'letters@fieldnotes.example' }, action: { addLabelIds: ['Label_reading'] } },
+  { id: 'f4', criteria: { from: 'hello@longtable.example' }, action: { addLabelIds: ['Label_reading'] } }
 ];
 let notes: NotesMap = {};
 let tasks: TaskItem[] = [

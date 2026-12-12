@@ -11,6 +11,8 @@ export interface AppConfig {
   accentColor: string;
   setAsideLabel: string;
   actionLabel: string;
+  /** Gmail label for the Reading feed: newsletters you chose, one Gmail filter per sender. */
+  readingLabel: string;
   features: { calendar: boolean; tasks: boolean; notes: boolean; ai: boolean; contactPhotos: boolean; staySignedIn: boolean; syncSettings: boolean; stickies: boolean; push: boolean };
   links: {
     chat: string;
@@ -64,6 +66,7 @@ const defaults: AppConfig = {
   accentColor: '',
   setAsideLabel: 'Set aside',
   actionLabel: 'Action required',
+  readingLabel: 'Reading',
   features: { calendar: false, tasks: false, notes: false, ai: false, contactPhotos: false, staySignedIn: false, syncSettings: false, stickies: false, push: false },
   links: {
     chat: 'https://mail.google.com/chat/',
@@ -133,6 +136,7 @@ function load(): AppConfig {
     accentColor: color(raw.accentColor, defaults.accentColor),
     setAsideLabel: typeof raw.setAsideLabel === 'string' && raw.setAsideLabel.trim() ? raw.setAsideLabel.trim() : defaults.setAsideLabel,
     actionLabel: typeof raw.actionLabel === 'string' && raw.actionLabel.trim() ? raw.actionLabel.trim() : defaults.actionLabel,
+    readingLabel: typeof raw.readingLabel === 'string' && raw.readingLabel.trim() ? raw.readingLabel.trim() : defaults.readingLabel,
     features: {
       calendar: !!raw.features?.calendar,
       tasks: !!raw.features?.tasks,

@@ -15,6 +15,11 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 - Without AI, Home sorts mail by sender and category on its own. With AI on, a "Catch me up" button (or, if you choose, the moment Home opens) writes a short recap, labels each conversation from people (reply, decide, review, deadline), spots dates to add to Google Calendar, and offers a drafted reply or a nudge
 - Easy on the AI budget: one AI call for the whole page, only for conversations from people (subject and Gmail's short preview, never whole messages), and each conversation is read once, with the result shared between devices through Drive's app folder
 
+**Reading**
+- A feed of only the newsletters you pick: choose **Add to Reading** in a message's ⋯ menu (or add an address in **Settings → Reading**)
+- Unread issues first, then the ones you've read; a few at a time with **Load more**. Each issue shows its top part until you expand it, which marks it read
+- Kept in Gmail as a "Reading" label plus one filter per sender, so it's the same on every device and new issues are labelled even while Maillo is closed. Issues still arrive in your inbox, and archived ones stay in the feed
+
 **Mail**
 - Inbox with categories (Primary, Promotions, Social, Updates, Forums)
 - Starred, Snoozed, Important, Sent, Scheduled, Drafts, All mail, Spam, Trash
@@ -162,6 +167,7 @@ src/gmail/api.ts      Gmail, Calendar and Tasks API calls
 src/gmail/demo.ts     sample data for demo mode
 src/gmail/mime.ts     message parsing and MIME building
 src/store.ts          app state and actions
+src/reading.ts        Reading: the senders (Gmail filters adding the Reading label) and the feed's pages
 src/home.ts           Home: last visit (synced), what's new, the AI catch-up and its per-conversation cache
 src/ui/               interface components
 src/i18n.ts           English and French strings

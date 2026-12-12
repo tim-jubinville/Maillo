@@ -25,6 +25,7 @@ import { Icon, iconUrl } from './Icon';
 import { SignatureEditor } from './SignatureEditor';
 import { DiagnosticsButton } from './Diagnostics';
 import { KeyList } from './Keys';
+import { addToReading, removeFromReading, useReading } from '../reading';
 
 declare const __APP_VERSION__: string;
 
@@ -38,6 +39,7 @@ const ICONS: Record<SettingsSection, [string, string]> = {
   app: ['device', 'var(--c-inbox)'],
   labels: ['tag', 'var(--c-drafts)'],
   filters: ['filter', 'var(--c-sent)'],
+  reading: ['list', 'var(--c-snooze)'],
   accounts: ['user', 'var(--c-snooze)'],
   vacation: ['sun', 'var(--c-important)'],
   forwarding: ['forward', 'var(--c-tasks)'],
@@ -54,7 +56,7 @@ function errMsg(e: unknown) {
 /** On phones the sections are listed in these groups, like the system's Settings app; wider screens show one list. */
 const GROUPS: SettingsSection[][] = [
   ['general', 'appearance', 'notifications', 'app'],
-  ['labels', 'filters', 'accounts', 'vacation', 'forwarding'],
+  ['labels', 'filters', 'reading', 'accounts', 'vacation', 'forwarding'],
   ['shortcuts', 'updates', 'ai', 'about']
 ];
 
@@ -94,6 +96,7 @@ export function Settings({ s, section, index }: { s: AppState; section: Settings
           {section === 'app' && <InstallApp />}
           {section === 'labels' && <Labels s={s} />}
           {section === 'filters' && <Filters s={s} />}
+          {section === 'reading' && <ReadingSettings />}
           {section === 'accounts' && (
             <>
               {!isNative && <StaySignedIn />}
@@ -359,6 +362,42 @@ function describeFilter(f: GFilter, s: AppState) {
   add.filter((x) => !['STARRED', 'TRASH', 'IMPORTANT'].includes(x)).forEach((x) => then.push(`${t('settings.aLabel')} ${name(x)}`));
   if (a.forward) then.push(`${t('settings.aForward')} ${a.forward}`);
   return { when, then: then.join(' · ') };
+}
+
+/** Reading: the newsletters in the feed, each kept as a Gmail filter that adds the Reading label. */
+function ReadingSettings() {
+  const { loaded, senders, busy } = useReading();
+  const [email, setEmail] = useState('');
+  const add = (e: Event) => {
+    e.preventDefault();
+    const v = email.trim();
+    if (!v) return;
+    addToReading(v);
+    setEmail('');
+  };
+  return (
+    <Section title={t('settings.reading')} note={t('reading.settingsNote', { label: config.readingLabel })}>
+      <form class="reading-add" onSubmit={add}>
+        <label class="sr-only" for="reading-email">{t('reading.addField')}</label>
+        <input id="reading-email" class="input" type="email" placeholder={t('reading.addPlaceholder')} value={email} onInput={(e) => setEmail((e.target as HTMLInputElement).value)} />
+        <button class="btn primary sm" type="submit" disabled={!email.trim()}><Icon name="plus" size={16} />{t('reading.addButton')}</button>
+      </form>
+      {!loaded ? (
+        <p class="reading-note">{t('app.loading')}</p>
+      ) : !senders.length ? (
+        <p class="reading-note">{t('reading.emptyBody')}</p>
+      ) : (
+        <ul class="reading-list">
+          {senders.map((e) => (
+            <li>
+              <span class="ell">{e}</span>
+              <button class="btn sm" disabled={busy.includes(e)} onClick={() => removeFromReading(e)}>{t('reading.removeShort')}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  );
 }
 
 function Filters({ s }: { s: AppState }) {
