@@ -2,10 +2,35 @@ name: iOS app
 
 # Builds the iOS app for the Simulator with sample data, opens it on an iPhone and an iPad, and attaches
 # light and dark screenshots to the run (Summary → Artifacts). Nothing is signed, so it needs no Apple account.
+# Only when something that goes into the app changes (not for docs, the website or the PHP server files).
 on:
   push:
     branches: [main]
+    paths:
+      - 'src/**'
+      - 'ios/**'
+      - 'public/manifest.webmanifest'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'capacitor.config.json'
+      - 'config.native.example.js'
+      - 'scripts/ios-sim.sh'
+      - '.github/workflows/ios.yml'
   pull_request:
+    paths:
+      - 'src/**'
+      - 'ios/**'
+      - 'public/manifest.webmanifest'
+      - 'index.html'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - 'capacitor.config.json'
+      - 'config.native.example.js'
+      - 'scripts/ios-sim.sh'
+      - '.github/workflows/ios.yml'
 
 concurrency:
   group: ios-${{ github.ref }}
