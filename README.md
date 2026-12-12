@@ -15,6 +15,11 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 - Without AI, Home sorts mail by sender and category on its own. With AI on, a "Catch me up" button (or, if you choose, the moment Home opens) writes a short recap, labels each conversation from people (reply, decide, review, deadline), spots dates to add to Google Calendar, and offers a drafted reply or a nudge
 - Easy on the AI budget: one AI call for the whole page, only for conversations from people (subject and Gmail's short preview, never whole messages), and each conversation is read once, with the result shared between devices through Drive's app folder
 
+**Attachments**
+- One page (sidebar → **Attachments**, or `g` then `a`) with every file across your mail, newest first and grouped by month: search by file name, sender or subject, and filter by type (PDFs, documents, spreadsheets, presentations, images, archives, audio and video), sender (anyone, sent by me, or one person) and date; sort by newest or largest
+- Image previews load as you scroll (a few at a time, images up to 6 MB); open, download or jump to the conversation from each file
+- Uses Gmail's own search, and reads only each message's list of parts, never its content; works the same in the iOS app
+
 **Mail**
 - Inbox with categories (Primary, Promotions, Social, Updates, Forums)
 - Starred, Snoozed, Important, Sent, Scheduled, Drafts, All mail, Spam, Trash
@@ -163,6 +168,7 @@ src/gmail/demo.ts     sample data for demo mode
 src/gmail/mime.ts     message parsing and MIME building
 src/store.ts          app state and actions
 src/home.ts           Home: last visit (synced), what's new, the AI catch-up and its per-conversation cache
+src/attachments.ts    Attachments page: Gmail query for the filters, files of each message, image previews
 src/ui/               interface components
 src/i18n.ts           English and French strings
 ```

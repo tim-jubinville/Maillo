@@ -39,7 +39,12 @@ export interface HomeRoute {
   view: 'home';
 }
 
-export type Route = MailRoute | SettingsRoute | HomeRoute;
+/** Attachments: every file across your mail, searchable. */
+export interface AttachmentsRoute {
+  view: 'attachments';
+}
+
+export type Route = MailRoute | SettingsRoute | HomeRoute | AttachmentsRoute;
 
 /** A malformed escape (a stray "%" in a link) must not stop Maillo from starting. */
 function decode(s: string): string {
@@ -67,6 +72,7 @@ export function parseHash(hash = location.hash): Route {
     return { view: 'settings', section: known ? (b as SettingsSection) : 'general', ...(known ? {} : { index: true }) };
   }
   if (a === 'home') return { view: 'home' };
+  if (a === 'attachments') return { view: 'attachments' };
   if (a === 'label' && b) return { view: 'mail', label: b, category: 'primary', thread };
   if (a === 'search' && b !== undefined) return { view: 'mail', q: b, category: 'primary', thread };
   const folder = (FOLDERS as string[]).includes(a) ? (a as Folder) : 'inbox';
@@ -77,6 +83,7 @@ export function parseHash(hash = location.hash): Route {
 export function listHash(r: Route): string {
   if (r.view === 'settings') return r.index ? '#/settings' : `#/settings/${r.section}`;
   if (r.view === 'home') return '#/home';
+  if (r.view === 'attachments') return '#/attachments';
   if (r.q !== undefined) return `#/search/${encodeURIComponent(r.q)}`;
   if (r.label) return `#/label/${encodeURIComponent(r.label)}`;
   const f = r.folder ?? 'inbox';
