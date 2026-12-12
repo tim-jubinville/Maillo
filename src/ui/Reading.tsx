@@ -88,7 +88,7 @@ export function ReadingFeed({ s }: { s: AppState }) {
   return (
     <main class="homecol" aria-labelledby="reading-title">
       <div class="home-scroll">
-        <div class="reading">
+        <div class="reading-feed">
           <header class="reading-head">
             <div style={{ flex: 1, minWidth: 0 }}>
               <h1 id="reading-title">{t('nav.reading')}</h1>

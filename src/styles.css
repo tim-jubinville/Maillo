@@ -254,6 +254,7 @@ a:hover { color: var(--violet); }
 .nav-c.quiet { font-weight: 500; color: var(--muted); }
 .nav .ldot { width: 16px; height: 16px; margin: 0 1px 0 2px; flex: none; }
 .nav-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 4px 6px 12px; }
+.nav-head.solo { min-height: 54px; }
 .storage { margin-top: auto; padding: 22px 12px 0; display: flex; flex-direction: column; gap: 8px; font-size: calc(12px * var(--ts, 1)); color: var(--muted); }
 .meter { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .meter > div { height: 100%; background: linear-gradient(90deg, var(--accent-hi), var(--accent)); border-radius: 3px; }
@@ -1784,7 +1785,7 @@ a.hline:hover b { text-decoration: underline; }
 
 /* ---------- Reading ---------- */
 .pempty-reading { --pe: var(--c-snooze); }
-.reading { max-width: 780px; margin: 0 auto; padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 16px; }
+.reading-feed { max-width: 780px; margin: 0 auto; padding: 28px 32px 48px; display: flex; flex-direction: column; gap: 16px; }
 .reading-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .reading-head h1 { margin: 0 0 4px; font-size: calc(30px * var(--ts, 1)); font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
 .reading-head .btn { gap: 6px; background: var(--surface); }
@@ -1828,7 +1829,7 @@ a.hline:hover b { text-decoration: underline; }
 .reading-list li .ell { flex: 1; min-width: 0; }
 .reading-note { margin: 0; padding: 0 24px 20px; color: var(--muted); font-size: calc(13.5px * var(--ts, 1)); line-height: 1.5; }
 @media (max-width: 700px) {
-  .reading { padding: 20px 12px 96px; gap: 14px; }
+  .reading-feed { padding: 20px 12px 96px; gap: 14px; }
   .reading-head h1 { font-size: calc(26px * var(--ts, 1)); }
   .issue { padding: 14px 14px 8px; border-radius: 20px; }
   .issue-head > .av { display: none; }
@@ -1837,6 +1838,8 @@ a.hline:hover b { text-decoration: underline; }
   .reading-add .input { font-size: max(16px, calc(14px * var(--ts, 1))); }
   .reading-add, .reading-note { padding-left: 16px; padding-right: 16px; }
   .reading-list li { padding: 12px 16px; }
+}
+
 /* ---------- Attachments ---------- */
 .files { max-width: 1120px; margin: 0 auto; padding: 28px 32px 40px; display: flex; flex-direction: column; gap: 22px; }
 .files-hero {
