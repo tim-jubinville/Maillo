@@ -28,8 +28,37 @@ interface MailloNativePlugin {
   /** Which menu bar and keyboard commands apply right now (ios/App/App/MailloViewController.swift). */
   setCommands(o: { enabled: NativeCommand[] }): Promise<void>;
   addListener(event: 'command', fn: (d: { id: string }) => void): Promise<PluginListenerHandle>;
+  /**
+   * Gets a context menu ready for a long press inside rect (page coordinates, CSS pixels). The system opens it
+   * when the press lasts long enough; a pick comes back as a menuPick event (ios/App/App/MailloNativePlugin.swift).
+   */
+  armMenu(o: { id: string; rect: NativeRect; items: NativeMenuItem[] }): Promise<void>;
+  disarmMenu(): Promise<void>;
+  addListener(event: 'menuPick', fn: (d: { menu: string; item: string }) => void): Promise<PluginListenerHandle>;
 }
 
+
+export interface NativeRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** One entry of a native menu, as Swift reads it. `children` makes a submenu; with `inline`, a section. */
+export interface NativeMenuItem {
+  id: string;
+  title: string;
+  /** An SF Symbols name. */
+  symbol?: string;
+  /** Tints the symbol (a CSS hex colour), e.g. a label's colour. */
+  color?: string;
+  destructive?: boolean;
+  checked?: boolean;
+  disabled?: boolean;
+  inline?: boolean;
+  children?: NativeMenuItem[];
+}
 
 export type HapticKind = 'light' | 'medium' | 'soft' | 'selection' | 'success' | 'warning';
 
@@ -136,4 +165,16 @@ export function nativeSetCommands(enabled: NativeCommand[]): void {
 
 export function onNativeCommand(fn: (id: string) => void): void {
   Native.addListener('command', (d) => fn(d.id)).catch(() => undefined);
+}
+
+export function nativeArmMenu(id: string, rect: NativeRect, items: NativeMenuItem[]): void {
+  Native.armMenu({ id, rect, items }).catch(() => undefined);
+}
+
+export function nativeDisarmMenu(): void {
+  Native.disarmMenu().catch(() => undefined);
+}
+
+export function onNativeMenuPick(fn: (menu: string, item: string) => void): void {
+  Native.addListener('menuPick', (d) => fn(d.menu, d.item)).catch(() => undefined);
 }

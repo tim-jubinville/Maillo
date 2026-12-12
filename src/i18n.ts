@@ -220,6 +220,7 @@ const en = {
   'list.noSubject': '(no subject)',
 
   'act.archive': 'Archive',
+  'act.select': 'Select',
   'act.moveInbox': 'Move to Inbox',
   'act.spam': 'Report spam',
   'act.notSpam': 'Not spam',
@@ -1258,6 +1259,7 @@ const fr: Record<StringKey, string> = {
   'list.noSubject': '(sans objet)',
 
   'act.archive': 'Archiver',
+  'act.select': 'Sélectionner',
   'act.moveInbox': 'Déplacer vers la boîte de réception',
   'act.spam': 'Signaler comme spam',
   'act.notSpam': 'Pas un spam',

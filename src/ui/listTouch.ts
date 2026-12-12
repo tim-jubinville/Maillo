@@ -7,6 +7,7 @@ import { haptic } from '../haptics';
 import { iconUrl } from './Icon';
 import { getPrefs, type SwipeAction } from '../prefs';
 import { actions, getState, pileOf, refresh, toggleSelect } from '../store';
+import { armRowMenu, disarmRowMenu, nativeRowMenus } from '../nativeMenu';
 
 const ARM = 90;
 const PULL_ARM = 64;
@@ -162,6 +163,13 @@ export function useListTouch(scroller: RefObject<HTMLDivElement | null>, ptr: Re
 
     const down = (e: TouchEvent) => {
       lastTouch = Date.now();
+      // iOS app with native menus, on phones and iPads: the system opens the row's menu on a long press.
+      const target = e.target as Element;
+      const pressed = target.closest<HTMLElement>('.row[data-id]');
+      if (nativeRowMenus() && pressed && e.touches.length === 1 && !target.closest('.cb, .star')) {
+        const r = getState().list.rows.find((x) => x.id === pressed.dataset.id);
+        if (r) armRowMenu(pressed, r);
+      }
       if (!isNarrow() || e.touches.length !== 1) {
         start = null;
         return;
@@ -175,7 +183,7 @@ export function useListTouch(scroller: RefObject<HTMLDivElement | null>, ptr: Re
       dx = 0;
       pull = 0;
       clearTimeout(timer);
-      if (row && !(e.target as Element).closest('.cb, .star')) {
+      if (row && !nativeRowMenus() && !(e.target as Element).closest('.cb, .star')) {
         timer = window.setTimeout(() => {
           if (mode !== 'pending' || !start) return;
           mode = 'long';
@@ -199,6 +207,7 @@ export function useListTouch(scroller: RefObject<HTMLDivElement | null>, ptr: Re
           mode = start.top && my > 0 ? 'pull' : 'scroll';
           clearTimeout(timer);
         } else return;
+        if (nativeRowMenus()) disarmRowMenu();
       }
       if (mode === 'swipe' && start.row) {
         e.preventDefault();
