@@ -201,13 +201,18 @@ export async function sessionCall(fields: Record<string, string>, withToken = fa
   for (const [k, v] of Object.entries(fields)) form.append(k, v);
   if (withToken && session) form.append('token', session.token);
   let res: Response;
+  // Every Gmail call waits on a token renewal: one that Safari leaves pending must not hold them up forever.
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 25_000);
   try {
     // A login redirect (Cloudflare Access, for one) can't be followed from here: notice it instead of failing.
-    res = await fetch('./session.php', { method: 'POST', body: form, credentials: 'same-origin', redirect: 'manual', headers: { 'X-Maillo': '1' } });
+    res = await fetch('./session.php', { method: 'POST', body: form, credentials: 'same-origin', redirect: 'manual', headers: { 'X-Maillo': '1' }, signal: ctrl.signal });
   } catch {
+    clearTimeout(timer);
     return { ok: false, error: 'network' };
   }
   if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
+    clearTimeout(timer);
     accessLapsed = true;
     return { ok: false, error: 'access' };
   }
@@ -216,8 +221,10 @@ export async function sessionCall(fields: Record<string, string>, withToken = fa
     accessLapsed = false;
     return r;
   } catch {
-    // An error page from the host or a proxy, not session.php's answer.
-    return { ok: false, error: 'unavailable' };
+    // An error page from the host or a proxy, not session.php's answer (or the answer stalled).
+    return { ok: false, error: ctrl.signal.aborted ? 'network' : 'unavailable' };
+  } finally {
+    clearTimeout(timer);
   }
 }
 

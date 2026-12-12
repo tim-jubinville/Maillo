@@ -152,7 +152,7 @@ export function startVisits() {
       const back = Date.now();
       const prev = file.seen;
       since = boundary(prev);
-      ready = pull(back, prev).then(() => {
+      ready = Promise.race([pull(back, prev), new Promise<void>((r) => setTimeout(r, 2500))]).then(() => {
         markSeen();
         emit('visit');
       });
@@ -213,11 +213,19 @@ export async function loadHomeData(): Promise<HomeData> {
   await ready;
   const from = homeSince();
   const waitDays = getPrefs().waitDays;
+  // Only what's new is needed for Home to show: "Waiting on others" and codes are extras, and a failure
+  // there leaves them empty instead of holding up (or failing) the whole page.
+  const extra = <T,>(p: Promise<T>, empty: T): Promise<T> =>
+    p.catch((e) => {
+      if (e instanceof AuthRequired) throw e;
+      console.warn('Home', e);
+      return empty;
+    });
   const [fresh, sent, recent] = await Promise.all([
     api.listThreads({ q: `in:inbox after:${Math.floor(from / 1000)}`, maxResults: 100 }),
-    waitDays > 0 ? api.listThreads({ q: `in:sent newer_than:${Math.max(waitDays + 14, 21)}d`, maxResults: 25 }) : Promise.resolve({ threads: [] }),
+    waitDays > 0 ? extra(api.listThreads({ q: `in:sent newer_than:${Math.max(waitDays + 14, 21)}d`, maxResults: 25 }), { threads: [] }) : Promise.resolve({ threads: [] }),
     // Codes can skip the Inbox (filters), and are only useful for a few minutes: look everywhere, but only recently.
-    api.listThreads({ q: `after:${Math.floor((Date.now() - CODE_FRESH) / 1000)} -in:sent -in:drafts -in:chats`, maxResults: 10 })
+    extra(api.listThreads({ q: `after:${Math.floor((Date.now() - CODE_FRESH) / 1000)} -in:sent -in:drafts -in:chats`, maxResults: 10 }), { threads: [] })
   ]);
   const rows = (await fetchRows(fresh.threads ?? [])).filter((r) => r.date.getTime() >= from && r.labelIds.includes('INBOX'));
   const people = rows.filter(fromPerson).sort((a, b) => b.date.getTime() - a.date.getTime());
@@ -228,7 +236,7 @@ export async function loadHomeData(): Promise<HomeData> {
   }
   const own = ownAddresses();
   const cutoff = Date.now() - waitDays * DAY;
-  const waiting = (await fetchRows(sent.threads ?? []))
+  const waiting = (await extra(fetchRows(sent.threads ?? []), []))
     .filter(
       (r) =>
         r.lastFromMe &&
@@ -240,7 +248,7 @@ export async function loadHomeData(): Promise<HomeData> {
         !((file.dismissed?.[triageKey(r)] ?? 0) > 0)
     )
     .slice(0, 5);
-  const codes = await findCodes(await fetchRows(recent.threads ?? []));
+  const codes = await extra(fetchRows(recent.threads ?? []).then(findCodes), []);
   return { since: from, fresh: rows, people, skim, waiting, codes };
 }
 

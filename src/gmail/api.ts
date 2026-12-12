@@ -125,27 +125,50 @@ function repeatable(url: string, method = 'GET'): boolean {
   return url === BATCH || /\/(modify|trash|untrash)$/.test(url);
 }
 
-type Init = Omit<RequestInit, 'priority'> & { query?: Query; units?: number; urgent?: boolean };
+type Init = Omit<RequestInit, 'priority'> & { query?: Query; units?: number; urgent?: boolean; timeout?: number };
+
+/** How long a read may take, body included, before it counts as stalled. */
+const READ_TIMEOUT = 30_000;
 
 async function request<T>(url: string, init: Init = {}, attempt = 0, renewed = false): Promise<T> {
   const token = await ensureToken();
   if (!token) throw new AuthRequired();
   if (attempt === 0 && !renewed && !init.urgent) await budget(init.units ?? unitsFor(url, init.method ?? 'GET'));
   else if (attempt === 0 && !renewed) spent.push({ at: Date.now(), units: init.units ?? unitsFor(url, init.method ?? 'GET') });
-  const { urgent: priority, ...fetchInit } = init;
-  const res = await slot(() =>
-    fetch(url + qs(init.query), {
-      ...fetchInit,
-      ...(priority ? { priority: 'high' as const } : {}),
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...(init.body && typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
-        ...(init.headers ?? {})
-      }
-    }),
-    priority
-  );
+  const { urgent: priority, timeout: _t, ...fetchInit } = init;
+  // Safari sometimes leaves a request pending forever (a stale connection after sleep or a network change):
+  // without a limit, whatever waits on it (Home, a list) waits forever too. Reads get a deadline that covers
+  // the body as well, and go again once; writes have none, so a slow send isn't cut off and done twice.
+  const limit = init.timeout ?? ((init.method ?? 'GET') === 'GET' || url === BATCH ? READ_TIMEOUT : 0);
+  const ctrl = limit && !init.signal ? new AbortController() : null;
+  let timedOut = false;
+  const timer = ctrl ? setTimeout(() => ((timedOut = true), ctrl.abort()), limit) : undefined;
+  const stalled = async (e: unknown): Promise<T> => {
+    clearTimeout(timer);
+    if (!timedOut) throw e;
+    if (attempt < 1) return request<T>(url, init, attempt + 1, renewed);
+    throw new ApiError(0, 'timeout');
+  };
+  let res: Response;
+  try {
+    res = await slot(() =>
+      fetch(url + qs(init.query), {
+        ...fetchInit,
+        ...(ctrl ? { signal: ctrl.signal } : {}),
+        ...(priority ? { priority: 'high' as const } : {}),
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(init.body && typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
+          ...(init.headers ?? {})
+        }
+      }),
+      priority
+    );
+  } catch (e) {
+    return stalled(e);
+  }
   if (res.status === 401) {
+    clearTimeout(timer);
     // The token ended early (or the clock is off): renew it once from the lasting session and try again.
     dropSession();
     if (!renewed && (await ensureToken())) return request<T>(url, init, attempt, true);
@@ -161,6 +184,7 @@ async function request<T>(url: string, init: Init = {}, attempt = 0, renewed = f
     } catch {
       /* empty */
     }
+    clearTimeout(timer);
   }
   const limited = isRateLimit(res.status, reason || msg);
   // A server error can come after Google already did the work: retrying a send, or creating a draft or
@@ -173,8 +197,17 @@ async function request<T>(url: string, init: Init = {}, attempt = 0, renewed = f
     if (limited) throw new RateLimited(res.status, msg);
     throw new ApiError(res.status, msg);
   }
-  if (res.status === 204) return undefined as T;
-  const text = await res.text();
+  if (res.status === 204) {
+    clearTimeout(timer);
+    return undefined as T;
+  }
+  let text: string;
+  try {
+    text = await res.text();
+  } catch (e) {
+    return stalled(e);
+  }
+  clearTimeout(timer);
   if ((init as { raw?: boolean }).raw) return text as T;
   return (text ? JSON.parse(text) : undefined) as T;
 }
@@ -571,7 +604,9 @@ export const gmailBackend: MailBackend = {
   untrashThread: async (id) => {
     await post(`/threads/${encodeURIComponent(id)}/untrash`);
   },
-  getAttachment: async (mid, aid) => (await get<{ data: string }>(`/messages/${encodeURIComponent(mid)}/attachments/${encodeURIComponent(aid)}`)).data,
+  // Big files on a slow connection take a while: a longer limit than other reads.
+  getAttachment: async (mid, aid) =>
+    (await request<{ data: string }>(GMAIL + `/messages/${encodeURIComponent(mid)}/attachments/${encodeURIComponent(aid)}`, { timeout: 180_000 })).data,
   listFileMessages: async (q, pageToken) => {
     const list = await get<{ messages?: { id: string }[]; nextPageToken?: string }>('/messages', { q, pageToken, maxResults: 40 });
     const ids = (list.messages ?? []).map((m) => m.id);
