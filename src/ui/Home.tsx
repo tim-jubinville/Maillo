@@ -36,6 +36,9 @@ import { EventCard, PanelEmpty } from './SidePanel';
 
 const DAY = 86_400_000;
 
+/** The longest Home waits for its first result before offering to try again. */
+const LOAD_TIMEOUT = 40_000;
+
 /** Kept between visits to Home, so coming back shows the last result at once while it refreshes. */
 let last: HomeData | null = null;
 
@@ -74,21 +77,45 @@ function useHomeData() {
   const [, bump] = useState(0);
   const version = useRef(-1);
   const busy = useRef(false);
+  const queued = useRef(false);
   const reload = async () => {
-    if (busy.current) return;
+    // A reload asked for while one runs (a new visit moved "since") runs right after it, instead of being lost.
+    if (busy.current) {
+      queued.current = true;
+      return;
+    }
     busy.current = true;
+    let timer = 0;
     try {
-      const d = await loadHomeData();
+      // Never wait forever: a request that stalls (Safari can leave one pending) ends in an error with a retry.
+      const d = await Promise.race([
+        loadHomeData(),
+        new Promise<never>((_, reject) => {
+          timer = window.setTimeout(() => reject(new Error('timeout')), LOAD_TIMEOUT);
+        })
+      ]);
       last = d;
       setData(d);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      clearTimeout(timer);
+      busy.current = false;
     }
-    busy.current = false;
+    if (queued.current) {
+      queued.current = false;
+      reload();
+    }
   };
   useEffect(() => {
     reload();
+    // Nothing shown yet (it failed or stalled): try again when Maillo comes back to the front or online.
+    const wake = () => {
+      if (!last && document.visibilityState === 'visible') reload();
+    };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('online', wake);
     const off = onHome((why) => {
       bump((n) => n + 1);
       // A new visit (back after a while) moves "since": count again.
@@ -106,6 +133,8 @@ function useHomeData() {
     window.addEventListener('maillo-home-reload', again);
     return () => {
       off();
+      document.removeEventListener('visibilitychange', wake);
+      window.removeEventListener('online', wake);
       clearInterval(timer);
       window.removeEventListener('maillo-home-reload', again);
     };
