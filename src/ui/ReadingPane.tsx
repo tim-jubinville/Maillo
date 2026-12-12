@@ -187,7 +187,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
           ...(notesEnabled && !note ? [{ id: 'note', group: 2, prio: 7.5, w: 38, label: t('act.addNote'), icon: 'note' as const, key: 'n', run: () => setState({ noteEditing: o.id }) }] : []),
           { id: 'unread', group: 2, prio: 7, w: 38, label: t('act.markUnread'), icon: 'unread' as const, key: 'Shift + u', run: () => actions.read(id, false) },
           ...(config.features.tasks ? [{ id: 'tasks', group: 2, prio: 3, w: 38, label: t('act.addTask'), icon: 'tasks' as const, run: () => actions.addTask(o.id) }] : []),
-          { id: 'move', group: 3, prio: 5, w: 38, label: t('act.moveTo'), icon: 'move' as const, menu: <MoveMenu s={s} ids={id} />, sub: (close) => <MoveList s={s} ids={id} onDone={close} /> },
+          { id: 'move', group: 3, prio: 5, w: 38, label: t('act.moveTo'), icon: 'move' as const, menu: <MoveMenu s={s} ids={id} current={o.labelIds} />, sub: (close) => <MoveList s={s} ids={id} current={o.labelIds} onDone={close} /> },
           { id: 'labels', group: 3, prio: 4, w: 38, label: t('act.labelAs'), icon: 'label' as const, menu: <LabelMenu s={s} ids={id} current={o.labelIds} />, sub: (close) => <LabelList s={s} ids={id} current={o.labelIds} onDone={close} /> },
           ...(ai
             ? [{ id: 'summarize', group: 4, prio: 8, w: 124, label: t('ai.summarize'), icon: 'ai-summarize' as const, run: () => requestSummary(o.id, msgs, owner), menu: <SummarizeButton threadId={o.id} msgs={msgs} owner={owner} /> }]

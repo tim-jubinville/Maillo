@@ -55,6 +55,10 @@ npm run ios:open   # opens Xcode
 
 To run it on your iPhone over a cable, pick your iPhone as the destination in Xcode and press Run. Run `npm run ios` again after every code change.
 
+### Try it in the Simulator with sample data
+
+`scripts/ios-sim.sh` builds the app with sample data (demo mode), opens it in the iOS Simulator on an iPhone and an iPad, and saves light and dark screenshots to `build/ios-screenshots`. It needs Xcode but no Apple account, since nothing is signed. If you already have a `config.native.js`, it uses yours; add `demo: true` to it for sample data. The **iOS app** check on GitHub runs the same script on every pull request and attaches the screenshots to the run.
+
 ## 5. TestFlight
 
 1. In [App Store Connect](https://appstoreconnect.apple.com), **Apps → + → New App**: iOS, any name, bundle ID `app.maillo.ios`.
