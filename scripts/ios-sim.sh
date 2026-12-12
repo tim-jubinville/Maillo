@@ -20,9 +20,18 @@ fi
 npm run ios
 
 xcodebuild -version
+# With an Xcode older than the app's deployment target (GitHub's runners can lag behind), build for the newest
+# iOS that Xcode's Simulator has, so the app still installs there. Release builds keep the project's target.
+TARGET=$(grep -m1 -o 'IPHONEOS_DEPLOYMENT_TARGET = 2[0-9.]*' ios/App/App.xcodeproj/project.pbxproj | awk '{ print $3 }')
+SDK=$(xcrun --sdk iphonesimulator --show-sdk-version)
+EXTRA=()
+if [ "$(printf '%s\n%s\n' "$SDK" "$TARGET" | sort -V | head -n 1)" != "$TARGET" ]; then
+  echo "Xcode's Simulator has iOS $SDK, older than the app's target ($TARGET): building for $SDK."
+  EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$SDK")
+fi
 xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
   -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" \
-  CODE_SIGNING_ALLOWED=NO build | tail -n 30
+  CODE_SIGNING_ALLOWED=NO ${EXTRA[@]+"${EXTRA[@]}"} build | tail -n 30
 
 APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name 'App.app' -path '*iphonesimulator*' | head -n 1)
 [ -n "$APP" ] || { echo "The build made no App.app"; exit 1; }
