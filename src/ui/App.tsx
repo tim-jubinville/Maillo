@@ -26,6 +26,8 @@ const Settings = lazy(() => import('./Settings').then((m) => m.Settings));
 import { PanelBody, SidePanel } from './SidePanel';
 import { ThreadList } from './ThreadList';
 import { Home } from './Home';
+import { ReadingFeed } from './Reading';
+import { readingLabelId } from '../reading';
 import { Attachments } from './Attachments';
 import { startVisits } from '../home';
 
@@ -64,6 +66,8 @@ export function App() {
           </div>
         ) : s.route.view === 'home' ? (
           <HomeCard s={s} />
+        ) : s.route.view === 'reading' ? (
+          <HomeCard s={s} page="reading" />
         ) : s.route.view === 'attachments' ? (
           <HomeCard s={s} page="attachments" />
         ) : (
@@ -324,7 +328,10 @@ function Sidebar({ s }: { s: AppState }) {
   const active = (f: Folder) => r.view === 'mail' && r.q === undefined && !r.label && (r.folder ?? 'inbox') === f;
   const primary: Folder[] = ['inbox', 'starred', 'snoozed', 'important', 'sent', 'scheduled', 'drafts'];
   const secondary: Folder[] = ['all', 'spam', 'trash'];
-  const pileIds = pileLabelIds();
+  // The piles' and Reading's labels have their own places, so they aren't listed with the other labels.
+  const readingId = readingLabelId(s.labels);
+  const pileIds = [...pileLabelIds(), ...(readingId ? [readingId] : [])];
+  const readingN = readingId ? s.counts[readingId] ?? 0 : 0;
   const userLabels = s.labels
     .filter((l) => l.type === 'user' && l.labelListVisibility !== 'labelHide' && !pileIds.includes(l.id))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -365,6 +372,11 @@ function Sidebar({ s }: { s: AppState }) {
       <a class={`nav ${r.view === 'home' ? 'on' : ''}`} href="#/home" aria-current={r.view === 'home' ? 'page' : undefined} draggable={false}>
         <CIcon name="home" size={24} />
         <span class="nav-t">{t('nav.home')}</span>
+      </a>
+      <a class={`nav ${r.view === 'reading' ? 'on' : ''}`} href="#/reading" aria-current={r.view === 'reading' ? 'page' : undefined} draggable={false}>
+        <CIcon name="reading" size={24} />
+        <span class="nav-t">{t('nav.reading')}</span>
+        {readingN > 0 && <span class="nav-c quiet">{readingN}</span>}
       </a>
       <a class={`nav ${r.view === 'attachments' ? 'on' : ''}`} href="#/attachments" aria-current={r.view === 'attachments' ? 'page' : undefined} draggable={false}>
         <CIcon name="attachments" size={24} />
@@ -431,15 +443,15 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
   );
 }
 
-/** Home (or Attachments) in place of the list and reading pane, with the same sidebar and side apps. */
-function HomeCard({ s, page = 'home' }: { s: AppState; page?: 'home' | 'attachments' }) {
+/** Home (or Attachments, or the Reading feed) in place of the list and reading pane, with the same sidebar and side apps. */
+function HomeCard({ s, page = 'home' }: { s: AppState; page?: 'home' | 'attachments' | 'reading' }) {
   const prefs = getPrefs();
   const lay = useLayout();
   return (
     <div class={`card glass home-card ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
       <Sidebar s={s} />
       {!prefs.sidebarCollapsed && lay === 'desktop' && <Splitter col="sidebar" />}
-      {page === 'home' ? <Home s={s} /> : <Attachments s={s} />}
+      {page === 'home' ? <Home s={s} /> : page === 'reading' ? <ReadingFeed s={s} /> : <Attachments s={s} />}
       {s.panel && lay === 'desktop' && <Splitter col="panel" side="left" />}
       {s.panel && <SidePanel s={s} />}
       <SideIcons s={s} />

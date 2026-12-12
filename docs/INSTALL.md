@@ -128,6 +128,7 @@ Every setting is explained in the file itself, in plain language. Text goes betw
 | `aiDailyLimit` | Maximum AI requests per account per day. `0` uses the default (300). |
 | `setAsideLabel` | Gmail label used for the Set aside pile. Maillo creates it the first time you set something aside. If you rename the label in Gmail, change this to match. |
 | `actionLabel` | Gmail label used for the Action required pile. Works like `setAsideLabel`. |
+| `readingLabel` | Gmail label for the Reading feed. Maillo creates it the first time you add a newsletter, along with one Gmail filter per sender that labels their new issues. If you rename the label in Gmail, change this to match. |
 | `links` | Addresses opened by Chat, Meet, Calendar, Contacts and Gmail settings. Change them if you use a different Google account index (`/u/1/`) or other apps. |
 | `demo` | `true` shows sample data and never contacts Google. |
 

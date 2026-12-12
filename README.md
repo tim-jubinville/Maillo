@@ -15,6 +15,11 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 - Without AI, Home sorts mail by sender and category on its own. With AI on, a "Catch me up" button (or, if you choose, the moment Home opens) writes a short recap, labels each conversation from people (reply, decide, review, deadline), spots dates to add to Google Calendar, and offers a drafted reply or a nudge
 - Easy on the AI budget: one AI call for the whole page, only for conversations from people (subject and Gmail's short preview, never whole messages), and each conversation is read once, with the result shared between devices through Drive's app folder
 
+**Reading**
+- A feed of only the newsletters you pick: choose **Add to Reading** in a message's ⋯ menu (or add an address in **Settings → Reading**)
+- Unread issues first, then the ones you've read; a few at a time with **Load more**. Each issue shows its top part until you expand it, which marks it read
+- Kept in Gmail as a "Reading" label plus one filter per sender, so it's the same on every device and new issues are labelled even while Maillo is closed. Issues still arrive in your inbox, and archived ones stay in the feed
+
 **Attachments**
 - One page (sidebar → **Attachments**, or `g` then `a`) with every file across your mail, newest first and grouped by month: search by file name, sender or subject, and filter by type (PDFs, documents, spreadsheets, presentations, images, archives, audio and video), sender (anyone, sent by me, or one person) and date; sort by newest or largest
 - Image previews load as you scroll (a few at a time, images up to 6 MB); open, download or jump to the conversation from each file
@@ -167,6 +172,7 @@ src/gmail/api.ts      Gmail, Calendar and Tasks API calls
 src/gmail/demo.ts     sample data for demo mode
 src/gmail/mime.ts     message parsing and MIME building
 src/store.ts          app state and actions
+src/reading.ts        Reading: the senders (Gmail filters adding the Reading label) and the feed's pages
 src/home.ts           Home: last visit (synced), what's new, the AI catch-up and its per-conversation cache
 src/attachments.ts    Attachments page: Gmail query for the filters, files of each message, image previews
 src/ui/               interface components

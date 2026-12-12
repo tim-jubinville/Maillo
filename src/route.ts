@@ -15,8 +15,8 @@ export type Category = 'primary' | 'promotions' | 'social' | 'updates' | 'forums
 export const FOLDERS: Folder[] = ['inbox', 'starred', 'snoozed', 'important', 'sent', 'scheduled', 'drafts', 'all', 'spam', 'trash'];
 export const CATEGORIES: Category[] = ['primary', 'promotions', 'social', 'updates', 'forums'];
 
-export type SettingsSection = 'general' | 'appearance' | 'notifications' | 'app' | 'labels' | 'filters' | 'accounts' | 'vacation' | 'forwarding' | 'shortcuts' | 'updates' | 'ai' | 'about';
-export const SETTINGS_SECTIONS: SettingsSection[] = ['general', 'appearance', 'notifications', 'app', 'labels', 'filters', 'accounts', 'vacation', 'forwarding', 'shortcuts', 'updates', 'ai', 'about'];
+export type SettingsSection = 'general' | 'appearance' | 'notifications' | 'app' | 'labels' | 'filters' | 'reading' | 'accounts' | 'vacation' | 'forwarding' | 'shortcuts' | 'updates' | 'ai' | 'about';
+export const SETTINGS_SECTIONS: SettingsSection[] = ['general', 'appearance', 'notifications', 'app', 'labels', 'filters', 'reading', 'accounts', 'vacation', 'forwarding', 'shortcuts', 'updates', 'ai', 'about'];
 
 export interface MailRoute {
   view: 'mail';
@@ -39,12 +39,18 @@ export interface HomeRoute {
   view: 'home';
 }
 
+/** Reading: the feed of newsletters you chose. */
+export interface ReadingRoute {
+  view: 'reading';
+}
+
+
 /** Attachments: every file across your mail, searchable. */
 export interface AttachmentsRoute {
   view: 'attachments';
 }
 
-export type Route = MailRoute | SettingsRoute | HomeRoute | AttachmentsRoute;
+export type Route = MailRoute | SettingsRoute | HomeRoute | AttachmentsRoute | ReadingRoute;
 
 /** A malformed escape (a stray "%" in a link) must not stop Maillo from starting. */
 function decode(s: string): string {
@@ -72,6 +78,7 @@ export function parseHash(hash = location.hash): Route {
     return { view: 'settings', section: known ? (b as SettingsSection) : 'general', ...(known ? {} : { index: true }) };
   }
   if (a === 'home') return { view: 'home' };
+  if (a === 'reading') return { view: 'reading' };
   if (a === 'attachments') return { view: 'attachments' };
   if (a === 'label' && b) return { view: 'mail', label: b, category: 'primary', thread };
   if (a === 'search' && b !== undefined) return { view: 'mail', q: b, category: 'primary', thread };
@@ -83,6 +90,7 @@ export function parseHash(hash = location.hash): Route {
 export function listHash(r: Route): string {
   if (r.view === 'settings') return r.index ? '#/settings' : `#/settings/${r.section}`;
   if (r.view === 'home') return '#/home';
+  if (r.view === 'reading') return '#/reading';
   if (r.view === 'attachments') return '#/attachments';
   if (r.q !== undefined) return `#/search/${encodeURIComponent(r.q)}`;
   if (r.label) return `#/label/${encodeURIComponent(r.label)}`;

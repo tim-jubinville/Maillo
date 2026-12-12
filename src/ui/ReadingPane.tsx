@@ -22,6 +22,7 @@ import { getPrefs } from '../prefs';
 import { isDark } from '../theme';
 import { PILE_ICON, pileKey } from './Piles';
 import { keyProps } from '../tooltip';
+import { addToReading, inReading, removeFromReading, useReading } from '../reading';
 
 async function showOriginal(id: string) {
   try {
@@ -345,11 +346,36 @@ function StickyNote({ threadId, note, editing }: { threadId: string; note?: Thre
   );
 }
 
+/** Adds the sender to the Reading feed, or takes them out (the item shows as pressed while they're in). */
+function ReadingItem({ m, close }: { m: ParsedMessage; close: () => void }) {
+  const { loaded, busy } = useReading();
+  const on = inReading(m.from.email);
+  const name = personName(m.from);
+  return (
+    <button
+      class="mi"
+      role="menuitemcheckbox"
+      aria-checked={on}
+      disabled={!loaded || busy.includes(m.from.email.toLowerCase())}
+      onClick={() => {
+        close();
+        if (on) removeFromReading(m.from.email, name);
+        else addToReading(m.from.email, name);
+      }}
+    >
+      <CIcon name="reading" size={16} />
+      {on ? t('reading.inReading') : t('reading.add')}
+      {on && <Icon name="tick" size={14} style={{ marginLeft: 'auto', color: 'var(--accent)' }} />}
+    </button>
+  );
+}
+
 function Message({ m, me, defaultOpen }: { m: ParsedMessage; me: string; defaultOpen: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
   const [details, setDetails] = useState(false);
   const files = m.attachments.filter((a) => !a.inline && a.mimeType !== 'text/calendar');
   const meLc = me.toLowerCase();
+  const fromMe = m.from.email.toLowerCase() === meLc;
   const toNames = [...m.to, ...m.cc].map((a) => (a.email.toLowerCase() === meLc ? t('list.me') : displayName(a)));
   if (!open) {
     return (
@@ -412,6 +438,7 @@ function Message({ m, me, defaultOpen }: { m: ParsedMessage; me: string; default
                 {m.listUnsubscribe && (
                   <button class="mi mi-phone" onClick={() => { close(); unsubscribe(m); }}><Icon name="logout" size={16} />{t('act.unsubscribe')}</button>
                 )}
+                {!fromMe && <ReadingItem m={m} close={close} />}
                 <button class="mi" onClick={() => { close(); showOriginal(m.id); }}><Icon name="file" size={16} />{t('act.original')}</button>
               </>
             )}

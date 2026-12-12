@@ -121,6 +121,10 @@ return [
     'setAsideLabel' => 'Set aside',
     'actionLabel' => 'Action required',
 
+    // Gmail label for the Reading feed (newsletters you chose). Maillo creates it, with one Gmail
+    // filter per sender, the first time you add a newsletter. Rename it here if you rename it in Gmail.
+    'readingLabel' => 'Reading',
+
     // Links used by the app switcher and side panels.
     'links' => [
         'chat' => 'https://mail.google.com/chat/',
