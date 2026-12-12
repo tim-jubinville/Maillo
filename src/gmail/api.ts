@@ -27,6 +27,9 @@ import type {
 
 const GMAIL = 'https://gmail.googleapis.com/gmail/v1/users/me';
 const META_HEADERS = ['From', 'To', 'Subject', 'Date', 'Content-Type'];
+// A message's parts down to five levels, without their bodies: enough to list its files.
+const PART = 'partId,mimeType,filename,headers,body(attachmentId,size)';
+const PARTS_FIELDS = `id,threadId,labelIds,internalDate,payload(${[1, 2, 3, 4].reduce((f) => `${PART},parts(${f})`, PART)})`;
 
 export class ApiError extends Error {
   constructor(public status: number, message: string) {
@@ -76,6 +79,7 @@ function unitsFor(url: string, method: string): number {
   if (path.startsWith('/labels') || path.startsWith('/settings') || path === '/profile') return 1;
   if (/\/(send)$/.test(path)) return 100;
   if (/\/attachments\//.test(path)) return 5;
+  if (/^\/messages(\/[^/?]+)?(\?|$)/.test(path) && method === 'GET') return 5;
   return 10;
 }
 
@@ -603,6 +607,12 @@ export const gmailBackend: MailBackend = {
   // Big files on a slow connection take a while: a longer limit than other reads.
   getAttachment: async (mid, aid) =>
     (await request<{ data: string }>(GMAIL + `/messages/${encodeURIComponent(mid)}/attachments/${encodeURIComponent(aid)}`, { timeout: 180_000 })).data,
+  listFileMessages: async (q, pageToken) => {
+    const list = await get<{ messages?: { id: string }[]; nextPageToken?: string }>('/messages', { q, pageToken, maxResults: 40 });
+    const ids = (list.messages ?? []).map((m) => m.id);
+    const got = await batchGet<GMessage>(ids.map((id) => `/messages/${encodeURIComponent(id)}${qs({ format: 'full', fields: PARTS_FIELDS })}`));
+    return { messages: got.filter((m): m is GMessage => !!m), nextPageToken: list.nextPageToken };
+  },
   getRawMessage: async (mid) => (await get<GMessage>(`/messages/${encodeURIComponent(mid)}`, { format: 'raw' })).raw ?? '',
   send: (raw, threadId) => (big(raw) ? upload<GMessage>('POST', '/messages/send', { threadId }, raw, 100) : post<GMessage>('/messages/send', { raw, threadId })),
   listDrafts: async () => {

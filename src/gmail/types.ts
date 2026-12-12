@@ -269,6 +269,8 @@ export interface MailBackend {
   trashThread(id: string): Promise<void>;
   untrashThread(id: string): Promise<void>;
   getAttachment(messageId: string, attachmentId: string): Promise<string>;
+  /** Messages matching a search, newest first, with headers and part structure only (no bodies): for the Attachments page. */
+  listFileMessages(q: string, pageToken?: string): Promise<{ messages: GMessage[]; nextPageToken?: string }>;
   getRawMessage(messageId: string): Promise<string>;
   send(raw: string, threadId?: string): Promise<GMessage>;
   listDrafts(): Promise<GDraft[]>;
