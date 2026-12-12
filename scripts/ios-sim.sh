@@ -13,7 +13,7 @@ mkdir -p "$OUT"
 # The copy is removed at the end, so a later npm run ios doesn't build the demo by surprise.
 if [ ! -f config.native.js ]; then
   trap 'rm -f config.native.js' EXIT
-  awk '{ print } /^  appName: /{ print "  demo: true," }' config.native.example.js > config.native.js
+  awk '{ print } /^  appName: /{ print "  demo: true,"; print "  nativeMenus: true," }' config.native.example.js > config.native.js
   grep -q "demo: true" config.native.js || { echo "Could not turn on demo mode in config.native.js"; exit 1; }
 fi
 
