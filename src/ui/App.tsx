@@ -6,7 +6,7 @@ import { getPrefs, setPrefs } from '../prefs';
 import { go, listHash, type Folder, type MailRoute } from '../route';
 import { actions, dismissToast, openCompose, pileLabelIds, setState, signInClick, signOutClick, useApp, type AppState } from '../store';
 import { Brand, Menu, Photo, Seg } from './common';
-import { dropZone, endDrag, startLabelDrag } from '../dnd';
+import { drawerEdge, dropZone, endDrag, startLabelDrag } from '../dnd';
 import { Compose } from './Compose';
 import { composeInWindow, PopoutWindow } from './Popout';
 import { SearchBox } from './SearchBox';
@@ -60,6 +60,7 @@ export function App() {
       <div class="main">
         <Rail s={s} />
         <div class={`overlay-sidebar ${s.sidebarOpen ? 'open' : ''}`} onClick={() => setState({ sidebarOpen: false })} />
+        {s.dragging === 'threads' && !s.sidebarOpen && layout() !== 'desktop' && <div class="drag-edge" aria-hidden="true" {...drawerEdge()} />}
         {s.route.view === 'settings' ? (
           <div class="card glass settings-card">
             <Settings s={s} section={s.route.section} index={!!s.route.index} />

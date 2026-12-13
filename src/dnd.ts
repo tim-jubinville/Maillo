@@ -1,5 +1,5 @@
 import { t } from './i18n';
-import { setState } from './store';
+import { getState, setState } from './store';
 
 // Custom types so drops only react to drags that started inside Maillo.
 const THREADS = 'application/x-maillo-threads';
@@ -33,8 +33,43 @@ export function startLabelDrag(e: DragEvent, labelId: string, name: string) {
   setTimeout(() => setState({ dragging: 'label' }), 0);
 }
 
+// The mailbox drawer (phones and tablets) opened by dragging to the screen's edge, to close again after the drop.
+let drawerByDrag = false;
+let edgeTimer: number | undefined;
+
 export function endDrag() {
-  setState({ dragging: undefined });
+  clearTimeout(edgeTimer);
+  if (drawerByDrag) {
+    drawerByDrag = false;
+    setState({ dragging: undefined, sidebarOpen: false });
+  } else setState({ dragging: undefined });
+}
+
+/**
+ * Props for the strip along the left edge shown while dragging conversations where the mailboxes are in a
+ * drawer (an iPad, a narrow window): holding the drag there a moment opens the drawer, so its folders and labels
+ * can take the drop, as a folder springs open in Finder.
+ */
+export function drawerEdge() {
+  return {
+    onDragEnter: (e: DragEvent) => {
+      if (!e.dataTransfer?.types.includes(THREADS)) return;
+      clearTimeout(edgeTimer);
+      edgeTimer = window.setTimeout(() => {
+        if (getState().dragging !== 'threads' || getState().sidebarOpen) return;
+        drawerByDrag = true;
+        setState({ sidebarOpen: true });
+      }, 350);
+    },
+    onDragOver: (e: DragEvent) => {
+      if (e.dataTransfer?.types.includes(THREADS)) e.preventDefault();
+    },
+    onDragLeave: () => clearTimeout(edgeTimer),
+    onDrop: (e: DragEvent) => {
+      e.preventDefault();
+      endDrag();
+    }
+  };
 }
 
 /**
