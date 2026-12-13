@@ -1,7 +1,8 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { useNarrow } from '../mobile';
 import { t, type StringKey } from '../i18n';
-import { labelColor, labelDisplayName, listDate, nudgeDays, SYSTEM_LABELS, type ThreadRow } from '../model';
+import { labelColor, labelDisplayName, listDate, SYSTEM_LABELS, type ThreadRow } from '../model';
+import { dismissNudgeUndo, onHome, rowNudge } from '../home';
 import { getPrefs } from '../prefs';
 import { dropZone, endDrag, startThreadDrag } from '../dnd';
 import { CATEGORIES, go, listHash, type MailRoute } from '../route';
@@ -57,6 +58,9 @@ export function ThreadList({ s, route, split }: { s: AppState; route: MailRoute;
     slide.current = catIndex >= 0 && lastCat.current >= 0 ? (catIndex > lastCat.current ? 'from-right' : 'from-left') : '';
     lastCat.current = catIndex;
   }
+  // Reminders dismissed here or on another device.
+  const [, bumpNudges] = useState(0);
+  useEffect(() => onHome((why) => why !== 'ai' && bumpNudges((n) => n + 1)), []);
   const rowsKey = `${s.list.key}|${s.list.loading && !rows.length ? 'loading' : 'ready'}`;
   const scroller = useRef<HTMLDivElement>(null);
   // Rows that stay rendered even off screen: keyboard focus, the open one, and the one being dragged.
@@ -210,7 +214,7 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
   const who = sentView && r.lastFromMe
     ? `${t('compose.to')}: ${r.recipients.map((a) => a.name || a.email).join(', ')}`
     : r.senders.slice(-3).map((x) => x.name).join(', ');
-  const nudge = nudgeDays(r, route.folder);
+  const nudge = rowNudge(r, route.folder);
   const hasNote = !!s.notes[r.id];
   const pile = pileOf(r.labelIds);
   const canAside = !r.labelIds.includes('SPAM') && !r.labelIds.includes('TRASH') && !(r.hasDraft && r.count <= 1 && !r.labelIds.includes('INBOX'));
@@ -274,7 +278,7 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
               <span class="row-subject">{r.subject || t('list.noSubject')}</span>
               {r.snippet && <span class="row-snippet"> — {r.snippet}</span>}
             </span>
-            {nudge > 0 && <span class="nudge">{t('list.nudge', { n: nudge })}</span>}
+            {nudge > 0 && <Nudge r={r} days={nudge} />}
             {hasNote && (
               <span class="row-note" role="img" aria-label={t('note.has')} title={s.notes[r.id].text}><CIcon name="note" size={15} /></span>
             )}
@@ -309,13 +313,14 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
               {r.attachment && (
                 <span class="att" role="img" aria-label={t('read.attachments', { n: 1 })}><Icon name="clip" size={12} /></span>
               )}
-              {nudge > 0 && <span class="nudge">{t('list.nudge', { n: nudge })}</span>}
+              {nudge > 0 && <Nudge r={r} days={nudge} />}
             </span>
           )}
         </span>
         </>)}
       </button>
       <span class="row-acts">
+        {nudge > 0 && <RowAct label={t('list.nudgeDismiss')} glyph="bellOff" run={() => dismissNudgeUndo(r)} />}
         {r.labelIds.includes('INBOX') && <RowAct label={t('act.archive')} icon="archive" run={() => actions.archive([r.id])} />}
         {!r.labelIds.includes('TRASH') && <RowAct label={t('act.delete')} icon="trash" run={() => actions.trash([r.id])} />}
         <RowAct label={r.unread ? t('act.markRead') : t('act.markUnread')} icon={r.unread ? 'read' : 'unread'} run={() => actions.read([r.id], r.unread)} />
@@ -424,7 +429,32 @@ function ListRibbon({ s, route, sel, all, title, range, joined }: { s: AppState;
   );
 }
 
-function RowAct({ label, icon, run, pressed }: { label: string; icon: ColorIconName; run: () => void; pressed?: boolean }) {
+/**
+ * "Received 3 days ago. Reply?", with a ✕ that dismisses it. It sits inside the row's button, so the ✕ can't be
+ * a button of its own: keyboards and screen readers dismiss it from the row's actions (and the iOS app's menu).
+ */
+function Nudge({ r, days }: { r: ThreadRow; days: number }) {
+  const label = t('list.nudgeDismiss');
+  return (
+    <span class="nudge">
+      {t('list.nudge', { n: days })}
+      <span
+        class="nudge-x"
+        title={label}
+        aria-hidden="true"
+        onClick={(e) => {
+          e.stopPropagation();
+          e.preventDefault();
+          dismissNudgeUndo(r);
+        }}
+      >
+        <Icon name="x" size={12} />
+      </span>
+    </span>
+  );
+}
+
+function RowAct({ label, icon, glyph, run, pressed }: { label: string; icon?: ColorIconName; glyph?: string; run: () => void; pressed?: boolean }) {
   return (
     <button
       class={`row-act ${pressed ? 'pressed' : ''}`}
@@ -437,7 +467,7 @@ function RowAct({ label, icon, run, pressed }: { label: string; icon: ColorIconN
         run();
       }}
     >
-      <CIcon name={icon} size={17} />
+      {icon ? <CIcon name={icon} size={17} /> : <Icon name={glyph ?? ''} size={17} />}
     </button>
   );
 }

@@ -222,6 +222,11 @@ export interface HomeFile {
   recap?: { text: string; at: number; keys: string[]; lang: string };
   /** "Waiting on others" entries the user took off (answered elsewhere), by the same kind of key, with when. */
   dismissed?: Record<string, number>;
+  /**
+   * Inbox reminders ("Received 3 days ago. Reply?") the user dismissed, keyed by conversation id and newest
+   * message time, with when (negative: the dismissal was undone). A new message makes a new key.
+   */
+  nudges?: Record<string, number>;
 }
 
 /** Settings shared between devices (a hidden file in Drive's app folder). */

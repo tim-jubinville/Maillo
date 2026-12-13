@@ -7,6 +7,7 @@ import { t, type StringKey } from './i18n';
 import { CATEGORY_LABEL, labelColor, SYSTEM_LABELS, type ThreadRow } from './model';
 import type { NativeMenuItem } from './native';
 import { getPrefs } from './prefs';
+import { dismissNudgeUndo, rowNudge } from './home';
 import { CATEGORIES } from './route';
 import { actions, getState, pileOf, PILES, toggleSelect } from './store';
 
@@ -58,6 +59,10 @@ export function rowMenu(r: ThreadRow): Item[] {
       ? { id: 'unstar', title: t('list.unstar'), symbol: 'star.slash', run: () => actions.star(id, false) }
       : { id: 'star', title: t('list.star'), symbol: 'star', run: () => actions.star(id, true) }
   );
+
+  const route = getState().route;
+  if (route.view === 'mail' && rowNudge(r, route.folder) > 0)
+    acts.push({ id: 'nudge-dismiss', title: t('list.nudgeDismiss'), symbol: 'bell.slash', run: () => dismissNudgeUndo(r) });
 
   const piles: Item[] = [];
   if (!inTrash && !inSpam) {
