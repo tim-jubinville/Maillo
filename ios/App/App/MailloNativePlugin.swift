@@ -284,11 +284,11 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
             let bar = self.toolbar ?? self.makeToolbar(in: view)
             let appearing = self.barId == nil
             self.barId = id
-            var buttons: [UIBarButtonItem] = []
-            for (i, item) in items.enumerated() {
-                if i > 0 { buttons.append(.flexibleSpace()) }
-                buttons.append(self.barButton(item, bar: id))
-            }
+            // No spaces between the buttons: on iOS 26 and later, adjacent items share one Liquid Glass background,
+            // so the actions read as a single toolbar instead of a row of separate round buttons.
+            var buttons: [UIBarButtonItem] = [.flexibleSpace()]
+            buttons.append(contentsOf: items.map { self.barButton($0, bar: id) })
+            buttons.append(.flexibleSpace())
             bar.setItems(buttons, animated: !appearing)
             view.layoutIfNeeded()
             if appearing {

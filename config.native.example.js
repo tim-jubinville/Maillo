@@ -24,6 +24,7 @@ window.MAILLO_CONFIG = {
   // Move to, Label as, delete) with the row lifted, instead of selecting it. "Select" is the menu's first item.
   nativeMenus: false,
   // Experimental. On iPhone, the buttons under an open conversation and the actions for selected conversations
-  // become a real iOS toolbar (Liquid Glass): the four most used actions, with the rest, Move to and Label as in "…".
+  // become one real iOS toolbar (Liquid Glass): the four most used actions, with the rest, Move to and Label as in "…".
+  // The bar at the top (Inbox, or Back and newer/older) goes full width and stays put.
   nativeBars: false
 };

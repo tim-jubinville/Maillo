@@ -1305,6 +1305,7 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
 
 /* Phones: thumb-first reading, gestures and space-saving header. */
 .read-back, .read-pager, .ptr, .d-short, .mi.mi-phone { display: none; }
+.read-top { display: contents; }
 .readinner.enter-next { animation: read-in 220ms ease-out; --read-from: 28px; }
 .readinner.enter-prev { animation: read-in 220ms ease-out; --read-from: -28px; }
 @keyframes read-in { from { opacity: 0; transform: translateX(var(--read-from)); } }
@@ -1928,3 +1929,24 @@ a.hline:hover b { text-decoration: underline; }
 :root.native-bar .toasts { bottom: calc(var(--native-bar-h, 90px) + 10px); }
 :root.native-bar .app .rows { padding-bottom: calc(var(--native-bar-h, 90px) + 12px); }
 :root.native-bar .compose-fab, :root.native-bar .pile-wrap { display: none; }
+
+/* With nativeBars, phones also get one full-width bar at the top that never moves: the list's ribbon (Inbox, select,
+   refresh, pages) on the list, and Back plus newer/older in a conversation. The header stays put too. */
+@media (max-width: 700px) {
+  :root.native-ui .app.head-hidden .header { margin-top: 0; opacity: 1; pointer-events: auto; }
+  :root.native-ui .list-ribbon.inline {
+    margin: 0; border-radius: 0; border-left: 0; border-right: 0; border-top: 0;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  }
+  [data-mode='dark']:root.native-ui .list-ribbon.inline { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06); }
+  :root.native-ui .read-top {
+    display: flex; align-items: center; position: absolute; top: 0; left: 0; right: 0; z-index: 6;
+    height: var(--head-h, 52px); padding: 0 6px; gap: 4px;
+    background: var(--ribbon-bg), var(--surface); border-bottom: 1px solid var(--edge);
+  }
+  :root.native-ui .read-top .read-back, :root.native-ui .read-top .read-pager {
+    position: static; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none;
+  }
+  :root.native-ui .read-top .read-pager { margin-left: auto; padding: 0; }
+  :root.native-ui .app .readscroll { padding-top: calc(var(--head-h, 52px) + 14px); }
+}

@@ -17,6 +17,8 @@ let shown: { id: string; json: string } | null = null;
 const wanted = new Map<string, Item[]>();
 
 if (__NATIVE_BUILD__ && config.nativeBars) {
+  // Phones get a fixed, full-width top bar to go with the native toolbar (styles.css, :root.native-ui).
+  document.documentElement.classList.add('native-ui');
   import('./native')
     .then((m) => {
       native = m;
@@ -104,7 +106,7 @@ export function nativeBarItems(items: BarItem[], ids: string[], labelIds: string
   const rest = usable.filter((b) => !top.has(b.id)).map(toItem);
   const more: Item[] = [...rest];
   if (extras.length) more.push({ id: 'extras', title: '', inline: true, children: extras });
-  if (more.length) buttons.push({ id: 'more', title: t('act.more'), symbol: 'ellipsis.circle', children: more });
+  if (more.length) buttons.push({ id: 'more', title: t('act.more'), symbol: 'ellipsis', children: more });
   return buttons;
 }
 
