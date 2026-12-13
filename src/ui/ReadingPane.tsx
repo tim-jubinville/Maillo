@@ -202,6 +202,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
       />
 
       </Ribbon>
+      <div class="read-top">
       {showBack && (
         <button class="read-back" aria-label={t('act.back')} title={t('act.back')} onClick={closeThread}><Icon name="arrowLeft" /></button>
       )}
@@ -211,6 +212,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
           <button class="ib" aria-label={t('list.older')} title={t('list.older')} disabled={idx >= ids.length - 1} onClick={() => go(threadHash(route, ids[idx + 1]))}><Icon name="chevRight" /></button>
         </div>
       )}
+      </div>
 
       <div class="readscroll" ref={scroller}>
         {o.loading ? (
