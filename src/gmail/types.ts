@@ -190,6 +190,22 @@ export interface StickiesFile {
   deleted: Record<string, number>;
 }
 
+/** A snippet (saved reply): plain text inserted into a message by typing ";" and its name. */
+export interface Snippet {
+  id: string;
+  name: string;
+  text: string;
+  created: number;
+  updated: number;
+}
+
+/** The snippets file in Drive's app folder, kept like the stickies file. */
+export interface SnippetsFile {
+  version: 1;
+  snippets: Snippet[];
+  deleted: Record<string, number>;
+}
+
 export interface ThreadNote {
   text: string;
   updated: number;
@@ -300,6 +316,8 @@ export interface MailBackend {
   completeTask(id: string, done: boolean): Promise<void>;
   loadStickies(): Promise<StickiesFile | null>;
   saveStickies(file: StickiesFile): Promise<void>;
+  loadSnippets(): Promise<SnippetsFile | null>;
+  saveSnippets(file: SnippetsFile): Promise<void>;
   loadHome(): Promise<HomeFile | null>;
   saveHome(data: HomeFile): Promise<void>;
   loadSettings(): Promise<SyncedSettings | null>;

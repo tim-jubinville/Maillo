@@ -26,6 +26,8 @@ import { SignatureEditor } from './SignatureEditor';
 import { DiagnosticsButton } from './Diagnostics';
 import { KeyList } from './Keys';
 import { addToReading, removeFromReading, useReading } from '../reading';
+import { addSnippet, flushSnippets, onSnippets, pullSnippets, removeSnippet, restoreSnippet, snippetsState, updateSnippet } from '../snippets';
+import type { Snippet } from '../gmail/types';
 
 declare const __APP_VERSION__: string;
 
@@ -39,6 +41,7 @@ const ICONS: Record<SettingsSection, [string, string]> = {
   app: ['device', 'var(--c-inbox)'],
   labels: ['tag', 'var(--c-drafts)'],
   filters: ['filter', 'var(--c-sent)'],
+  snippets: ['snippet', 'var(--c-snooze)'],
   reading: ['list', 'var(--c-snooze)'],
   accounts: ['user', 'var(--c-snooze)'],
   vacation: ['sun', 'var(--c-important)'],
@@ -56,12 +59,12 @@ function errMsg(e: unknown) {
 /** On phones the sections are listed in these groups, like the system's Settings app; wider screens show one list. */
 const GROUPS: SettingsSection[][] = [
   ['general', 'appearance', 'notifications', 'app'],
-  ['labels', 'filters', 'reading', 'accounts', 'vacation', 'forwarding'],
+  ['labels', 'filters', 'snippets', 'reading', 'accounts', 'vacation', 'forwarding'],
   ['shortcuts', 'updates', 'ai', 'about']
 ];
 
 export function Settings({ s, section, index }: { s: AppState; section: SettingsSection; index?: boolean }) {
-  const shown = (id: SettingsSection) => (id !== 'ai' || config.features.ai) && !(isNative && NOT_IN_APP.includes(id));
+  const shown = (id: SettingsSection) => (id !== 'ai' || config.features.ai) && (id !== 'snippets' || config.features.snippets || config.demo) && !(isNative && NOT_IN_APP.includes(id));
   return (
     <div class="settings">
       {/* Phones: #/settings is the list of sections, and each section opens on its own page with a way back to it. */}
@@ -96,6 +99,7 @@ export function Settings({ s, section, index }: { s: AppState; section: Settings
           {section === 'app' && <InstallApp />}
           {section === 'labels' && <Labels s={s} />}
           {section === 'filters' && <Filters s={s} />}
+          {section === 'snippets' && <SnippetSettings />}
           {section === 'reading' && <ReadingSettings />}
           {section === 'accounts' && (
             <>
@@ -397,6 +401,120 @@ function ReadingSettings() {
         </ul>
       )}
     </Section>
+  );
+}
+
+function SnippetSettings() {
+  const [st, setSt] = useState(snippetsState());
+  // The snippet being edited: an id, 'new', or none.
+  const [editing, setEditing] = useState<string | null>(null);
+  const on = config.features.snippets || config.demo;
+  useEffect(() => {
+    const off = onSnippets(() => setSt(snippetsState()));
+    pullSnippets(true);
+    return () => {
+      off();
+      flushSnippets();
+    };
+  }, []);
+  if (!on) {
+    return (
+      <Section title={t('settings.snippets')}>
+        <p class="reading-note">{t('snippets.off')}</p>
+      </Section>
+    );
+  }
+  const list = st.items ?? [];
+  const del = (s: Snippet) => {
+    removeSnippet(s.id);
+    toast(t('snippets.deleted', { name: s.name }), { action: { label: t('toast.undo'), run: () => restoreSnippet(s) } });
+  };
+  return (
+    <Section
+      title={t('settings.snippets')}
+      note={t('snippets.settingsNote')}
+      actions={<button class="btn primary sm" onClick={() => setEditing(editing === 'new' ? null : 'new')} aria-expanded={editing === 'new'}><Icon name="plus" size={16} />{t('snippets.new')}</button>}
+    >
+      {editing === 'new' && (
+        <SnippetForm
+          onSave={(name, text) => {
+            addSnippet(name, text);
+            setEditing(null);
+          }}
+          onCancel={() => setEditing(null)}
+        />
+      )}
+      {!st.items && !st.error ? (
+        <p class="reading-note">{t('misc.loading')}</p>
+      ) : st.error ? (
+        <p class="reading-note">
+          {t('snippets.failed')} <button class="btn sm" onClick={() => pullSnippets(true)}>{t('list.retry')}</button>
+        </p>
+      ) : !list.length ? (
+        editing !== 'new' && <p class="reading-note">{t('snippets.noneSettings')}</p>
+      ) : (
+        <ul class="snip-rows">
+          {list.map((s) =>
+            editing === s.id ? (
+              <li class="editing">
+                <SnippetForm
+                  snippet={s}
+                  onSave={(name, text) => {
+                    updateSnippet(s.id, { name, text });
+                    setEditing(null);
+                  }}
+                  onCancel={() => setEditing(null)}
+                />
+              </li>
+            ) : (
+              <li>
+                <div class="snip-row-t">
+                  <b class="ell">{s.name}</b>
+                  <span class="snip-prev">{s.text.replace(/\s*\n\s*/g, ' ')}</span>
+                </div>
+                <span class="snip-row-acts">
+                  <button class="btn sm" aria-label={t('snippets.editNamed', { name: s.name })} onClick={() => setEditing(s.id)}>{t('snippets.edit')}</button>
+                  <button class="ib" style={{ color: 'var(--c-trash)' }} aria-label={t('snippets.deleteNamed', { name: s.name })} title={t('settings.delete')} onClick={() => del(s)}>
+                    <Icon name="trash" />
+                  </button>
+                </span>
+              </li>
+            )
+          )}
+        </ul>
+      )}
+    </Section>
+  );
+}
+
+function SnippetForm({ snippet, onSave, onCancel }: { snippet?: Snippet; onSave: (name: string, text: string) => void; onCancel: () => void }) {
+  const [name, setName] = useState(snippet?.name ?? '');
+  const [text, setText] = useState(snippet?.text ?? '');
+  const id = snippet?.id ?? 'new';
+  const ok = name.trim() && text.trim();
+  return (
+    <form
+      class="snip-edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (ok) onSave(name.trim(), text);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          onCancel();
+        }
+      }}
+    >
+      <label for={`snip-name-${id}`}>{t('snippets.name')}</label>
+      <input id={`snip-name-${id}`} class="input" value={name} maxLength={80} autoFocus placeholder={t('snippets.namePlaceholder')} onInput={(e) => setName((e.target as HTMLInputElement).value)} />
+      <label for={`snip-text-${id}`}>{t('snippets.text')}</label>
+      <textarea id={`snip-text-${id}`} class="input textarea" rows={5} value={text} placeholder={t('snippets.textPlaceholder')} onInput={(e) => setText((e.target as HTMLTextAreaElement).value)} />
+      <div class="snip-form-acts">
+        <button type="button" class="btn sm" onClick={onCancel}>{t('settings.cancel')}</button>
+        <button type="submit" class="btn primary sm" disabled={!ok}>{t('settings.save')}</button>
+      </div>
+    </form>
   );
 }
 

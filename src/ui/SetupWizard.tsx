@@ -21,6 +21,7 @@ const FEATURES = [
   { key: 'tasks', api: 'tasks.googleapis.com' },
   { key: 'contactPhotos', api: 'people.googleapis.com' },
   { key: 'stickies', api: 'drive.googleapis.com' },
+  { key: 'snippets', api: 'drive.googleapis.com' },
   { key: 'syncSettings', api: 'drive.googleapis.com' }
 ] as const;
 
@@ -77,7 +78,7 @@ export function SetupWizard({ onCancel }: { onCancel: () => void }) {
   const [accounts, setAccounts] = useState('');
   const [domains, setDomains] = useState('');
   const [language, setLanguage] = useState<'auto' | 'en' | 'fr'>('auto');
-  const [features, setFeatures] = useState<Record<FeatureKey, boolean>>({ calendar: false, tasks: false, contactPhotos: false, stickies: false, syncSettings: false });
+  const [features, setFeatures] = useState<Record<FeatureKey, boolean>>({ calendar: false, tasks: false, contactPhotos: false, stickies: false, snippets: false, syncSettings: false });
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

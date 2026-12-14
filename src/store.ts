@@ -22,6 +22,7 @@ import type { DragKind } from './dnd';
 import { haptic } from './haptics';
 import { isNarrow, justSwipedBack, paneMode } from './mobile';
 import { startStickies } from './stickies';
+import { startSnippets } from './snippets';
 import { startSync } from './sync';
 import { clearCache, deviceCacheOn, getThread as cachedThread, openCache, putThread, saveMeta, saveRows, type ListSnap, type Warm } from './cache';
 import { checkForUpdate } from './updates';
@@ -541,6 +542,7 @@ async function start() {
     loadNotes();
     startSync(api);
     startStickies(api);
+    startSnippets(api);
     watchForUpdates();
     // With the kept list on screen, refresh it quietly instead of showing a spinner.
     await loadList(true, warm && state.list.key === listHash(state.route as MailRoute));

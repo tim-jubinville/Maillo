@@ -11,6 +11,7 @@ import type {
   HomeFile,
   MailBackend,
   NotesMap,
+  SnippetsFile,
   StickiesFile,
   SyncedSettings,
   TaskItem
@@ -276,6 +277,17 @@ let demoStickies: StickiesFile = {
   ]
 };
 
+let demoSnippets: SnippetsFile = {
+  version: 1,
+  deleted: {},
+  snippets: [
+    { id: 'demo-s1', name: 'Thanks, will review', created: now - 3 * D, updated: now - 3 * D, text: 'Thanks for sending this over! I’ll take a look and get back to you by end of week.' },
+    { id: 'demo-s2', name: 'Meeting times', created: now - 5 * D, updated: now - 5 * D, text: 'Happy to meet. Any of these work for me:\n- Tuesday, 10:00–11:00\n- Wednesday, 14:00–15:00\n- Thursday, 9:30–10:30\n\nPick whichever suits you best.' },
+    { id: 'demo-s3', name: 'Out of office', created: now - 9 * D, updated: now - 9 * D, text: 'I’m away until Monday with limited access to email. For anything urgent, please reach Marcus at marcus@example.com.' },
+    { id: 'demo-s4', name: 'Address', created: now - 20 * D, updated: now - 20 * D, text: '123 Example Street\nSuite 400\nSpringfield' }
+  ]
+};
+
 function bump(t: GThread) {
   t.historyId = String(Number(t.historyId ?? '1') + 1);
   demoHistory++;
@@ -515,6 +527,11 @@ export const demoBackend: MailBackend = {
   loadStickies: () => wait(structuredClone(demoStickies)),
   saveStickies: (f) => {
     demoStickies = structuredClone(f);
+    return wait(undefined);
+  },
+  loadSnippets: () => wait(structuredClone(demoSnippets)),
+  saveSnippets: (f) => {
+    demoSnippets = structuredClone(f);
     return wait(undefined);
   },
   loadHome: () => wait(demoHome && structuredClone(demoHome)),

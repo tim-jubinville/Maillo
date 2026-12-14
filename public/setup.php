@@ -24,7 +24,7 @@ const TRIES_FILE = '.maillo-setup-tries.json';
 const MAX_TRIES = 5;
 const LOCK_SECONDS = 900;
 // What the setup screen can switch on. Others (AI, push) need more than a form: see INSTALL.md.
-const SETUP_FEATURES = ['calendar', 'tasks', 'contactPhotos', 'stickies', 'syncSettings', 'staySignedIn'];
+const SETUP_FEATURES = ['calendar', 'tasks', 'contactPhotos', 'stickies', 'snippets', 'syncSettings', 'staySignedIn'];
 
 $root = __DIR__;
 

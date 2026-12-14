@@ -58,6 +58,7 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 **Writing**
 - Quick reply box at the bottom of every conversation, with a button to open the full reply
 - Optional: Stickies side panel: colourful Markdown notes with tickable to-dos, synced through a hidden file in Google Drive
+- Optional: snippets (saved replies): type `;` in a message to pick one from a filterable list; create, edit and delete them in Settings → Snippets or save the message you're writing as one. Synced through Google Drive like Stickies
 - Friendly empty states in the Calendar, Tasks, Stickies and Contacts panels
 - Optional: stay signed in on each device (refresh token kept encrypted on your server by `session.php`) instead of a new Google sign-in every hour
 - Optional: the same settings on all your devices, synced through a hidden file in Google Drive
@@ -122,7 +123,7 @@ Installs made before 0.6.9 use `config.js`, which Maillo no longer reads: move y
 
 ### iPhone app (experimental)
 
-An iOS build wrapped with Capacitor, for installing on your own iPhone through TestFlight. It signs in through the iOS sign-in sheet and keeps the refresh token in the Keychain. Home, haptics, Stickies, AI through your install's `ai.php`, and notifications with an unread badge through your install's `push.php` and Apple (APNs). See [docs/IOS.md](docs/IOS.md).
+An iOS build wrapped with Capacitor, for installing on your own iPhone through TestFlight. It signs in through the iOS sign-in sheet and keeps the refresh token in the Keychain. Home, haptics, Stickies, snippets, AI through your install's `ai.php`, and notifications with an unread badge through your install's `push.php` and Apple (APNs). See [docs/IOS.md](docs/IOS.md).
 
 ## Try it without Google
 

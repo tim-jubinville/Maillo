@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fileToBase64, holdQuotedImages, htmlToText, parseAddressList, type Address } from '../gmail/mime';
 import { SEND_COMMAND_EVENT } from '../commands';
-import { isNative } from '../config';
+import { config, isNative } from '../config';
 import { getPrefs } from '../prefs';
 import { t, type StringKey } from '../i18n';
 import { sizeLabel } from '../model';
@@ -15,6 +15,7 @@ import { lazy } from './lazy';
 import { popInCompose, popOutCompose } from './Popout';
 import { Avatar } from './common';
 import { Icon } from './Icon';
+import { useSnippetPicker } from './SnippetPicker';
 
 const EMAIL = /^[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+$/;
 
@@ -122,6 +123,9 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
     return () => window.removeEventListener(SEND_COMMAND_EVENT, on);
   }, []);
 
+  const snippetsOn = config.features.snippets || config.demo;
+  const snip = useSnippetPicker(editor, () => syncHtml());
+
   const onKey = (e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault();
@@ -209,7 +213,14 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
           aria-multiline="true"
           aria-label={t('compose.body')}
           spellcheck
-          onInput={() => syncHtml()}
+          onInput={() => {
+            syncHtml();
+            if (snippetsOn) snip.onInput();
+          }}
+          onKeyDown={snippetsOn ? snip.onKeyDown : undefined}
+          onKeyUp={snippetsOn ? snip.remember : undefined}
+          onMouseUp={snippetsOn ? snip.remember : undefined}
+          onBlur={snippetsOn ? snip.onBlur : undefined}
           onPaste={(e) => {
             const html = e.clipboardData?.getData('text/html');
             if (!html) return;
@@ -255,6 +266,8 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
             onClose={() => setAi(null)}
           />
         )}
+
+        {snippetsOn && snip.picker}
 
         {fmt && (
           <div class="fmtbar" role="toolbar" aria-label="Formatting">
@@ -313,6 +326,19 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
               onClick={() => exec('insertHTML', `<div class="mm-signature">${signatureBlock(DOMPurify.sanitize(s.sendAs.find((x) => x.sendAsEmail === c.from)!.signature!))}</div>`)}
             >
               <Icon name="signature" />
+            </button>
+          )}
+          {snippetsOn && (
+            <button
+              class="ib"
+              style={{ color: 'var(--c-snooze)' }}
+              aria-label={t('snippets.insert')}
+              title={t('snippets.insertHint')}
+              aria-expanded={snip.isOpen}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={snip.toggle}
+            >
+              <Icon name="snippet" />
             </button>
           )}
           {aiActionsOn() && (

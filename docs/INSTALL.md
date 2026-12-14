@@ -22,7 +22,7 @@ The setup takes about 20 minutes. There are two ways to do it:
 
    <img src="img/setup-client-id.webp" alt="The Client ID step: create a client, copy the address, paste the Client ID" width="465">
 
-4. Choose who can sign in and any extras (Calendar, Tasks, contact photos, Stickies, settings sync), each with a link to turn on its Google API.
+4. Choose who can sign in and any extras (Calendar, Tasks, contact photos, Stickies, snippets, settings sync), each with a link to turn on its Google API.
 5. **Confirm it's your server.** Open `maillo-setup-code.php` in your hosting file manager, next to `index.html`, and type the code written in it. This stops anyone else from setting up your install before you do. Five wrong codes lock setup for 15 minutes.
 
    <img src="img/setup-code.webp" alt="The last step: type the setup code from maillo-setup-code.php" width="465">
@@ -41,7 +41,7 @@ Setup from the browser only works while `maillo-config.php` has no Client ID or 
    - **Gmail API** (required)
    - **Google Calendar API** (only if you turn on the calendar panel)
    - **Google Tasks API** (only if you turn on the tasks panel)
-   - **Google Drive API** (only if you turn on private notes, settings sync or Stickies)
+   - **Google Drive API** (only if you turn on private notes, settings sync, Stickies or snippets)
    - **People API** (only if you turn on contact photos)
    - **Generative Language API** (only if you turn on AI with Gemini; see "Optional: AI with Claude or Gemini" below)
 
@@ -67,7 +67,7 @@ Go to **APIs & Services → OAuth consent screen** (called **Google Auth Platfor
 | `https://www.googleapis.com/auth/calendar.calendarlist.readonly` | Optional: your calendar's colour, for events without their own colour |
 | `https://www.googleapis.com/auth/calendar.calendars.readonly` | Optional: your calendar's colour labels, so events show the colours you picked in Google Calendar |
 | `https://www.googleapis.com/auth/tasks` | Optional: Tasks panel and "Add to Tasks" |
-| `https://www.googleapis.com/auth/drive.appdata` | Optional: private notes, settings sync and Stickies. Only gives access to Maillo's own hidden folder, not your Drive files |
+| `https://www.googleapis.com/auth/drive.appdata` | Optional: private notes, settings sync, Stickies and snippets. Only gives access to Maillo's own hidden folder, not your Drive files |
 | `https://www.googleapis.com/auth/contacts.readonly` | Optional: contact photos, from your Google Contacts |
 | `https://www.googleapis.com/auth/contacts.other.readonly` | Optional: contact photos, from "Other contacts" (people you've emailed) |
 | `https://www.googleapis.com/auth/directory.readonly` | Optional: contact photos of colleagues, from your Workspace directory |
@@ -112,6 +112,7 @@ Every setting is explained in the file itself, in plain language. Text goes betw
 | `features.tasks` | Shows Google Tasks in the side panel and an "Add to Tasks" button. Adds the Tasks permission. |
 | `features.notes` | Private notes on conversations. Notes are saved in a hidden app folder in Google Drive, so they sync between devices and never appear in Gmail or in your Drive. Adds the Drive app-data permission and needs the Google Drive API. |
 | `features.stickies` | Stickies side panel: colourful notes written in Markdown (bold, italic, headings, lists, to-dos you can tick, links). Saved in `maillo-stickies.json` in the same hidden Drive app folder as notes and settings, so they follow you on every device. Adds the `drive.appdata` permission (shared with `features.notes` and `features.syncSettings`) and needs the Drive API. Off: the Stickies icon is hidden. |
+| `features.snippets` | Snippets (saved replies): type `;` in a message to insert one. Saved in `maillo-snippets.json` in the same hidden Drive app folder. Adds the `drive.appdata` permission (shared with notes, settings sync and Stickies) and needs the Drive API. Off: no `;` picker, snippet button or Settings section. |
 | `features.staySignedIn` | Each device stays signed in instead of a new Google sign-in every hour. Needs the client secret; see "Optional: stay signed in". |
 | `features.syncSettings` | Keeps Maillo's settings the same on all your devices through a hidden file in Google Drive. Adds the `drive.appdata` permission (shared with `features.notes`) and needs the Drive API. |
 | `features.contactPhotos` | Shows people's photos instead of initials, from your Google Contacts, "Other contacts" and, on Google Workspace, your organisation's directory. Read-only; photos are fetched once per browser session. Also lets search suggest people from your contacts and directory as you type, and turns on the Contacts side panel (your contacts, search, and full contact cards). Adds the three contacts/directory permissions and needs the People API. |
@@ -254,6 +255,15 @@ Set `features.stickies` to `true`, make sure the **Google Drive API** is on, the
 - **New sticky** adds one at the top. Write in Markdown: `**bold**`, `_italic_`, `~~strikethrough~~`, `` `code` ``, `# headings`, lists, `- [ ] to-dos` (tick them right on the sticky), `> quotes` and links. Press Esc or click outside to finish.
 - Hover a sticky to change its colour (yellow, orange, pink, purple, blue, green or grey), edit it or delete it (with Undo).
 - Stickies save to `maillo-stickies.json` in Drive's hidden app folder: invisible in Drive, private to Maillo. Each save merges with the copy in Drive, so editing on two devices never loses a sticky.
+
+## Optional: snippets
+
+Snippets are answers you type often, ready to drop into any message. Set `features.snippets` to `true`, make sure the **Google Drive API** is on, then sign out and in again (once, unless you already use notes, settings sync or Stickies). Existing installs: add `'snippets' => true,` to the `features` list in `maillo-config.php` by hand, since updates never replace it.
+
+- In a message, type `;` at the start of a line or after a space, then the start of a snippet's name. Pick one with the arrow keys and Enter (or Tab), or click or tap it; Esc closes the list. A `;` in the middle of a word is left alone.
+- The snippet button in compose's bottom bar opens the same list with a search field, which is handy on phones.
+- **Save as snippet** in that list saves the text you selected, or the whole message without its signature and quote. **Manage** opens Settings → Snippets, where you can add, edit and delete them (with Undo).
+- Snippets are plain text; line breaks are kept. They save to `maillo-snippets.json` in Drive's hidden app folder and merge the same way as Stickies, so editing on two devices never loses one.
 
 Google Keep was removed in 0.9.0: its API only works on Workspace with an admin's approval and kept asking for sign-in. Your Keep notes stay in Keep; remove `features.keep` and `links.keep` from `maillo-config.php` if you had them (they're ignored now).
 
