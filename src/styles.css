@@ -367,6 +367,18 @@ a:hover { color: var(--violet); }
    Scaled rather than resized: nothing else in the row moves (the click area grows with it). */
 .listcol.selecting .row .cb { transform: scale(1.25); }
 .row.compact .cb { margin-top: 0; }
+/* The avatar doubles as the row's checkbox. Hovering it, or any avatar once something is checked, shows an empty
+   ring; a checked row shows a filled circle with a tick in place of the avatar. */
+.avc { position: relative; width: 36px; height: 36px; margin: 2px 6px 0 4px; padding: 0; border: 0; border-radius: 50%; background: none; flex: none; cursor: pointer; }
+.avc > .av { width: 100%; height: 100%; transition: opacity 0.12s; }
+.avc-mark {
+  position: absolute; inset: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: transparent; background: var(--surface); box-shadow: inset 0 0 0 2px var(--accent); opacity: 0; transition: opacity 0.12s;
+}
+.avc:hover .avc-mark, .avc:focus-visible .avc-mark, .listcol.selecting .avc-mark { opacity: 1; }
+.avc.on .avc-mark { opacity: 1; color: #fff; background: var(--accent-fill); box-shadow: none; }
+.avc:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.row.line .avc { width: 32px; height: 32px; margin-top: 0; }
 .row .star { width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; color: var(--faint); border-radius: 8px; flex: none; }
 .row .star.on { color: var(--c-star); }
 .row .star:hover { background: var(--hover); }
