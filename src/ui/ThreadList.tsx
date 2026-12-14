@@ -238,18 +238,39 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
       onDragEnd={endDrag}
       {...dropZone('label', ([labelId]) => actions.label(checked ? [...s.selected] : [r.id], [labelId], []))}
     >
-      <input
-        type="checkbox"
-        class="cb"
-        checked={checked}
-        aria-label={t('list.select', { subject: r.subject || t('list.noSubject') })}
-        // Shift would also select the page's text between the two clicks.
-        onMouseDown={(e) => e.shiftKey && e.preventDefault()}
-        onClick={(e) => {
-          e.stopPropagation();
-          clickSelect(r.id, e.shiftKey);
-        }}
-      />
+      {compact ? (
+        <input
+          type="checkbox"
+          class="cb"
+          checked={checked}
+          aria-label={t('list.select', { subject: r.subject || t('list.noSubject') })}
+          // Shift would also select the page's text between the two clicks.
+          onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation();
+            clickSelect(r.id, e.shiftKey);
+          }}
+        />
+      ) : (
+        // The avatar is the checkbox: hovering it shows an empty ring, clicking it checks the row.
+        <button
+          type="button"
+          role="checkbox"
+          class={`avc ${checked ? 'on' : ''}`}
+          aria-checked={checked}
+          aria-label={t('list.select', { subject: r.subject || t('list.noSubject') })}
+          onMouseDown={(e) => e.shiftKey && e.preventDefault()}
+          onClick={(e) => {
+            e.stopPropagation();
+            clickSelect(r.id, e.shiftKey);
+          }}
+        >
+          <Avatar a={sentView && r.recipients[0] ? r.recipients[0] : r.lastFrom} />
+          <span class="avc-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+          </span>
+        </button>
+      )}
       <button
         class={`star ${r.starred ? 'on' : ''}`}
         aria-label={r.starred ? t('list.unstar') : t('list.star')}
@@ -286,7 +307,6 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
             <span class="row-time">{listDate(r.date)}</span>
           </span>
         ) : (<>
-        {!compact && <Avatar a={sentView && r.recipients[0] ? r.recipients[0] : r.lastFrom} />}
         <span class="row-body">
           <span class="row-top">
             <span class="row-from ell">

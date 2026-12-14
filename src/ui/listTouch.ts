@@ -166,7 +166,7 @@ export function useListTouch(scroller: RefObject<HTMLDivElement | null>, ptr: Re
       // iOS app with native menus, on phones and iPads: the system opens the row's menu on a long press.
       const target = e.target as Element;
       const pressed = target.closest<HTMLElement>('.row[data-id]');
-      if (nativeRowMenus() && pressed && e.touches.length === 1 && !target.closest('.cb, .star')) {
+      if (nativeRowMenus() && pressed && e.touches.length === 1 && !target.closest('.cb, .avc, .star')) {
         const r = getState().list.rows.find((x) => x.id === pressed.dataset.id);
         if (r) armRowMenu(pressed, r);
       }
@@ -183,7 +183,7 @@ export function useListTouch(scroller: RefObject<HTMLDivElement | null>, ptr: Re
       dx = 0;
       pull = 0;
       clearTimeout(timer);
-      if (row && !nativeRowMenus() && !(e.target as Element).closest('.cb, .star')) {
+      if (row && !nativeRowMenus() && !(e.target as Element).closest('.cb, .avc, .star')) {
         timer = window.setTimeout(() => {
           if (mode !== 'pending' || !start) return;
           mode = 'long';
@@ -254,7 +254,7 @@ export function useListTouch(scroller: RefObject<HTMLDivElement | null>, ptr: Re
       }
       const touch = Date.now() - lastTouch < 800;
       const row = (e.target as Element).closest<HTMLElement>('.row[data-id]');
-      if (touch && isNarrow() && row && getState().selected.size > 0 && !(e.target as Element).closest('.cb, .star')) {
+      if (touch && isNarrow() && row && getState().selected.size > 0 && !(e.target as Element).closest('.cb, .avc, .star')) {
         e.stopPropagation();
         e.preventDefault();
         toggleSelect(row.dataset.id!);
