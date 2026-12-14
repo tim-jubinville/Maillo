@@ -4,10 +4,11 @@ import { AuthRequired } from './gmail/api';
 import type { HomeFile, HomeTriage } from './gmail/types';
 import { htmlToText, parseMessage } from './gmail/mime';
 import { lang, t, type StringKey } from './i18n';
-import type { ThreadRow } from './model';
+import { nudgeDays, type ThreadRow } from './model';
 import { findCode, mentionsCode, type FoundCode } from './otp';
 import { getPrefs } from './prefs';
-import { api, fetchRows, getState } from './store';
+import type { Folder } from './route';
+import { api, fetchRows, getState, toast } from './store';
 
 // Home: what came in since the last visit. Everything here is worked out from Gmail's own data (labels,
 // senders, dates) without AI. The one AI call (catchUp) is optional, runs only when asked or when the user
@@ -47,14 +48,14 @@ let hiddenAt = 0;
 let lastPush = 0;
 let dirty = false;
 let ready: Promise<void> = Promise.resolve();
-type Why = 'visit' | 'ai';
+type Why = 'visit' | 'ai' | 'nudge';
 const listeners = new Set<(why: Why) => void>();
 
 function emit(why: Why) {
   listeners.forEach((l) => l(why));
 }
 
-/** 'visit': a new visit began, so "since" moved. 'ai': the catch-up changed. */
+/** 'visit': a new visit began, so "since" moved. 'ai': the catch-up changed. 'nudge': an Inbox reminder was dismissed or brought back. */
 export function onHome(fn: (why: Why) => void) {
   listeners.add(fn);
   return () => {
@@ -80,12 +81,19 @@ function merge(a: HomeFile, b: HomeFile | null): HomeFile {
   const recap = !a.recap ? b.recap : !b.recap ? a.recap : a.recap.at >= b.recap.at ? a.recap : b.recap;
   // Each entry is when it was dismissed (or, negative, when that was undone): the latest change wins.
   // Older than the Sent search window, it can't matter any more.
-  const old = Date.now() - 60 * DAY;
-  const dismissed: Record<string, number> = {};
-  for (const [k, at] of [...Object.entries(b.dismissed ?? {}), ...Object.entries(a.dismissed ?? {})]) {
-    if (Math.abs(at) > old && (!(k in dismissed) || Math.abs(at) > Math.abs(dismissed[k]))) dismissed[k] = at;
+  const dismissed = latest(a.dismissed, b.dismissed, Date.now() - 60 * DAY);
+  // A reminder shows for at most 14 days after the newest message, which came before it was dismissed.
+  const nudges = latest(a.nudges, b.nudges, Date.now() - 15 * DAY);
+  return { version: 1, seen: Math.max(a.seen || 0, b.seen || 0), triage: kept, recap, dismissed, nudges };
+}
+
+/** Merges two maps of signed change times: the latest change to each key wins, and changes before `old` are dropped. */
+function latest(a: Record<string, number> | undefined, b: Record<string, number> | undefined, old: number): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [k, at] of [...Object.entries(b ?? {}), ...Object.entries(a ?? {})]) {
+    if (Math.abs(at) > old && (!(k in out) || Math.abs(at) > Math.abs(out[k]))) out[k] = at;
   }
-  return { version: 1, seen: Math.max(a.seen || 0, b.seen || 0), triage: kept, recap, dismissed };
+  return out;
 }
 
 const boundary = (seen: number) => (seen ? Math.max(seen, Date.now() - MAX_BACK) : Date.now() - DAY);
@@ -112,8 +120,11 @@ async function pull(before: number, prev: number) {
     if (!remote) return;
     // Another device that is open right now isn't a visit that ended: only count visits before this one began.
     const theirs = remote.seen && remote.seen < before ? remote.seen : 0;
+    const nudgesBefore = JSON.stringify(file.nudges ?? {});
     file = merge({ ...file, seen: Math.max(file.seen, theirs) }, { ...remote, seen: theirs });
     saveLocal();
+    // Reminders dismissed on another device: the Inbox hides them too.
+    if (JSON.stringify(file.nudges ?? {}) !== nudgesBefore) emit('nudge');
     const next = boundary(Math.max(prev, theirs));
     if (next > since) since = next;
   } catch {
@@ -318,6 +329,45 @@ export function dismissWaiting(r: ThreadRow): () => void {
     saveLocal();
     push(true);
   };
+}
+
+// ---------- Inbox reminders ----------
+
+const nudgeKey = (r: ThreadRow) => `${r.id}:${r.date.getTime()}`;
+
+/** The Inbox's "Received 3 days ago. Reply?" reminder was dismissed for this conversation, on any device. */
+export function nudgeDismissed(r: ThreadRow): boolean {
+  return (file.nudges?.[nudgeKey(r)] ?? 0) > 0;
+}
+
+function setNudge(key: string, at: number) {
+  file.nudges = { ...(file.nudges ?? {}), [key]: at };
+  dirty = true;
+  saveLocal();
+  emit('nudge');
+  push(true);
+}
+
+/**
+ * Hides a conversation's reply reminder, on every device. A new message in it, once it's a few days old,
+ * can bring the reminder back. Returns an undo.
+ */
+export function dismissNudge(r: ThreadRow): () => void {
+  const key = nudgeKey(r);
+  setNudge(key, Date.now());
+  return () => setNudge(key, -Date.now());
+}
+
+/** Days since an Inbox conversation's newest message, when it shows a reply reminder; otherwise 0. */
+export function rowNudge(r: ThreadRow, folder?: Folder): number {
+  const n = nudgeDays(r, folder);
+  return n > 0 && !nudgeDismissed(r) ? n : 0;
+}
+
+/** Dismisses a reply reminder from the list, with Undo. */
+export function dismissNudgeUndo(r: ThreadRow) {
+  const undo = dismissNudge(r);
+  toast(t('list.nudgeDismissed'), { action: { label: t('toast.undo'), run: undo } });
 }
 
 // ---------- The AI catch-up ----------
