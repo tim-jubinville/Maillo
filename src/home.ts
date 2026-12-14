@@ -28,7 +28,7 @@ const AI_MAX = 15;
 const KEEP_TRIAGE = 200;
 
 /** Drive's app folder is only there when a feature that needs it is on. */
-const driveOn = () => config.demo || config.features.syncSettings || config.features.stickies || config.features.notes;
+const driveOn = () => config.demo || config.features.syncSettings || config.features.stickies || config.features.snippets || config.features.notes;
 
 const blank = (): HomeFile => ({ version: 1, seen: 0, triage: {} });
 

@@ -12,7 +12,7 @@ window.MAILLO_CONFIG = {
   // The same optional features as maillo-config.php on the web; turn on the ones your web install uses.
   // The app always stays signed in, so staySignedIn is off in the app. ai works through aiServer (below).
   // Home's "since your last visit" is shared with your other devices when syncSettings or stickies is on.
-  features: { calendar: false, tasks: false, notes: false, stickies: false, contactPhotos: false, syncSettings: false, ai: false },
+  features: { calendar: false, tasks: false, notes: false, stickies: false, snippets: false, contactPhotos: false, syncSettings: false, ai: false },
   // Optional. Notifications while the app is closed go through your web install's push.php: its address,
   // e.g. 'https://mail.example.com/'. That install needs push and APNs set up (docs/IOS.md, section 6).
   pushServer: '',

@@ -63,7 +63,7 @@ export const SCOPES = (() => {
     );
   }
   if (config.features.tasks) s.push('https://www.googleapis.com/auth/tasks');
-  if (config.features.notes || config.features.syncSettings || config.features.stickies) s.push('https://www.googleapis.com/auth/drive.appdata');
+  if (config.features.notes || config.features.syncSettings || config.features.stickies || config.features.snippets) s.push('https://www.googleapis.com/auth/drive.appdata');
   if (config.features.contactPhotos) {
     s.push(
       'https://www.googleapis.com/auth/contacts.readonly',

@@ -16,6 +16,7 @@ import type {
   GThread,
   GThreadList,
   GVacation,
+  SnippetsFile,
   StickiesFile,
   ListThreadsParams,
   MailBackend,
@@ -364,6 +365,8 @@ let homeFileId: string | undefined;
 let settingsFileId: string | undefined;
 const STICKIES_FILE = 'maillo-stickies.json';
 let stickiesFileId: string | undefined;
+const SNIPPETS_FILE = 'maillo-snippets.json';
+let snippetsFileId: string | undefined;
 
 // Notes live in Drive's hidden per-app folder: invisible in Drive and Gmail, synced across devices.
 async function findNotesFile(): Promise<string | undefined> {
@@ -780,6 +783,29 @@ export const gmailBackend: MailBackend = {
       }
     }
     await request(`${DRIVE_UPLOAD}/${stickiesFileId}`, { method: 'PATCH', query: { uploadType: 'media' }, body: JSON.stringify(file) });
+  },
+  loadSnippets: async () => {
+    if (!snippetsFileId) {
+      const r = await request<{ files?: { id: string }[] }>(DRIVE, {
+        query: { spaces: 'appDataFolder', q: `name = '${SNIPPETS_FILE}' and trashed = false`, fields: 'files(id)', pageSize: 1 }
+      });
+      snippetsFileId = r.files?.[0]?.id;
+    }
+    if (!snippetsFileId) return null;
+    return request<SnippetsFile>(`${DRIVE}/${snippetsFileId}`, { query: { alt: 'media' } });
+  },
+  saveSnippets: async (file) => {
+    if (!snippetsFileId) {
+      await gmailBackend.loadSnippets();
+      if (!snippetsFileId) {
+        const f = await request<{ id: string }>(DRIVE, {
+          method: 'POST',
+          body: JSON.stringify({ name: SNIPPETS_FILE, parents: ['appDataFolder'], mimeType: 'application/json' })
+        });
+        snippetsFileId = f.id;
+      }
+    }
+    await request(`${DRIVE_UPLOAD}/${snippetsFileId}`, { method: 'PATCH', query: { uploadType: 'media' }, body: JSON.stringify(file) });
   }
 };
 

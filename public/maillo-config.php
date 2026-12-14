@@ -83,6 +83,8 @@ return [
                                     // hidden app folder in Google Drive (needs the Drive API)
         'stickies' => false,        // Stickies side panel: colourful Markdown notes, kept in a
                                     // hidden app folder in Google Drive (needs the Drive API)
+        'snippets' => false,        // snippets: saved replies you insert by typing ; in a message,
+                                    // kept in a hidden app folder in Google Drive (needs the Drive API)
         'push' => false,            // new mail within seconds, and notifications while Maillo is
                                     // closed (needs staySignedIn and pushTopic, see INSTALL.md)
     ],
