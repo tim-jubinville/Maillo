@@ -276,6 +276,7 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
             return
         }
         let items = (call.getArray("items") ?? []).compactMap { $0 as? JSObject }
+        let trailing = call.getString("align") == "trailing"
         DispatchQueue.main.async {
             guard let view = self.bridge?.viewController?.view else {
                 call.reject("no_view")
@@ -286,9 +287,10 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
             self.barId = id
             // No spaces between the buttons: on iOS 26 and later, adjacent items share one Liquid Glass background,
             // so the actions read as a single toolbar instead of a row of separate round buttons.
+            // "trailing" puts them at the right end instead of the middle, like Compose under Mail's list.
             var buttons: [UIBarButtonItem] = [.flexibleSpace()]
             buttons.append(contentsOf: items.map { self.barButton($0, bar: id) })
-            buttons.append(.flexibleSpace())
+            if !trailing { buttons.append(.flexibleSpace()) }
             bar.setItems(buttons, animated: !appearing)
             view.layoutIfNeeded()
             if appearing {

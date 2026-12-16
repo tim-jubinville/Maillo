@@ -1,8 +1,7 @@
-// The iOS app's large title (config.nativeHeader), on phones: like the Mail app, the list opens with its name in
-// large type and a search field under it, both scrolling with the conversations. Once the title has scrolled away,
-// a small copy of it shows in the middle of the top bar (App.tsx, .nav-title). Pulling down past the top stretches
-// the title a little, as iOS does. Selecting is a long press and refreshing a pull down, so the list's ribbon only
-// shows while selecting.
+// The iOS app's list header (config.nativeHeader), on phones, like the Mail app: the bar at the top holds a back
+// chevron to the mailboxes, the list's name in large type and the account button (App.tsx, .nav-title); a search
+// field and the tabs scroll with the conversations. Once the field has scrolled away the title steps down to a
+// compact size. Selecting is a long press and refreshing a pull down, so the list's ribbon only shows while selecting.
 import type { ComponentChildren, RefObject } from 'preact';
 import { useEffect, useRef } from 'preact/hooks';
 import { config } from '../config';
@@ -31,27 +30,22 @@ function openSearch() {
   el?.select();
 }
 
-export function LargeTitle({ title, scroller, aside, children }: { title: string; scroller: RefObject<HTMLElement | null>; aside?: ComponentChildren; children?: ComponentChildren }) {
-  const head = useRef<HTMLHeadingElement>(null);
+export function LargeTitle({ scroller, aside, children }: { scroller: RefObject<HTMLElement | null>; aside?: ComponentChildren; children?: ComponentChildren }) {
+  const field = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const box = scroller.current;
-    const h = head.current;
-    if (!box || !h) return;
+    const f = field.current;
+    if (!box || !f) return;
     let frame = 0;
     let collapsed: boolean | undefined;
     const update = () => {
       frame = 0;
-      const y = box.scrollTop;
-      // The title's bottom edge, measured from the top of the list's scrolling content.
-      const bottom = h.offsetTop + h.offsetHeight;
-      const c = y > bottom - 8;
+      // Once the search field has scrolled under the bar, the title in the bar steps down to its compact size.
+      const c = box.scrollTop > f.offsetTop + f.offsetHeight - 4;
       if (c !== collapsed) {
         collapsed = c;
         appEl()?.classList.toggle('lt-collapsed', c);
       }
-      // Fades as it slides under the bar; grows a little when pulled down past the top (rubber band).
-      h.style.setProperty('--lt-fade', `${Math.max(0, Math.min(1, 1 - y / bottom))}`);
-      h.style.setProperty('--lt-grow', `${1 + Math.min(0.12, Math.max(0, -y) / 600)}`);
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -66,14 +60,11 @@ export function LargeTitle({ title, scroller, aside, children }: { title: string
   }, [scroller.current]);
   return (
     <div class="lt">
-      <div class="lt-row">
-        <h1 class="lt-title ell" ref={head}>{title}</h1>
-        {aside}
-      </div>
-      <button type="button" class="lt-search" onClick={openSearch}>
+      <button type="button" class="lt-search" ref={field} onClick={openSearch}>
         <Icon name="search" size={17} />
         <span>{t('search.placeholder')}</span>
       </button>
+      {aside}
       {children}
     </div>
   );

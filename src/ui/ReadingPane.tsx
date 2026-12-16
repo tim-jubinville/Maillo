@@ -13,6 +13,7 @@ import { Avatar, Menu, Ribbon } from './common';
 import { ext, openAttachment, tint } from './files';
 import { CIcon } from './ColorIcons';
 import { Icon } from './Icon';
+import { useLargeTitle } from './LargeTitle';
 import { aiActionsOn } from '../ai';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { requestSummary, SummarizeButton, SummaryCard } from './AiSummary';
@@ -55,6 +56,7 @@ function unsubscribe(m: ParsedMessage) {
 export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRoute; showBack: boolean }) {
   const o = s.open;
   const narrow = useNarrow();
+  const large = useLargeTitle();
   const scroller = useRef<HTMLDivElement>(null);
   const enter = useRef<{ id: string; cls: string }>({ id: '', cls: '' });
   // Phones: swipe sideways for the next or previous conversation.
@@ -204,7 +206,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
       </Ribbon>
       <div class="read-top">
       {showBack && (
-        <button class="read-back" aria-label={t('act.back')} title={t('act.back')} onClick={closeThread}><Icon name="arrowLeft" /></button>
+        <button class="read-back" aria-label={t('act.back')} title={t('act.back')} onClick={closeThread}>{large ? <Icon name="chevLeft" size={26} /> : <Icon name="arrowLeft" />}</button>
       )}
       {narrow && idx >= 0 && ids.length > 1 && (
         <div class="read-pager">

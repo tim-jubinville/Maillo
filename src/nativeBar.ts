@@ -15,6 +15,8 @@ let runs = new Map<string, () => void>();
 let shown: { id: string; json: string } | null = null;
 /** The bars the page wants, by id; the last one set is shown. */
 const wanted = new Map<string, Item[]>();
+/** Bars whose buttons sit at the right end instead of in the middle (the list's Compose, as in Mail). */
+const trailing = new Set<string>();
 
 if (__NATIVE_BUILD__ && config.nativeBars) {
   // Phones get a fixed, full-width top bar to go with the native toolbar (styles.css, :root.native-ui).
@@ -114,10 +116,12 @@ export function nativeBarItems(items: BarItem[], ids: string[], labelIds: string
  * Shows `items` as the native bar `id`, or takes that bar away with null. Sends to Swift only when something
  * changed, so calling it on every render is cheap.
  */
-export function syncNativeBar(id: string, items: Item[] | null): void {
+export function syncNativeBar(id: string, items: Item[] | null, align: 'center' | 'trailing' = 'center'): void {
   if (!nativeBarsOn()) return;
   if (items) wanted.set(id, items);
   else wanted.delete(id);
+  trailing.delete(id);
+  if (items && align === 'trailing') trailing.add(id);
   document.documentElement.classList.toggle('native-bar', wanted.size > 0);
   if (native) flush();
 }
@@ -128,6 +132,7 @@ function flush(): void {
   if (!last) {
     if (shown) {
       shown = null;
+      document.documentElement.classList.remove('native-bar-trailing');
       native.nativeClearBar();
       document.documentElement.style.removeProperty('--native-bar-h');
     }
@@ -150,5 +155,6 @@ function flush(): void {
   const json = JSON.stringify(bar);
   if (shown?.id === id && shown.json === json) return;
   shown = { id, json };
-  native.nativeSetBar(id, bar);
+  document.documentElement.classList.toggle('native-bar-trailing', trailing.has(id));
+  native.nativeSetBar(id, bar, trailing.has(id) ? 'trailing' : 'center');
 }
