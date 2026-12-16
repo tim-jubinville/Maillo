@@ -10,7 +10,7 @@ import { go, listHash, threadHash, type MailRoute } from '../route';
 import { actions, api, closeThread, inTrash as trashed, defaultReplyMode, expandQuickReply, replyAllExtras, notesEnabled, pileLabelIds, pileOf, PILES, openCompose, openDraft, personName, quickReply, senderName, setNote, setState, toast, type AppState } from '../store';
 import type { ThreadNote } from '../gmail/types';
 import { Avatar, Menu, Ribbon } from './common';
-import { ext, openAttachment, tint } from './files';
+import { ext, openAttachment, saveAction, tint } from './files';
 import { CIcon } from './ColorIcons';
 import { Icon } from './Icon';
 import { aiActionsOn } from '../ai';
@@ -480,8 +480,8 @@ function Message({ m, me, defaultOpen }: { m: ParsedMessage; me: string; default
                         <span style={{ fontSize: 'calc(12px * var(--ts, 1))', color: 'var(--muted)' }}>{sizeLabel(a.size)}</span>
                       </span>
                     </button>
-                    <button class="ib sm" aria-label={`${t('act.download')} ${a.filename}`} title={t('act.download')} onClick={() => openAttachment(a, true)}>
-                      <Icon name="download" />
+                    <button class="ib sm" aria-label={`${t(saveAction.label)} ${a.filename}`} title={t(saveAction.label)} onClick={() => openAttachment(a, true)}>
+                      <Icon name={saveAction.icon} />
                     </button>
                   </div>
                 ))}

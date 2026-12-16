@@ -42,6 +42,8 @@ interface MailloNativePlugin {
   addListener(event: 'barPick', fn: (d: { bar: string; item: string }) => void): Promise<PluginListenerHandle>;
   /** How much of the bottom of the screen the bar covers, in CSS pixels (0 when it's hidden). */
   addListener(event: 'barMetrics', fn: (d: { height: number }) => void): Promise<PluginListenerHandle>;
+  /** Opens a file (base64) in Quick Look, or in the share sheet anchored at the rect (page coordinates, iPad). */
+  openFile(o: { name: string; data: string; action: 'preview' | 'share' } & Partial<NativeRect>): Promise<void>;
 }
 
 
@@ -154,6 +156,11 @@ export async function nativeRefresh(clientId: string): Promise<NativeToken | nul
 
 export function nativeSignOut(revoke = false): Promise<void> {
   return Native.signOut({ revoke }).catch(() => undefined);
+}
+
+/** Quick Look ("preview") or the share sheet ("share") for an attachment. Rejects when it couldn't open. */
+export function nativeOpenFile(name: string, data: string, action: 'preview' | 'share', rect?: NativeRect): Promise<void> {
+  return Native.openFile({ name, data, action, ...rect });
 }
 
 export function nativeHaptic(kind: HapticKind): void {
