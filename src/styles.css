@@ -2025,3 +2025,53 @@ a.hline:hover b { text-decoration: underline; }
   :root.native-ui .read-top .read-pager { margin-left: auto; padding: 0; }
   :root.native-ui .app .readscroll { padding-top: calc(var(--head-h, 52px) + 14px); }
 }
+
+/*
+ * iOS app with nativeHeader (src/ui/LargeTitle.tsx), on phones: the list opens with a large title and a search field
+ * that scroll with the conversations, as in the Mail app. The bar at the top keeps the menu and account buttons and
+ * shows a small copy of the title once the large one is gone (.lt-collapsed). The list's ribbon only shows while selecting.
+ */
+@media (max-width: 700px) {
+  :root.native-header .app.head-hidden .header { margin-top: 0; opacity: 1; pointer-events: auto; }
+  :root.native-header .header.has-lt { border-bottom: 1px solid transparent; transition: border-color 0.2s, background-color 0.2s; }
+  :root.native-header .app.lt-collapsed .header.has-lt { border-bottom-color: var(--edge); }
+  :root.native-header .header.has-lt .brand { display: none; }
+  /* The field in the list replaces the search icon; the header's search still opens from it, over the bar. */
+  :root.native-header .header.has-lt .search:not(:focus-within) { width: 0; opacity: 0; pointer-events: none; overflow: hidden; }
+  .nav-title {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); max-width: calc(100% - 140px);
+    font-family: -apple-system, system-ui, sans-serif; font-weight: 600; font-size: calc(17px * var(--ts, 1));
+    letter-spacing: -0.01em; color: var(--ink); opacity: 0; transition: opacity 0.18s ease; pointer-events: none;
+  }
+  .app.lt-collapsed .nav-title { opacity: 1; }
+  .header:focus-within .nav-title { opacity: 0; }
+  :root.native-header .listcol:not(.selecting) .list-ribbon { display: none; }
+  /* The list slides in sideways when changing tab, but its title stays still. */
+  :root.native-header .rows.in { animation: none; }
+  :root.native-header .rows.in > .vspace { animation: rows-in 220ms ease-out; }
+
+  .lt { padding: 4px 16px 6px; }
+  .lt-row { display: flex; align-items: flex-end; gap: 8px; min-height: 48px; }
+  .lt-title {
+    flex: 1; min-width: 0; margin: 0; font-family: -apple-system, system-ui, sans-serif;
+    font-weight: 700; font-size: calc(34px * var(--ts, 1)); line-height: 1.2; letter-spacing: 0.01em; color: var(--ink);
+    opacity: var(--lt-fade, 1); transform: scale(var(--lt-grow, 1)); transform-origin: left bottom;
+  }
+  .lt-pager { display: inline-flex; align-items: center; gap: 0; margin-bottom: 2px; color: var(--muted); }
+  .lt-pager .range { font-size: calc(13px * var(--ts, 1)); margin-right: 2px; }
+  .lt-pager .range:empty { display: none; }
+  .lt-pager .ib { width: 34px; height: 34px; }
+  .lt-search {
+    display: flex; align-items: center; gap: 6px; width: 100%; height: 38px; margin: 8px 0 4px; padding: 0 10px;
+    border: 0; border-radius: 12px; background: rgba(118, 118, 128, 0.12); color: var(--muted);
+    font: inherit; font-family: -apple-system, system-ui, sans-serif; font-size: calc(17px * var(--ts, 1)); text-align: left; cursor: text;
+  }
+  [data-mode='dark'] .lt-search { background: rgba(118, 118, 128, 0.24); }
+  .lt-search:active { background: rgba(118, 118, 128, 0.2); }
+  .lt .tabs, .lt .chips { margin: 4px -16px 0; padding-left: 16px; padding-right: 16px; border-top: 0; }
+  .lt .home-offer { margin-left: 0; margin-right: 0; }
+}
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+  .lt-title { transform: none; }
+  :root.native-header .rows.in > .vspace { animation: none; }
+}
