@@ -24,7 +24,8 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         CAPPluginMethod(name: "armMenu", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "disarmMenu", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setBar", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "clearBar", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "clearBar", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "pickSheet", returnType: CAPPluginReturnPromise)
     ]
 
     private var authSession: ASWebAuthenticationSession?
@@ -255,7 +256,7 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
     }
 
     /// "#rrggbb", as label colours come from the page.
-    private static func color(_ hex: String) -> UIColor? {
+    static func color(_ hex: String) -> UIColor? {
         var s = hex.trimmingCharacters(in: .whitespaces)
         if s.hasPrefix("#") { s.removeFirst() }
         guard s.count == 6, let n = UInt32(s, radix: 16) else { return nil }
@@ -369,6 +370,57 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         keyboardUp = false
         toolbar?.isHidden = barId == nil
         reportBarHeight()
+    }
+
+    // MARK: Picker sheets (src/nativeSheet.ts): Move to and Label as
+
+    /// A list in a sheet that rests at half height and drags up to full, with a search field, like Mail's Move sheet.
+    /// `items` use the menus' shape: an item with `children` makes a section. With `multi`, rows tick on and off and
+    /// Done resolves with the ticked ids; otherwise a tap resolves with that row's id. Swiping it away rejects "cancelled".
+    @objc func pickSheet(_ call: CAPPluginCall) {
+        let title = call.getString("title") ?? ""
+        let multi = call.getBool("multi") ?? false
+        let items = call.getArray("items", JSObject.self) ?? []
+        DispatchQueue.main.async {
+            guard let vc = self.bridge?.viewController else {
+                call.reject("no_view")
+                return
+            }
+            var sections: [PickerSheet.Section] = []
+            var loose: [PickerSheet.Row] = []
+            func row(_ o: JSObject) -> PickerSheet.Row? {
+                guard let id = o["id"] as? String, let t = o["title"] as? String, !t.isEmpty else { return nil }
+                return PickerSheet.Row(id: id, title: t, symbol: o["symbol"] as? String, color: (o["color"] as? String).flatMap(Self.color), checked: o["checked"] as? Bool ?? false, destructive: o["destructive"] as? Bool ?? false)
+            }
+            for o in items {
+                if let children = o["children"] as? [JSObject] {
+                    if !loose.isEmpty {
+                        sections.append(.init(title: nil, rows: loose))
+                        loose = []
+                    }
+                    let rows = children.compactMap(row)
+                    if !rows.isEmpty { sections.append(.init(title: (o["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }, rows: rows)) }
+                } else if let r = row(o) {
+                    loose.append(r)
+                }
+            }
+            if !loose.isEmpty { sections.append(.init(title: nil, rows: loose)) }
+            let picker = PickerSheet(title: title, sections: sections, multi: multi) { picked in
+                if let picked = picked {
+                    call.resolve(["picked": picked])
+                } else {
+                    call.reject("cancelled")
+                }
+            }
+            let nav = UINavigationController(rootViewController: picker)
+            if let sheet = nav.sheetPresentationController {
+                sheet.detents = [.medium(), .large()]
+                sheet.prefersGrabberVisible = true
+                sheet.prefersScrollingExpandsWhenScrolledToEdge = true
+            }
+            nav.presentationController?.delegate = picker
+            (vc.presentedViewController ?? vc).present(nav, animated: true)
+        }
     }
 
     // MARK: Haptics
@@ -546,5 +598,122 @@ fileprivate class MailloToolbar: UIToolbar {
     override func layoutSubviews() {
         super.layoutSubviews()
         onLayout?()
+    }
+}
+
+/// The list of a picker sheet (MailloNativePlugin.pickSheet).
+final class PickerSheet: UITableViewController, UISearchResultsUpdating, UIAdaptivePresentationControllerDelegate {
+    struct Row {
+        let id: String
+        let title: String
+        let symbol: String?
+        let color: UIColor?
+        var checked: Bool
+        let destructive: Bool
+    }
+
+    struct Section {
+        let title: String?
+        var rows: [Row]
+    }
+
+    private var sections: [Section]
+    private let multi: Bool
+    private var done: (([String]?) -> Void)?
+    private var query = ""
+    private var ticked: Set<String>
+
+    init(title: String, sections: [Section], multi: Bool, done: @escaping ([String]?) -> Void) {
+        self.sections = sections
+        self.multi = multi
+        self.done = done
+        ticked = Set(sections.flatMap { $0.rows }.filter { $0.checked }.map { $0.id })
+        super.init(style: .insetGrouped)
+        self.title = title
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not used")
+    }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        tableView.register(UITableViewCell.self, forCellReuseIdentifier: "row")
+        navigationItem.leftBarButtonItem = UIBarButtonItem(systemItem: .cancel, primaryAction: UIAction { [weak self] _ in self?.finish(nil) })
+        if multi {
+            navigationItem.rightBarButtonItem = UIBarButtonItem(systemItem: .done, primaryAction: UIAction { [weak self] _ in
+                guard let self = self else { return }
+                self.finish(Array(self.ticked))
+            })
+        }
+        let search = UISearchController(searchResultsController: nil)
+        search.searchResultsUpdater = self
+        search.obscuresBackgroundDuringPresentation = false
+        navigationItem.searchController = search
+        navigationItem.hidesSearchBarWhenScrolling = false
+    }
+
+    /// What's listed: everything, or while searching one section of the rows whose title has the words typed.
+    private var shown: [Section] {
+        let q = query.trimmingCharacters(in: .whitespaces)
+        if q.isEmpty { return sections }
+        let rows = sections.flatMap { $0.rows }.filter { $0.title.localizedStandardContains(q) }
+        return rows.isEmpty ? [] : [Section(title: nil, rows: rows)]
+    }
+
+    private func finish(_ picked: [String]?) {
+        let callback = done
+        done = nil
+        dismiss(animated: true) { callback?(picked) }
+    }
+
+    func updateSearchResults(for searchController: UISearchController) {
+        query = searchController.searchBar.text ?? ""
+        tableView.reloadData()
+    }
+
+    func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+        let callback = done
+        done = nil
+        callback?(nil)
+    }
+
+    override func numberOfSections(in tableView: UITableView) -> Int {
+        return shown.count
+    }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return shown[section].rows.count
+    }
+
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        return shown[section].title
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let row = shown[indexPath.section].rows[indexPath.row]
+        let cell = tableView.dequeueReusableCell(withIdentifier: "row", for: indexPath)
+        var content = cell.defaultContentConfiguration()
+        content.text = row.title
+        if let symbol = row.symbol {
+            content.image = UIImage(systemName: symbol)
+            content.imageProperties.tintColor = row.destructive ? .systemRed : row.color ?? .tintColor
+        }
+        if row.destructive { content.textProperties.color = .systemRed }
+        cell.contentConfiguration = content
+        cell.accessoryType = multi && ticked.contains(row.id) ? .checkmark : .none
+        return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        let row = shown[indexPath.section].rows[indexPath.row]
+        tableView.deselectRow(at: indexPath, animated: true)
+        UISelectionFeedbackGenerator().selectionChanged()
+        if multi {
+            if ticked.contains(row.id) { ticked.remove(row.id) } else { ticked.insert(row.id) }
+            tableView.reloadRows(at: [indexPath], with: .none)
+        } else {
+            finish([row.id])
+        }
     }
 }

@@ -10,6 +10,7 @@ import { getPrefs } from './prefs';
 import { dismissNudgeUndo, rowNudge } from './home';
 import { CATEGORIES } from './route';
 import { actions, getState, inTrash as trashed, pileOf, PILES, toggleSelect } from './store';
+import { openLabelSheet, openMoveSheet } from './nativeSheet';
 
 declare const __NATIVE_BUILD__: boolean;
 
@@ -76,16 +77,16 @@ export function rowMenu(r: ThreadRow): Item[] {
     }
   }
 
-  const move = moveItems(id, r.labelIds);
-  const label = labelItems(id, r.labelIds);
+  const hasLabels = labelItems(id, r.labelIds).length > 0;
 
   const menu: Item[] = [
     { id: 'select-section', title: '', inline: true, children: [{ id: 'select', title: t('act.select'), symbol: 'checkmark.circle', run: () => toggleSelect(r.id, true) }] },
     { id: 'acts', title: '', inline: true, children: acts }
   ];
   if (piles.length) menu.push({ id: 'piles', title: '', inline: true, children: piles });
-  const folders: Item[] = [{ id: 'move', title: t('act.moveTo'), symbol: 'folder', children: move }];
-  if (label.length) folders.push({ id: 'labels', title: t('act.labelAs'), symbol: 'tag', children: label });
+  // They open a sheet with search (nativeSheet.ts) rather than a long submenu.
+  const folders: Item[] = [{ id: 'move', title: t('act.moveTo'), symbol: 'folder', run: () => void openMoveSheet(id, r.labelIds) }];
+  if (hasLabels) folders.push({ id: 'labels', title: t('act.labelAs'), symbol: 'tag', run: () => void openLabelSheet(id, r.labelIds) });
   menu.push({ id: 'folders', title: '', inline: true, children: folders });
   if (!inTrash) menu.push({ id: 'trash-section', title: '', inline: true, children: [{ id: 'trash', title: t('act.delete'), symbol: 'trash', destructive: true, run: () => actions.trash(id) }] });
   return menu;
