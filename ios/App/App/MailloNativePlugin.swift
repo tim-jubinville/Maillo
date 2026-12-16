@@ -279,7 +279,7 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
             return
         }
         let items = (call.getArray("items") ?? []).compactMap { $0 as? JSObject }
-        let trailing = call.getString("align") == "trailing"
+        let align = call.getString("align") ?? "center"
         DispatchQueue.main.async {
             guard let view = self.bridge?.viewController?.view else {
                 call.reject("no_view")
@@ -290,10 +290,21 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
             self.barId = id
             // No spaces between the buttons: on iOS 26 and later, adjacent items share one Liquid Glass background,
             // so the actions read as a single toolbar instead of a row of separate round buttons.
-            // "trailing" puts them at the right end instead of the middle, like Compose under Mail's list.
-            var buttons: [UIBarButtonItem] = [.flexibleSpace()]
-            buttons.append(contentsOf: items.map { self.barButton($0, bar: id) })
-            if !trailing { buttons.append(.flexibleSpace()) }
+            // "trailing" puts them at the right end instead of the middle, like Compose under Mail's list. "spread"
+            // puts space between each, so each has its own glass, like Mail's filter, search field and Compose.
+            let made = items.map { self.barButton($0, bar: id, width: view.bounds.width) }
+            var buttons: [UIBarButtonItem] = []
+            switch align {
+            case "spread":
+                for (i, b) in made.enumerated() {
+                    if i > 0 { buttons.append(.flexibleSpace()) }
+                    buttons.append(b)
+                }
+            case "trailing":
+                buttons = [.flexibleSpace()] + made
+            default:
+                buttons = [.flexibleSpace()] + made + [.flexibleSpace()]
+            }
             bar.setItems(buttons, animated: !appearing)
             view.layoutIfNeeded()
             if appearing {
@@ -333,12 +344,30 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         return bar
     }
 
-    private func barButton(_ item: JSObject, bar: String) -> UIBarButtonItem {
+    private func barButton(_ item: JSObject, bar: String, width: CGFloat) -> UIBarButtonItem {
         let id = item["id"] as? String ?? ""
         let title = item["title"] as? String ?? ""
         let image = UIImage(systemName: item["symbol"] as? String ?? "circle")
         let pick: (String) -> Void = { [weak self] picked in
             self?.notifyListeners("barPick", data: ["bar": bar, "item": picked])
+        }
+        // A search field look-alike (kind "search"): a wide capsule with the magnifying glass and a placeholder that
+        // opens the page's search, like the field at the bottom of Mail's list.
+        if item["kind"] as? String == "search" {
+            var config = UIButton.Configuration.plain()
+            config.image = image
+            config.title = title
+            config.imagePadding = 8
+            config.baseForegroundColor = .secondaryLabel
+            config.contentInsets = NSDirectionalEdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14)
+            let button = UIButton(configuration: config, primaryAction: UIAction { _ in pick(id) })
+            button.contentHorizontalAlignment = .leading
+            button.accessibilityLabel = title
+            button.translatesAutoresizingMaskIntoConstraints = false
+            // The room left between the two round buttons either side.
+            button.widthAnchor.constraint(equalToConstant: max(120, width - 170)).isActive = true
+            button.heightAnchor.constraint(equalToConstant: 44).isActive = true
+            return UIBarButtonItem(customView: button)
         }
         let button: UIBarButtonItem
         if let menu = item["menu"] as? JSArray {
