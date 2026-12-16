@@ -16,7 +16,7 @@ import {
 } from './gmail/mime';
 import type { GDraft, GLabel, GSendAs, GThread, MailBackend, NotesMap } from './gmail/types';
 import { t, type StringKey } from './i18n';
-import { CATEGORY_LABEL, listParams, rowFromThread, threadLabels, stripSubjectPrefix, fullDate, type ThreadRow } from './model';
+import { belongsInList, CATEGORY_LABEL, listParams, rowFromThread, threadLabels, stripSubjectPrefix, fullDate, type ThreadRow } from './model';
 import { getPrefs, onPrefs, setPrefs, type PanelId } from './prefs';
 import type { DragKind } from './dnd';
 import { haptic } from './haptics';
@@ -858,13 +858,14 @@ export async function loadList(reset = false, silent = false) {
     const ids = res.threads ?? [];
     // A list being waited on shows what's known right away, then fills in as each batch of headers arrives.
     // (A quiet refresh swaps the whole list once, so rows don't jump around under the pointer.)
-    const showPart = (part: ThreadRow[]) => {
+    const showPart = (all: ThreadRow[]) => {
+      const part = all.filter((x) => belongsInList(r, x));
       // Never trade a fuller list on screen (last time's, kept on this device) for a partial one.
       if (mine !== listSeq || !part.length || (state.list.key === key && state.list.rows.length >= part.length)) return;
       setState({ list: { ...state.list, key, rows: byDate(part), loading: part.length < ids.length } });
     };
     if (!silent) showPart(ids.map((x) => rowCache.get(x.id)).filter((x): x is ThreadRow => !!x));
-    const rows = byDate(await fetchRows(ids, { urgent, onProgress: silent ? undefined : showPart }));
+    const rows = byDate((await fetchRows(ids, { urgent, onProgress: silent ? undefined : showPart })).filter((x) => belongsInList(r, x)));
     if (mine !== listSeq) return;
     clearTimeout(retryTimer);
     const visible = new Set(rows.map((x) => x.id));
@@ -1172,7 +1173,7 @@ async function prefetchList(hash: string) {
   listWarm.set(key, Date.now());
   try {
     const res = await api.listThreads({ ...listParams(r, getPrefs().tabs), maxResults: getPrefs().pageSize });
-    const rows = byDate(await fetchRows(res.threads ?? []));
+    const rows = byDate((await fetchRows(res.threads ?? [])).filter((x) => belongsInList(r, x)));
     if (state.list.key === key) return;
     saveListSnap(key, { ids: rows.map((x) => x.id), next: res.nextPageToken, estimate: res.resultSizeEstimate });
   } catch {

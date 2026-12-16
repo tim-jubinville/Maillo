@@ -37,7 +37,9 @@ export const CATEGORY_LABEL: Record<Category, string> = {
 };
 
 const FOLDER_QUERY: Record<Folder, ListThreadsParams> = {
-  inbox: { q: 'in:inbox' },
+  // The INBOX label rather than Gmail's search: the search can keep listing a conversation that has left the
+  // Inbox (a sent message with only SENT on it came back as "in:inbox").
+  inbox: { labelIds: ['INBOX'] },
   starred: { q: 'is:starred' },
   snoozed: { q: 'in:snoozed' },
   important: { q: 'is:important' },
@@ -48,6 +50,15 @@ const FOLDER_QUERY: Record<Folder, ListThreadsParams> = {
   spam: { labelIds: ['SPAM'], includeSpamTrash: true },
   trash: { labelIds: ['TRASH'], includeSpamTrash: true }
 };
+
+/**
+ * Whether a listed conversation still belongs in the list being shown. Gmail's search can be out of step with
+ * the labels themselves, so the Inbox keeps only conversations that really carry INBOX.
+ */
+export function belongsInList(r: MailRoute, row: ThreadRow): boolean {
+  if (r.q !== undefined || r.label || (r.folder ?? 'inbox') !== 'inbox') return true;
+  return row.labelIds.includes('INBOX');
+}
 
 export function listParams(r: MailRoute, tabs: boolean): ListThreadsParams {
   if (r.q !== undefined) return { q: r.q };
