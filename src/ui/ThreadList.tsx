@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useNarrow } from '../mobile';
+import { LargeTitle, useLargeTitle } from './LargeTitle';
 import { t, type StringKey } from '../i18n';
 import { labelColor, labelDisplayName, listDate, SYSTEM_LABELS, type ThreadRow } from '../model';
 import { dismissNudgeUndo, onHome, rowNudge } from '../home';
@@ -30,6 +31,15 @@ export function revealRow(id: string) {
 // First guesses at row heights (line or card layout, by density), corrected as rows are measured.
 const ROW_ESTIMATE = { line: { compact: 33, normal: 45 }, card: { compact: 39, normal: 92 } };
 
+/** The list's name: the folder, the label or "Search results". */
+export function listTitle(s: AppState, route: MailRoute): string {
+  return route.q !== undefined
+    ? t('search.results')
+    : route.label
+      ? s.labels.find((l) => l.id === route.label)?.name ?? ''
+      : t(`nav.${route.folder ?? 'inbox'}` as StringKey);
+}
+
 export function ThreadList({ s, route, split }: { s: AppState; route: MailRoute; split: boolean }) {
   const prefs = getPrefs();
   const rows = s.list.rows;
@@ -37,11 +47,7 @@ export function ThreadList({ s, route, split }: { s: AppState; route: MailRoute;
   const sel = [...s.selected];
   const all = ids.length > 0 && sel.length === ids.length;
   const folder = route.folder;
-  const title = route.q !== undefined
-    ? t('search.results')
-    : route.label
-      ? s.labels.find((l) => l.id === route.label)?.name ?? ''
-      : t(`nav.${folder ?? 'inbox'}` as StringKey);
+  const title = listTitle(s, route);
   const showTabs = folder === 'inbox' && route.q === undefined && !route.label && prefs.tabs;
   const start = s.list.page * prefs.pageSize;
   const compact = prefs.density === 'compact';
@@ -77,11 +83,8 @@ export function ThreadList({ s, route, split }: { s: AppState; route: MailRoute;
     };
   });
 
-  return (
-    <section class={`listcol ${split ? 'split' : 'full'} ${s.selected.size ? 'selecting' : ''}`} aria-label={t('list.label')}>
-      <div class="listhead">
-      <ListRibbon s={s} route={route} sel={sel} all={all} title={title} joined={split && !!s.open && !!route.thread} range={rows.length ? t('list.range', { from: start + 1, to: start + rows.length }) : ''} />
-
+  const extras = (
+    <>
       {showTabs && (
         <div class="tabs" role="tablist" aria-label={t('cat.label')}>
           {CATEGORIES.map((c) => {
@@ -129,7 +132,18 @@ export function ThreadList({ s, route, split }: { s: AppState; route: MailRoute;
           ))}
         </div>
       )}
+    </>
+  );
+  // iOS app with nativeHeader, phones: the title, a search field and the tabs scroll with the conversations (LargeTitle.tsx).
+  const large = useLargeTitle();
+  const range = rows.length ? t('list.range', { from: start + 1, to: start + rows.length }) : '';
 
+  return (
+    <section class={`listcol ${split ? 'split' : 'full'} ${s.selected.size ? 'selecting' : ''}`} aria-label={t('list.label')}>
+      <div class="listhead">
+      <ListRibbon s={s} route={route} sel={sel} all={all} title={title} joined={split && !!s.open && !!route.thread} range={range} />
+
+      {!large && extras}
       </div>
 
       <div class="ptr" ref={ptr} aria-hidden="true"><span><Icon name="refresh" size={18} /></span></div>
@@ -146,6 +160,21 @@ export function ThreadList({ s, route, split }: { s: AppState; route: MailRoute;
         onFocusIn={(e) => (focusWithin.current = (e.target as HTMLElement).closest<HTMLElement>('[data-id]')?.dataset.id)}
         onFocusOut={() => (focusWithin.current = undefined)}
       >
+        {large && (
+          <LargeTitle
+            title={title}
+            scroller={scroller}
+            aside={
+              <span class="lt-pager">
+                <span class="range">{range}</span>
+                <button class="ib" aria-label={t('list.newer')} title={t('list.newer')} disabled={s.list.page === 0} onClick={prevPage}><Icon name="chevLeft" /></button>
+                <button class="ib" aria-label={t('list.older')} title={t('list.older')} disabled={!s.list.next} onClick={nextPage}><Icon name="chevRight" /></button>
+              </span>
+            }
+          >
+            {extras}
+          </LargeTitle>
+        )}
         {s.list.loading && !rows.length && Array.from({ length: 6 }, () => <div class="skeleton" />)}
         {s.list.error && !rows.length && (
           <div class="empty">

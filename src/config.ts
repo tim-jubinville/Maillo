@@ -29,6 +29,8 @@ export interface AppConfig {
   nativeMenus: boolean;
   /** iOS app only: on phones, the reading ribbon is a native iOS toolbar (Liquid Glass). */
   nativeBars: boolean;
+  /** iOS app only: on phones, the list gets a large title that shrinks into the top bar on scroll, with a search field under it. */
+  nativeHeader: boolean;
   demo: boolean;
   /** Settings come from maillo-config.php, which keeps the allowed accounts on the server: ask it after signing in. */
   accountCheck: boolean;
@@ -83,6 +85,7 @@ const defaults: AppConfig = {
   aiServer: '',
   nativeMenus: false,
   nativeBars: false,
+  nativeHeader: false,
   demo: false,
   accountCheck: false
 };
@@ -162,6 +165,7 @@ function load(): AppConfig {
     aiServer,
     nativeMenus: isNative && raw.nativeMenus === true,
     nativeBars: isNative && raw.nativeBars === true,
+    nativeHeader: isNative && raw.nativeHeader === true,
     demo: __DEMO_BUILD__ || !!raw.demo || params.has('demo'),
     accountCheck: !isNative && raw.accountCheck === true
   };

@@ -15,6 +15,12 @@ export interface VirtualRows {
   reveal: (i: number) => void;
 }
 
+/** How far down the scrolling content the rows start: 0, unless something scrolls above them (LargeTitle.tsx). */
+function rowsOffset(el: HTMLElement): number {
+  const space = el.querySelector<HTMLElement>(':scope > .vspace');
+  return space ? space.getBoundingClientRect().top - el.getBoundingClientRect().top + el.scrollTop : 0;
+}
+
 /**
  * Renders only the rows on screen in a scrolling list whose rows can differ in height.
  * Heights start as an estimate and are corrected as rows are measured.
@@ -65,7 +71,8 @@ export function useVirtualRows(ids: string[], estimate: number, scroller: RefObj
     let frame = 0;
     const read = () => {
       frame = 0;
-      setView((v) => (v.top === el.scrollTop && v.height === el.clientHeight ? v : { top: el.scrollTop, height: el.clientHeight }));
+      const top = el.scrollTop - rowsOffset(el);
+      setView((v) => (v.top === top && v.height === el.clientHeight ? v : { top, height: el.clientHeight }));
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(read);
@@ -121,8 +128,9 @@ export function useVirtualRows(ids: string[], estimate: number, scroller: RefObj
     reveal: (i) => {
       const el = scroller.current;
       if (!el || i < 0 || i >= ids.length) return;
-      const a = tops[i];
-      const b = tops[i + 1];
+      const off = rowsOffset(el);
+      const a = tops[i] + off;
+      const b = tops[i + 1] + off;
       if (a < el.scrollTop) el.scrollTop = a;
       else if (b > el.scrollTop + el.clientHeight) el.scrollTop = b - el.clientHeight;
     }

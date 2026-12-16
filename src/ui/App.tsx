@@ -24,7 +24,8 @@ import { layout, paneMode, useLayout } from '../mobile';
 const SetupWizard = lazy(() => import('./SetupWizard').then((m) => m.SetupWizard));
 const Settings = lazy(() => import('./Settings').then((m) => m.Settings));
 import { PanelBody, SidePanel } from './SidePanel';
-import { ThreadList } from './ThreadList';
+import { listTitle, ThreadList } from './ThreadList';
+import { useLargeTitle } from './LargeTitle';
 import { Home } from './Home';
 import { ReadingFeed } from './Reading';
 import { readingLabelId } from '../reading';
@@ -178,6 +179,8 @@ function SignIn({ s }: { s: AppState }) {
 
 function Header({ s }: { s: AppState }) {
   const online = navigator.onLine;
+  // With the list's large title (LargeTitle.tsx), its small copy in the middle of the bar, once it has scrolled away.
+  const large = useLargeTitle() && s.route.view === 'mail' && !s.route.thread;
   const ref = useRef<HTMLElement>(null);
   // Its height, for sliding it away while scrolling on phones.
   useLayoutEffect(() => {
@@ -190,7 +193,7 @@ function Header({ s }: { s: AppState }) {
     return () => ro.disconnect();
   }, []);
   return (
-    <header class="header" ref={ref}>
+    <header class={`header ${large ? 'has-lt' : ''}`} ref={ref}>
       <div class="brandbox">
         <button
           class="ib"
@@ -205,6 +208,7 @@ function Header({ s }: { s: AppState }) {
         </button>
         <Brand />
       </div>
+      {large && s.route.view === 'mail' && <span class="nav-title ell" aria-hidden="true">{listTitle(s, s.route)}</span>}
       <SearchBox s={s} />
       <div class="header-right">
         <CallBadge />

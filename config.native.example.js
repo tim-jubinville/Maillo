@@ -26,5 +26,8 @@ window.MAILLO_CONFIG = {
   // Experimental. On iPhone, the buttons under an open conversation and the actions for selected conversations
   // become one real iOS toolbar (Liquid Glass): the four most used actions, with the rest, Move to and Label as in "…".
   // The bar at the top (Inbox, or Back and newer/older) goes full width and stays put.
-  nativeBars: false
+  nativeBars: false,
+  // Experimental. On iPhone, the conversation list gets a large title (Inbox) like the Mail app, with a search field
+  // under it; scrolling shrinks the title into the bar at the top. Selecting is a long press, refreshing a pull down.
+  nativeHeader: false
 };
