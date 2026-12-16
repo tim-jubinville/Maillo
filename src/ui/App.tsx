@@ -19,7 +19,7 @@ import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
 import { ReadingPane } from './ReadingPane';
 import { inInbox, PileBar } from './Piles';
-import { layout, paneMode, sidebarDocked, useLayout } from '../mobile';
+import { layout, ownsEdge, paneMode, sidebarDocked, useLayout } from '../mobile';
 
 const SetupWizard = lazy(() => import('./SetupWizard').then((m) => m.SetupWizard));
 const Settings = lazy(() => import('./Settings').then((m) => m.Settings));
@@ -434,11 +434,14 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
   const reading = !!route.thread;
   const showList = pane === 'right' || !reading;
   const showRead = pane === 'right' || reading;
+  // Phones where the app owns the back swipe: the list stays mounted under the conversation, hidden, so the swipe
+  // reveals it (mobile.ts, edgeDrag) and it comes back where it was scrolled to.
+  const under = !showList && lay === 'phone' && ownsEdge();
   return (
     <div class={`card glass ${reading ? 'reading' : ''} ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
       <Sidebar s={s} />
       {!prefs.sidebarCollapsed && lay === 'desktop' && <Splitter col="sidebar" />}
-      {showList && <ThreadList s={s} route={route} split={pane === 'right'} />}
+      {(showList || under) && <ThreadList s={s} route={route} split={pane === 'right'} under={!showList} />}
       {showList && showRead && pane === 'right' && <Splitter col="list" />}
       {showRead && <ReadingPane s={s} route={route} showBack={pane === 'off' || lay === 'phone'} />}
       {s.panel && lay === 'desktop' && <Splitter col="panel" side="left" />}

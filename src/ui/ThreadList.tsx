@@ -40,7 +40,7 @@ export function listTitle(s: AppState, route: MailRoute): string {
       : t(`nav.${route.folder ?? 'inbox'}` as StringKey);
 }
 
-export function ThreadList({ s, route, split }: { s: AppState; route: MailRoute; split: boolean }) {
+export function ThreadList({ s, route, split, under }: { s: AppState; route: MailRoute; split: boolean; under?: boolean }) {
   const prefs = getPrefs();
   const rows = s.list.rows;
   const ids = rows.map((r) => r.id);
@@ -139,7 +139,7 @@ export function ThreadList({ s, route, split }: { s: AppState; route: MailRoute;
   const range = rows.length ? t('list.range', { from: start + 1, to: start + rows.length }) : '';
 
   return (
-    <section class={`listcol ${split ? 'split' : 'full'} ${s.selected.size ? 'selecting' : ''}`} aria-label={t('list.label')}>
+    <section inert={under} aria-hidden={under} class={`listcol ${under ? 'under' : ''} ${split ? 'split' : 'full'} ${s.selected.size ? 'selecting' : ''}`} aria-label={t('list.label')}>
       <div class="listhead">
       <ListRibbon s={s} route={route} sel={sel} all={all} title={title} joined={split && !!s.open && !!route.thread} range={range} />
 
