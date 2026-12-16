@@ -60,6 +60,7 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 - Optional: Stickies side panel: colourful Markdown notes with tickable to-dos, synced through a hidden file in Google Drive
 - Optional: snippets (saved replies): type `;` in a message to pick one from a filterable list; create, edit and delete them in Settings → Snippets or save the message you're writing as one. Synced through Google Drive like Stickies
 - Friendly empty states in the Calendar, Tasks, Stickies and Contacts panels
+- Optional: **Save to Betternote**: a message's ⋯ menu sends the email to your [Betternote](https://app.betternote.site) notes server as a note (text, attachments, inline pictures, a link back to the conversation), through `betternote.php` so the token stays on your server (see `features.betternote` in INSTALL.md)
 - Optional: stay signed in on each device (refresh token kept encrypted on your server by `session.php`) instead of a new Google sign-in every hour
 - Optional: the same settings on all your devices, synced through a hidden file in Google Drive
 - Light on Google's API quota: checks for changes with Gmail's history (2 units) before reloading anything, fetches conversation headers in batches, remembers them on the device between visits, and slows down instead of failing when Google rate-limits

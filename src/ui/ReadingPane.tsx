@@ -25,6 +25,7 @@ import { PILE_ICON, pileKey } from './Piles';
 import { keyProps } from '../tooltip';
 import { addToReading, inReading, removeFromReading, useReading } from '../reading';
 import { nativeBarsOn, nativeBarItems, syncNativeBar } from '../nativeBar';
+import { betternoteOn, saveToBetternote } from '../betternote';
 
 async function showOriginal(id: string) {
   try {
@@ -152,7 +153,8 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
       ? nativeBarItems(barItems, id, o.labelIds, [
           { id: 'important', title: important ? t('act.markNotImportant') : t('act.markImportant'), symbol: 'bookmark', run: () => actions.important(id, !important) },
           { id: 'filter', title: t('act.filterLike'), symbol: 'line.3.horizontal.decrease', run: () => go('#/settings/filters') },
-          ...(last ? [{ id: 'original', title: t('act.original'), symbol: 'doc.plaintext', run: () => showOriginal(last.id) }] : [])
+          ...(last ? [{ id: 'original', title: t('act.original'), symbol: 'doc.plaintext', run: () => showOriginal(last.id) }] : []),
+          ...(last && betternoteOn() ? [{ id: 'betternote', title: t('bn.save'), symbol: 'note.text.badge.plus', run: () => saveToBetternote(last.id, o.id) }] : [])
         ])
       : null
   );
@@ -191,6 +193,12 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
               <button class="mi" onClick={() => { close(); showOriginal(last.id); }}>
                 <Icon name="file" size={16} />
                 {t('act.original')}
+              </button>
+            )}
+            {last && betternoteOn() && (
+              <button class="mi" onClick={() => { close(); saveToBetternote(last.id, o.id); }}>
+                <Icon name="notebook" size={16} />
+                {t('bn.save')}
               </button>
             )}
             {!config.demo && (
@@ -461,6 +469,9 @@ function Message({ m, me, defaultOpen }: { m: ParsedMessage; me: string; default
                 )}
                 {!fromMe && <ReadingItem m={m} close={close} />}
                 <button class="mi" onClick={() => { close(); showOriginal(m.id); }}><Icon name="file" size={16} />{t('act.original')}</button>
+                {betternoteOn() && (
+                  <button class="mi" onClick={() => { close(); saveToBetternote(m.id, m.threadId); }}><Icon name="notebook" size={16} />{t('bn.save')}</button>
+                )}
               </>
             )}
           </Menu>
