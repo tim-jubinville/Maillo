@@ -4,7 +4,8 @@
 import { config } from './config';
 import { t } from './i18n';
 import type { NativeBarItem } from './native';
-import { labelItems, moveItems, strip, type Item } from './nativeMenu';
+import { strip, type Item } from './nativeMenu';
+import { openLabelSheet, openMoveSheet } from './nativeSheet';
 import type { BarItem } from './ui/BarItems';
 import type { ColorIconName } from './ui/ColorIcons';
 
@@ -89,15 +90,16 @@ const MAX_BUTTONS = 4;
 
 /**
  * A native toolbar from a ribbon's items: the most important ones as buttons, in the ribbon's order, the rest
- * in "…" with `extras` (the ribbon's own "…" entries). Move to and Label as open as submenus.
+ * in "…" with `extras` (the ribbon's own "…" entries). Move to and Label as open a sheet with search.
  */
 export function nativeBarItems(items: BarItem[], ids: string[], labelIds: string[], extras: Item[]): Item[] {
   const toItem = (b: BarItem): Item => {
     const base = SF_SYMBOL[b.icon];
     const symbol = b.pressed && FILLED.has(base) ? `${base}.fill` : base;
     const it: Item = { id: b.id, title: b.label, symbol, checked: b.pressed || undefined, run: b.run };
-    if (b.id === 'move') return { ...it, run: undefined, children: moveItems(ids, labelIds) };
-    if (b.id === 'labels') return { ...it, run: undefined, children: labelItems(ids, labelIds) };
+    // Move to and Label as open a sheet with search (nativeSheet.ts).
+    if (b.id === 'move') return { ...it, run: () => void openMoveSheet(ids, labelIds) };
+    if (b.id === 'labels') return { ...it, run: () => void openLabelSheet(ids, labelIds) };
     return it;
   };
   const usable = items.filter((b) => b.run || b.id === 'move' || b.id === 'labels');
