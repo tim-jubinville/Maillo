@@ -2111,3 +2111,9 @@ a.hline:hover b { text-decoration: underline; }
 :root.native-font body, :root.native-font .popout-body, :root.native-font button, :root.native-font input, :root.native-font textarea, :root.native-font select, :root.native-font .drag-ghost {
   font-family: -apple-system, system-ui, sans-serif;
 }
+
+/* The reading view's back swipe: a thin strip along the left edge, under the top bar, above the messages (ReadingPane). */
+.edge-catch {
+  position: fixed; z-index: 8; left: 0; width: 22px; bottom: 0;
+  top: calc(env(safe-area-inset-top, 0px) + var(--head-h, 52px)); touch-action: pan-y;
+}

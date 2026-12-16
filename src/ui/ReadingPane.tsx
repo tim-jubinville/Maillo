@@ -5,7 +5,7 @@ import { b64urlToBase64, displayName, escapeHtml, type ParsedMessage } from '../
 import { locale, t } from '../i18n';
 import { fullDate, labelColor, labelDisplayName, listDate, sizeLabel } from '../model';
 import { dropZone } from '../dnd';
-import { bindSwipe, setBackHandler, setSwipeHandler, takeSwipeDir, useNarrow } from '../mobile';
+import { bindSwipe, ownsEdge, setBackHandler, setSwipeHandler, takeSwipeDir, useNarrow } from '../mobile';
 import { go, listHash, threadHash, type MailRoute } from '../route';
 import { actions, api, closeThread, inTrash as trashed, defaultReplyMode, expandQuickReply, replyAllExtras, notesEnabled, pileLabelIds, pileOf, PILES, openCompose, openDraft, personName, quickReply, senderName, setNote, setState, toast, type AppState } from '../store';
 import type { ThreadNote } from '../gmail/types';
@@ -74,6 +74,11 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
     };
   });
   useEffect(() => (scroller.current ? bindSwipe(scroller.current) : undefined), [!!scroller.current, o?.id]);
+  // The back swipe from the left edge: over an email's frame, iOS doesn't reliably hand the frame's touches to the
+  // page's listeners, so a thin strip along the edge, above the messages, catches the swipe wherever it starts.
+  const edge = useRef<HTMLDivElement>(null);
+  const catchEdge = narrow && ownsEdge();
+  useEffect(() => (edge.current ? bindSwipe(edge.current) : undefined), [catchEdge, o?.id]);
   useEffect(() => () => syncNativeBar('reading', null), []);
   if (o && enter.current.id !== o.id) {
     const d = takeSwipeDir();
@@ -216,6 +221,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
       )}
       </div>
 
+      {catchEdge && <div class="edge-catch" ref={edge} aria-hidden="true" />}
       <div class="readscroll" ref={scroller}>
         {o.loading ? (
           <div class="readinner">
