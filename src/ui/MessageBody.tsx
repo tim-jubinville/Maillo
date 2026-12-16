@@ -8,6 +8,7 @@ import { api } from '../store';
 import { pool } from '../gmail/api';
 import { bindSwipe } from '../mobile';
 import { Icon } from './Icon';
+import { textScale } from '../theme';
 
 DOMPurify.addHook('afterSanitizeAttributes', (node) => {
   if (node.tagName === 'A') {
@@ -114,7 +115,7 @@ function MessageFrame({ m, showQuotedDefault, prefs, dark }: { m: ParsedMessage;
   const quoteFound = useRef(false);
   const sender = m.from.email.toLowerCase();
   const imagesAllowed = prefs.images === 'always' || allowOnce || prefs.imageSenders.includes(sender);
-  const scale = prefs.textScale || 1;
+  const scale = textScale();
 
   useEffect(() => {
     let cancelled = false;

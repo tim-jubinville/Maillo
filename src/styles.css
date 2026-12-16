@@ -2075,3 +2075,8 @@ a.hline:hover b { text-decoration: underline; }
   .lt-title { transform: none; }
   :root.native-header .rows.in > .vspace { animation: none; }
 }
+
+/* The iOS app: the system's font (SF Pro, with its optical sizes) in place of Inter, like the system's own apps. */
+:root.native-font body, :root.native-font .popout-body, :root.native-font button, :root.native-font input, :root.native-font textarea, :root.native-font select, :root.native-font .drag-ghost {
+  font-family: -apple-system, system-ui, sans-serif;
+}
