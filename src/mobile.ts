@@ -193,7 +193,7 @@ export function justSwipedBack(): boolean {
  * Only where nothing else owns the edge: the iOS app and an installed web app. A browser tab has its own back
  * gesture (Safari's edge swipe, Android's system back), which already goes back through the same history.
  */
-function ownsEdge(): boolean {
+export function ownsEdge(): boolean {
   return isNarrow() && isStandalone() && !/android/i.test(navigator.userAgent);
 }
 
@@ -207,7 +207,12 @@ function edgeDrag(startX: number, startY: number) {
   let lastT = performance.now();
   let speed = 0;
   const width = col.getBoundingClientRect().width || window.innerWidth;
-  const set = (x: number) => col.style.setProperty('transform', `translate3d(${x}px, 0, 0)`);
+  // The list waits under the conversation (App.tsx, .listcol.under) and slides out from a little to the left as it goes, as in iOS.
+  const card = col.closest<HTMLElement>('.card');
+  const set = (x: number) => {
+    col.style.setProperty('transform', `translate3d(${x}px, 0, 0)`);
+    card?.style.setProperty('--back-p', `${Math.min(1, x / width)}`);
+  };
   return {
     move(e: TouchEvent) {
       const p = e.touches[0];
@@ -240,7 +245,10 @@ function edgeDrag(startX: number, startY: number) {
       set(go ? width : 0);
       const finish = () => {
         col.classList.remove('back-settle');
-        if (!go) col.style.removeProperty('transform');
+        if (!go) {
+          col.style.removeProperty('transform');
+          card?.style.removeProperty('--back-p');
+        }
       };
       col.addEventListener('transitionend', finish, { once: true });
       window.setTimeout(finish, 320);
@@ -249,9 +257,14 @@ function edgeDrag(startX: number, startY: number) {
         backSwipedAt = performance.now();
         // The list comes out from under the page that just left.
         const root = document.documentElement;
-        root.dataset.swipedBack = '';
-        window.setTimeout(() => delete root.dataset.swipedBack, 400);
+        // With the list already showing underneath, it just stays; otherwise it comes out from under the page.
+        const under = !!card?.querySelector('.listcol.under');
+        if (!under) {
+          root.dataset.swipedBack = '';
+          window.setTimeout(() => delete root.dataset.swipedBack, 400);
+        }
         backHandler?.();
+        card?.style.removeProperty('--back-p');
       }, 200);
     }
   };

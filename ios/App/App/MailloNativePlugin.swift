@@ -1,6 +1,7 @@
 import AuthenticationServices
 import Capacitor
 import Foundation
+import QuickLook
 import Security
 import UIKit
 import UserNotifications
@@ -24,7 +25,8 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         CAPPluginMethod(name: "armMenu", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "disarmMenu", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setBar", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "clearBar", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "clearBar", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openFile", returnType: CAPPluginReturnPromise)
     ]
 
     private var authSession: ASWebAuthenticationSession?
@@ -373,6 +375,61 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         reportBarHeight()
     }
 
+    // MARK: Attachments (src/ui/files.ts): Quick Look and the share sheet
+
+    /// Keeps the open preview's file for Quick Look's data source. Main thread only.
+    private var filePreview: FilePreview?
+
+    /// Writes an attachment to a temporary folder of its own and opens it in Quick Look ("preview"), or in the share
+    /// sheet ("share": Save to Files, AirDrop, other apps). `rect` (page coordinates) anchors the share sheet's popover on iPad.
+    @objc func openFile(_ call: CAPPluginCall) {
+        guard let b64 = call.getString("data"), let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else {
+            call.reject("bad_data")
+            return
+        }
+        // Only the last path component, so a name can't leave the folder.
+        var name = (call.getString("name") ?? "").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
+        if name.isEmpty || name == "." || name == ".." { name = "attachment" }
+        let action = call.getString("action") ?? "preview"
+        let rect = CGRect(
+            x: call.getDouble("x") ?? 0, y: call.getDouble("y") ?? 0,
+            width: max(1, call.getDouble("width") ?? 1), height: max(1, call.getDouble("height") ?? 1)
+        )
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("attachments", isDirectory: true)
+        let dir = folder.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let url = dir.appendingPathComponent(name)
+        do {
+            // Files shared or previewed earlier aren't needed any more.
+            try? FileManager.default.removeItem(at: folder)
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try data.write(to: url, options: [.atomic, .completeFileProtection])
+        } catch {
+            call.reject("write_failed")
+            return
+        }
+        DispatchQueue.main.async {
+            guard let vc = self.bridge?.viewController, let webView = self.bridge?.webView else {
+                call.reject("no_view")
+                return
+            }
+            if action == "share" {
+                let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+                if let pop = sheet.popoverPresentationController {
+                    pop.sourceView = webView
+                    pop.sourceRect = rect.width > 1 || rect.origin != .zero ? rect : CGRect(x: webView.bounds.midX, y: webView.bounds.midY, width: 1, height: 1)
+                }
+                vc.present(sheet, animated: true)
+            } else {
+                let preview = FilePreview(url: url)
+                self.filePreview = preview
+                let ql = QLPreviewController()
+                ql.dataSource = preview
+                vc.present(ql, animated: true)
+            }
+            call.resolve()
+        }
+    }
+
     // MARK: Haptics
 
     /// A tap from the Taptic Engine (src/haptics.ts). iOS skips it by itself when System Haptics is off.
@@ -548,5 +605,22 @@ fileprivate class MailloToolbar: UIToolbar {
     override func layoutSubviews() {
         super.layoutSubviews()
         onLayout?()
+    }
+}
+
+/// Quick Look's data source: one file.
+final class FilePreview: NSObject, QLPreviewControllerDataSource {
+    let url: URL
+
+    init(url: URL) {
+        self.url = url
+    }
+
+    func numberOfPreviewItems(in controller: QLPreviewController) -> Int {
+        return 1
+    }
+
+    func previewController(_ controller: QLPreviewController, previewItemAt index: Int) -> QLPreviewItem {
+        return url as NSURL
     }
 }
