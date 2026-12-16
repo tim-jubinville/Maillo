@@ -1,5 +1,5 @@
 import { b64urlToBase64, type Attachment } from '../gmail/mime';
-import { t } from '../i18n';
+import { t, type StringKey } from '../i18n';
 import { api, toast } from '../store';
 import { downloadBase64 } from './common';
 
@@ -29,9 +29,27 @@ export async function fetchAttachment(a: Attachment): Promise<string> {
   return b64urlToBase64(data);
 }
 
+declare const __NATIVE_BUILD__: boolean;
+
+/** Where the last tap or click landed, to anchor the iPad's share sheet next to the button that opened it. */
+let lastPoint: { x: number; y: number } | undefined;
+if (__NATIVE_BUILD__ && typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', (e) => (lastPoint = { x: e.clientX, y: e.clientY }), { capture: true, passive: true });
+}
+
+/** The attachment's second button: Download on the web, Share in the iOS app (the share sheet has Save to Files). */
+export const saveAction: { label: StringKey; icon: string } = __NATIVE_BUILD__ ? { label: 'act.share', icon: 'share' } : { label: 'act.download', icon: 'download' };
+
 export async function openAttachment(a: Attachment, download: boolean) {
   try {
     const b64 = await fetchAttachment(a);
+    // The iOS app: opening shows the file in Quick Look; downloading opens the share sheet (Save to Files, AirDrop…).
+    if (__NATIVE_BUILD__) {
+      const { nativeOpenFile } = await import('../native');
+      const p = lastPoint;
+      await nativeOpenFile(a.filename, b64, download ? 'share' : 'preview', p ? { x: p.x - 10, y: p.y - 10, width: 20, height: 20 } : undefined);
+      return;
+    }
     // Only types that can't carry scripts open in a tab (as this site's own page). SVG and the rest download.
     if (download || !/^(image\/(png|jpe?g|gif|webp|avif|bmp)|application\/pdf|text\/plain)$/i.test(a.mimeType.split(';')[0].trim())) {
       downloadBase64(b64, a.filename, a.mimeType);
