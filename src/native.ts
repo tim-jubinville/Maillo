@@ -44,6 +44,8 @@ interface MailloNativePlugin {
   addListener(event: 'barMetrics', fn: (d: { height: number }) => void): Promise<PluginListenerHandle>;
   /** A list in a sheet (half height, drags to full) with search. Resolves with the picked ids; rejects "cancelled". */
   pickSheet(o: { title: string; items: NativeMenuItem[]; multi: boolean }): Promise<{ picked: string[] }>;
+  /** Opens a file (base64) in Quick Look, or in the share sheet anchored at the rect (page coordinates, iPad). */
+  openFile(o: { name: string; data: string; action: 'preview' | 'share' } & Partial<NativeRect>): Promise<void>;
 }
 
 
@@ -165,6 +167,11 @@ export async function nativePickSheet(title: string, items: NativeMenuItem[], mu
   } catch {
     return null;
   }
+}
+
+/** Quick Look ("preview") or the share sheet ("share") for an attachment. Rejects when it couldn't open. */
+export function nativeOpenFile(name: string, data: string, action: 'preview' | 'share', rect?: NativeRect): Promise<void> {
+  return Native.openFile({ name, data, action, ...rect });
 }
 
 export function nativeHaptic(kind: HapticKind): void {

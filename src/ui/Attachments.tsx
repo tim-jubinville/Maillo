@@ -21,7 +21,7 @@ import { personName, type AppState } from '../store';
 import { Menu } from './common';
 import { PanelEmpty } from './SidePanel';
 import { Icon } from './Icon';
-import { ext, openAttachment, tint } from './files';
+import { ext, openAttachment, saveAction, tint } from './files';
 
 // Kept between visits, so coming back to the page shows the same search.
 let lastFilters: FileFilters = NO_FILTERS;
@@ -266,8 +266,8 @@ function FileCard({ x }: { x: FileItem }) {
         <button class="ib sm" aria-label={t('files.conversation')} title={t('files.conversation')} onClick={() => go(threadHash({ view: 'mail', folder: 'all', category: 'primary' }, x.threadId))}>
           <Icon name="mail" />
         </button>
-        <button class="ib sm" aria-label={`${t('act.download')} ${x.filename}`} title={t('act.download')} onClick={() => openAttachment(x, true)}>
-          <Icon name="download" />
+        <button class="ib sm" aria-label={`${t(saveAction.label)} ${x.filename}`} title={t(saveAction.label)} onClick={() => openAttachment(x, true)}>
+          <Icon name={saveAction.icon} />
         </button>
       </div>
     </li>

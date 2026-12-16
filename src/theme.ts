@@ -1,6 +1,33 @@
 import { config } from './config';
 import { getPrefs, onPrefs, setPrefs } from './prefs';
 
+declare const __NATIVE_BUILD__: boolean;
+
+/*
+ * The iOS app reads text like the system's own apps: in SF Pro (styles.css, :root.native-font), and at the size
+ * chosen under Settings > Display & Brightness > Text Size (Dynamic Type). WebKit sizes the -apple-system-body
+ * font from that setting (17px at the default size), so a hidden probe tells how far from the default it is; the
+ * app's own Text size setting then scales on top of it.
+ */
+let probe: HTMLElement | undefined;
+function systemTextScale(): number {
+  if (!__NATIVE_BUILD__ || typeof document === 'undefined' || !CSS.supports?.('font', '-apple-system-body')) return 1;
+  if (!probe) {
+    probe = document.createElement('span');
+    probe.setAttribute('aria-hidden', 'true');
+    probe.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;font:-apple-system-body;';
+    document.documentElement.appendChild(probe);
+  }
+  const px = parseFloat(getComputedStyle(probe).fontSize);
+  // The largest accessibility sizes would break the layout; past about 1.6x the app stops growing.
+  return px > 0 ? Math.min(1.6, Math.max(0.8, px / 17)) : 1;
+}
+
+/** The text size in use: the app's setting, times the system's in the iOS app. Message bodies follow it too. */
+export function textScale(): number {
+  return Math.round((getPrefs().textScale || 1) * systemTextScale() * 1000) / 1000;
+}
+
 export interface Theme {
   id: string;
   accent: string;
@@ -41,7 +68,7 @@ export function applyTheme() {
   const dark = isDark();
   root.dataset.mode = dark ? 'dark' : 'light';
   root.dataset.icons = getPrefs().icons;
-  root.style.setProperty('--ts', String(getPrefs().textScale || 1));
+  root.style.setProperty('--ts', String(textScale()));
   root.style.setProperty('--accent', th.accent);
   root.style.setProperty('--bg-top', th.top);
   root.style.setProperty('--bg-bottom', th.bottom);
@@ -63,4 +90,19 @@ export function initTheme() {
   applyTheme();
   onPrefs(applyTheme);
   media?.addEventListener?.('change', () => setPrefs({}));
+  if (__NATIVE_BUILD__) {
+    document.documentElement.classList.add('native-font');
+    // The system's text size can change while the app is in the background: check again on the way back.
+    let last = textScale();
+    const recheck = () => {
+      const now = textScale();
+      if (now !== last) {
+        last = now;
+        setPrefs({});
+      }
+    };
+    document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && recheck());
+    window.addEventListener('focus', recheck);
+    window.addEventListener('resize', recheck);
+  }
 }
