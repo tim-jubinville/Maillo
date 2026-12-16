@@ -1588,6 +1588,24 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
 .readcol.back-drag, .readcol.back-settle { z-index: 30; background: var(--panel); box-shadow: -12px 0 32px rgba(15, 22, 38, 0.18); will-change: transform; }
 .readcol.back-settle { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 [data-swiped-back] .listcol { animation: slide-under-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+/*
+ * Where the app owns the back swipe (phones in the iOS app or an installed web app), the list stays under an open
+ * conversation, hidden (App.tsx). Dragging from the left edge uncovers it: it slides in from a little to the left and
+ * brightens as the conversation leaves, as in iOS (mobile.ts sets --back-p, 0 to 1, on the card).
+ */
+.card.reading:has(> .listcol.under) { position: relative; }
+.card.reading > .listcol.under { display: flex; }
+.listcol.under {
+  position: absolute; inset: 0; z-index: 0; visibility: hidden;
+  transform: translate3d(calc((var(--back-p, 0) - 1) * 30%), 0, 0);
+}
+.listcol.under::after {
+  content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 40;
+  background: rgba(0, 0, 0, calc((1 - var(--back-p, 0)) * 0.14));
+}
+.card:has(> .readcol.back-drag) > .listcol.under, .card:has(> .readcol.back-settle) > .listcol.under { visibility: visible; }
+.card:has(> .readcol.back-settle) > .listcol.under { transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.card:has(> .listcol.under) > .readcol, .card:has(> .listcol.under) > .readcol.back-drag, .card:has(> .listcol.under) > .readcol.back-settle { z-index: 1; background: var(--panel), var(--surface); }
 @keyframes slide-in-right { from { transform: translateX(100%); } }
 @keyframes slide-out-right { to { transform: translateX(100%); } }
 @keyframes slide-under-out { to { transform: translateX(-28%); filter: brightness(0.92); } }
