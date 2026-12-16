@@ -36,7 +36,7 @@ interface MailloNativePlugin {
   disarmMenu(): Promise<void>;
   addListener(event: 'menuPick', fn: (d: { menu: string; item: string }) => void): Promise<PluginListenerHandle>;
   /** Shows a native toolbar (Liquid Glass) at the bottom of the screen, or replaces its items. */
-  setBar(o: { id: string; items: NativeBarItem[] }): Promise<void>;
+  setBar(o: { id: string; items: NativeBarItem[]; align?: 'center' | 'trailing' }): Promise<void>;
   clearBar(): Promise<void>;
   /** A tap on a bar button or a pick in one of its menus. */
   addListener(event: 'barPick', fn: (d: { bar: string; item: string }) => void): Promise<PluginListenerHandle>;
@@ -214,8 +214,8 @@ export function onNativeMenuPick(fn: (menu: string, item: string) => void): void
   Native.addListener('menuPick', (d) => fn(d.menu, d.item)).catch(() => undefined);
 }
 
-export function nativeSetBar(id: string, items: NativeBarItem[]): void {
-  Native.setBar({ id, items }).catch(() => undefined);
+export function nativeSetBar(id: string, items: NativeBarItem[], align: 'center' | 'trailing' = 'center'): void {
+  Native.setBar({ id, items, align }).catch(() => undefined);
 }
 
 export function nativeClearBar(): void {

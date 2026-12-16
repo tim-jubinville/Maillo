@@ -7,7 +7,7 @@ import { dismissNudgeUndo, onHome, rowNudge } from '../home';
 import { getPrefs } from '../prefs';
 import { dropZone, endDrag, startThreadDrag } from '../dnd';
 import { CATEGORIES, go, listHash, type MailRoute } from '../route';
-import { actions, closeThread, inTrash, loadList, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
+import { actions, closeThread, inTrash, loadList, openCompose, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { InboxZero } from './InboxZero';
@@ -136,6 +136,17 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
   );
   // iOS app with nativeHeader, phones: the title, a search field and the tabs scroll with the conversations (LargeTitle.tsx).
   const large = useLargeTitle();
+  // iOS app with nativeBars, phones: Compose is a button in a native toolbar at the bottom right, as under Mail's list
+  // (in place of the floating button). It steps aside for the selection's bar and for an open conversation's.
+  const narrow = useNarrow();
+  useEffect(() => () => syncNativeBar('list', null), []);
+  syncNativeBar(
+    'list',
+    nativeBarsOn() && narrow && !sel.length && !route.thread && !s.compose && !s.sheet
+      ? [{ id: 'compose', title: t('nav.compose'), symbol: 'square.and.pencil', run: () => openCompose() }]
+      : null,
+    'trailing'
+  );
   const range = rows.length ? t('list.range', { from: start + 1, to: start + rows.length }) : '';
 
   return (
@@ -162,10 +173,10 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
       >
         {large && (
           <LargeTitle
-            title={title}
             scroller={scroller}
             aside={
-              <span class="lt-pager">
+              // Pages, only when there's more than one.
+              (s.list.page > 0 || !!s.list.next) && <span class="lt-pager">
                 <span class="range">{range}</span>
                 <button class="ib" aria-label={t('list.newer')} title={t('list.newer')} disabled={s.list.page === 0} onClick={prevPage}><Icon name="chevLeft" /></button>
                 <button class="ib" aria-label={t('list.older')} title={t('list.older')} disabled={!s.list.next} onClick={nextPage}><Icon name="chevRight" /></button>

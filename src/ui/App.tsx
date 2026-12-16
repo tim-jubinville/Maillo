@@ -179,8 +179,13 @@ function SignIn({ s }: { s: AppState }) {
 
 function Header({ s }: { s: AppState }) {
   const online = navigator.onLine;
-  // With the list's large title (LargeTitle.tsx), its small copy in the middle of the bar, once it has scrolled away.
-  const large = useLargeTitle() && s.route.view === 'mail' && !s.route.thread;
+  // iOS app with nativeHeader, phones (LargeTitle.tsx): on the list, the bar is the list's own, as in Mail: a back
+  // chevron to the mailboxes, the list's name in large type, and the account button. In a conversation the bar
+  // goes, and the conversation's own (Back, newer, older) takes its place.
+  const r = s.route;
+  const native = useLargeTitle() && r.view === 'mail';
+  const title = r.view === 'mail' && !r.thread ? listTitle(s, r) : undefined;
+  const large = native && title !== undefined;
   const ref = useRef<HTMLElement>(null);
   // Its height, for sliding it away while scrolling on phones.
   useLayoutEffect(() => {
@@ -193,19 +198,20 @@ function Header({ s }: { s: AppState }) {
     return () => ro.disconnect();
   }, []);
   return (
-    <header class={`header ${large ? 'has-lt' : ''}`} ref={ref}>
+    <header class={`header ${large ? 'has-lt' : ''} ${native && !large ? 'no-bar' : ''}`} ref={ref}>
       <div class="brandbox">
         <button
-          class="ib"
-          aria-label={t('nav.menu')}
+          class={`ib ${large ? 'nav-back' : ''}`}
+          aria-label={large ? t('nav.mailboxes') : t('nav.menu')}
+          title={large ? t('nav.mailboxes') : undefined}
           // Phones and narrower tablets slide the sidebar over the content; desktops and wide tablets hide or show it, and remember.
           onClick={toggleSidebar}
         >
-          <Icon name="menu" />
+          <Icon name={large ? 'chevLeft' : 'menu'} size={large ? 26 : undefined} />
         </button>
         <Brand />
+        {large && <h1 class="nav-title ell">{title}</h1>}
       </div>
-      {large && s.route.view === 'mail' && <span class="nav-title ell" aria-hidden="true">{listTitle(s, s.route)}</span>}
       <SearchBox s={s} />
       <div class="header-right">
         <CallBadge />
