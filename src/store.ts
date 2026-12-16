@@ -16,7 +16,7 @@ import {
 } from './gmail/mime';
 import type { GDraft, GLabel, GSendAs, GThread, MailBackend, NotesMap } from './gmail/types';
 import { t, type StringKey } from './i18n';
-import { CATEGORY_LABEL, listParams, rowFromThread, stripSubjectPrefix, fullDate, type ThreadRow } from './model';
+import { CATEGORY_LABEL, listParams, rowFromThread, threadLabels, stripSubjectPrefix, fullDate, type ThreadRow } from './model';
 import { getPrefs, onPrefs, setPrefs, type PanelId } from './prefs';
 import type { DragKind } from './dnd';
 import { haptic } from './haptics';
@@ -1032,7 +1032,7 @@ export function refresh(silent = false) {
 
 function openFrom(id: string, th: GThread): OpenThread {
   const messages = (th.messages ?? []).map(parseMessage);
-  return { id, loading: false, messages, labelIds: [...new Set(messages.flatMap((m) => m.labelIds))] };
+  return { id, loading: false, messages, labelIds: threadLabels(messages) };
 }
 
 /**
@@ -1397,6 +1397,14 @@ async function run(ids: string[], op: Op, opts: { drop: boolean; message?: strin
 function currentFolder(): string | undefined {
   const r = state.route;
   return r.view === 'mail' ? r.folder : undefined;
+}
+
+/**
+ * True when a conversation should act as trashed: all of it is in the trash, or the Trash folder is
+ * open (a conversation with only some messages trashed still shows there, and gets Restore).
+ */
+export function inTrash(labelIds: string[]): boolean {
+  return labelIds.includes('TRASH') || currentFolder() === 'trash';
 }
 
 export const actions = {

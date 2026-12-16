@@ -9,7 +9,7 @@ import type { NativeMenuItem } from './native';
 import { getPrefs } from './prefs';
 import { dismissNudgeUndo, rowNudge } from './home';
 import { CATEGORIES } from './route';
-import { actions, getState, pileOf, PILES, toggleSelect } from './store';
+import { actions, getState, inTrash as trashed, pileOf, PILES, toggleSelect } from './store';
 
 declare const __NATIVE_BUILD__: boolean;
 
@@ -44,7 +44,7 @@ const CAT_SYMBOL = { primary: 'tray', promotions: 'tag', social: 'person.2', upd
 export function rowMenu(r: ThreadRow): Item[] {
   const id = [r.id];
   const has = (l: string) => r.labelIds.includes(l);
-  const inTrash = has('TRASH');
+  const inTrash = trashed(r.labelIds);
   const inSpam = has('SPAM');
   const inInbox = has('INBOX');
 

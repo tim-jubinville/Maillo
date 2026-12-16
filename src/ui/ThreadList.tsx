@@ -6,7 +6,7 @@ import { dismissNudgeUndo, onHome, rowNudge } from '../home';
 import { getPrefs } from '../prefs';
 import { dropZone, endDrag, startThreadDrag } from '../dnd';
 import { CATEGORIES, go, listHash, type MailRoute } from '../route';
-import { actions, closeThread, loadList, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
+import { actions, closeThread, inTrash, loadList, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { InboxZero } from './InboxZero';
@@ -217,7 +217,8 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
   const nudge = rowNudge(r, route.folder);
   const hasNote = !!s.notes[r.id];
   const pile = pileOf(r.labelIds);
-  const canAside = !r.labelIds.includes('SPAM') && !r.labelIds.includes('TRASH') && !(r.hasDraft && r.count <= 1 && !r.labelIds.includes('INBOX'));
+  const trashed = inTrash(r.labelIds);
+  const canAside = !r.labelIds.includes('SPAM') && !trashed && !(r.hasDraft && r.count <= 1 && !r.labelIds.includes('INBOX'));
   const line = !split;
   const cls = ['row', line ? 'line' : '', compact ? 'compact' : '', r.unread ? 'unread' : '', checked ? 'chk' : open ? 'sel' : '', focus ? 'focus' : ''].join(' ');
   return (
@@ -342,7 +343,7 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
       <span class="row-acts">
         {nudge > 0 && <RowAct label={t('list.nudgeDismiss')} glyph="bellOff" run={() => dismissNudgeUndo(r)} />}
         {r.labelIds.includes('INBOX') && <RowAct label={t('act.archive')} icon="archive" run={() => actions.archive([r.id])} />}
-        {!r.labelIds.includes('TRASH') && <RowAct label={t('act.delete')} icon="trash" run={() => actions.trash([r.id])} />}
+        {!trashed && <RowAct label={t('act.delete')} icon="trash" run={() => actions.trash([r.id])} />}
         <RowAct label={r.unread ? t('act.markRead') : t('act.markUnread')} icon={r.unread ? 'read' : 'unread'} run={() => actions.read([r.id], r.unread)} />
         {canAside && <span class="row-sep" aria-hidden="true" />}
         {canAside && PILES.map((p) => {

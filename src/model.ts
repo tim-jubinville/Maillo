@@ -58,14 +58,24 @@ export function listParams(r: MailRoute, tabs: boolean): ListThreadsParams {
   return { ...FOLDER_QUERY[f] };
 }
 
+/**
+ * A conversation's labels, from its messages. Trashed messages only count while nothing else is left:
+ * a new reply to a trashed conversation brings it back to the inbox, and there it should act like any
+ * inbox conversation (Trash button, unread dot) rather than like one sitting in the trash.
+ */
+export function threadLabels(msgs: { labelIds?: string[] }[]): string[] {
+  const kept = msgs.filter((m) => !m.labelIds?.includes('TRASH'));
+  const from = kept.some((m) => !m.labelIds?.includes('DRAFT')) ? kept : msgs;
+  return [...new Set(from.flatMap((m) => m.labelIds ?? []))];
+}
+
 export function rowFromThread(th: GThread, me: string): ThreadRow {
   const msgs = th.messages ?? [];
   const visible = msgs.filter((m) => !m.labelIds?.includes('DRAFT'));
   const base = visible.length ? visible : msgs;
   const first = base[0];
   const last = base[base.length - 1] ?? first;
-  const labels = new Set<string>();
-  msgs.forEach((m) => m.labelIds?.forEach((l) => labels.add(l)));
+  const labels = new Set(threadLabels(msgs));
   const meLc = me.toLowerCase();
   const seen = new Map<string, { name: string; unread: boolean; me: boolean }>();
   for (const m of base) {
