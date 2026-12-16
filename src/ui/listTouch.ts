@@ -6,7 +6,7 @@ import { isNarrow } from '../mobile';
 import { haptic } from '../haptics';
 import { iconUrl } from './Icon';
 import { getPrefs, type SwipeAction } from '../prefs';
-import { actions, getState, pileOf, refresh, toggleSelect } from '../store';
+import { actions, getState, inTrash as trashed, pileOf, refresh, toggleSelect } from '../store';
 import { armRowMenu, disarmRowMenu, nativeRowMenus } from '../nativeMenu';
 
 const ARM = 90;
@@ -23,7 +23,7 @@ export const SWIPE_COLOR: Record<Exclude<SwipeAction, 'none'>, string> = {
 /** What a swipe does on this row, or nothing when the action doesn't apply here. */
 function swipeFor(kind: SwipeAction, r: ThreadRow): { label: string; color: string; icon: string; run: () => void } | null {
   const id = [r.id];
-  const inTrash = r.labelIds.includes('TRASH');
+  const inTrash = trashed(r.labelIds);
   const inSpam = r.labelIds.includes('SPAM');
   switch (kind) {
     case 'archive':

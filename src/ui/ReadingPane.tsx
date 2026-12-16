@@ -7,7 +7,7 @@ import { fullDate, labelColor, labelDisplayName, listDate, sizeLabel } from '../
 import { dropZone } from '../dnd';
 import { bindSwipe, setBackHandler, setSwipeHandler, takeSwipeDir, useNarrow } from '../mobile';
 import { go, listHash, threadHash, type MailRoute } from '../route';
-import { actions, api, closeThread, defaultReplyMode, expandQuickReply, replyAllExtras, notesEnabled, pileLabelIds, pileOf, PILES, openCompose, openDraft, personName, quickReply, senderName, setNote, setState, toast, type AppState } from '../store';
+import { actions, api, closeThread, inTrash as trashed, defaultReplyMode, expandQuickReply, replyAllExtras, notesEnabled, pileLabelIds, pileOf, PILES, openCompose, openDraft, personName, quickReply, senderName, setNote, setState, toast, type AppState } from '../store';
 import type { ThreadNote } from '../gmail/types';
 import { Avatar, Menu, Ribbon } from './common';
 import { ext, openAttachment, tint } from './files';
@@ -91,7 +91,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
   const id = [o.id];
   const inInbox = o.labelIds.includes('INBOX');
   const inSpam = o.labelIds.includes('SPAM');
-  const inTrash = o.labelIds.includes('TRASH');
+  const inTrash = trashed(o.labelIds);
   const important = o.labelIds.includes('IMPORTANT');
   const msgs = o.messages.filter((m) => !m.labelIds.includes('DRAFT'));
   const draft = o.messages.find((m) => m.labelIds.includes('DRAFT'));
