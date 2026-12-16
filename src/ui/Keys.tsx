@@ -4,7 +4,7 @@ import { t, type StringKey } from '../i18n';
 import { openBarMenu } from './BarItems';
 import { getPrefs } from '../prefs';
 import { go, listHash, threadHash, type MailRoute } from '../route';
-import { actions, closeThread, defaultReplyMode, getState, notesEnabled, pileOf, openCompose, openRow, setState, targetIds, toggleSelect, type AppState } from '../store';
+import { actions, closeThread, defaultReplyMode, getState, notesEnabled, pileOf, openCompose, openRow, setState, targetIds, toggleSelect, toggleSidebar, type AppState } from '../store';
 import { Icon } from './Icon';
 import { revealRow } from './ThreadList';
 
@@ -55,6 +55,36 @@ function focusSearch() {
   el?.select();
 }
 
+/** j and k (and ⌃⌘↓ ↑ in the app): the next or previous conversation, opened if one is open, otherwise focused. */
+function moveBy(d: number) {
+  const st = getState();
+  const rows = st.list.rows;
+  const cur = st.open?.id ?? st.focusId;
+  const idx = rows.findIndex((x) => x.id === cur);
+  const next = rows[Math.max(0, Math.min(rows.length - 1, (idx < 0 ? -1 : idx) + d))];
+  if (!next) return;
+  if (st.open) go(threadHash(st.route as MailRoute, next.id), true);
+  else {
+    setState({ focusId: next.id });
+    revealRow(next.id);
+  }
+}
+
+/** e: archive, or take an open pinned conversation off its pile. */
+function archiveNow() {
+  const st = getState();
+  const ids = targetIds();
+  if (st.open && !st.selected.size && pileOf(st.open.labelIds)) actions.unpin(ids, false);
+  else actions.archive(ids);
+}
+
+/** s: star, or unstar when the first target already is. */
+function toggleStar() {
+  const ids = targetIds();
+  const row = getState().list.rows.find((x) => x.id === ids[0]);
+  actions.star(ids, !(row?.starred ?? false));
+}
+
 /** The open conversation's last message that isn't a draft: the one that r, a and f answer. */
 function lastMessage(st: AppState) {
   return st.open?.messages.filter((m) => !m.labelIds.includes('DRAFT')).at(-1);
@@ -75,9 +105,12 @@ function commandsNow(): NativeCommand[] {
   if (!composing) on.push('compose');
   if (!(focus as HTMLElement | null)?.isContentEditable) on.push('search');
   if (composing) on.push('send');
+  if (!composing && st.route.view !== 'settings') on.push('toggleSidebar');
+  if (!composing && !typing(focus)) on.push('goInbox');
   if (!composing && !typing(focus) && st.route.view === 'mail') {
     if (lastMessage(st)) on.push('reply', 'replyAll');
-    if (targetIds().length) on.push('delete');
+    if (targetIds().length) on.push('delete', 'archive', 'unread', 'star');
+    if (st.list.rows.length) on.push('nextThread', 'prevThread');
   }
   return on;
 }
@@ -93,6 +126,13 @@ function runCommand(id: string) {
     case 'replyAll': if (last) openCompose('replyAll', last); break;
     case 'delete': actions.trash(targetIds()); break;
     case 'send': window.dispatchEvent(new Event(SEND_COMMAND_EVENT)); break;
+    case 'archive': archiveNow(); break;
+    case 'unread': actions.read(targetIds(), false); break;
+    case 'star': toggleStar(); break;
+    case 'nextThread': moveBy(1); break;
+    case 'prevThread': moveBy(-1); break;
+    case 'toggleSidebar': toggleSidebar(); break;
+    case 'goInbox': go('#/inbox'); break;
   }
 }
 
@@ -158,18 +198,7 @@ export function useShortcuts(s: AppState) {
         if (e.key === '?') setState({ showKeys: true });
         return;
       }
-      const rows = st.list.rows;
       const cur = st.open?.id ?? st.focusId;
-      const idx = rows.findIndex((x) => x.id === cur);
-      const move = (d: number) => {
-        const next = rows[Math.max(0, Math.min(rows.length - 1, (idx < 0 ? -1 : idx) + d))];
-        if (!next) return;
-        if (st.open) go(threadHash(r as MailRoute, next.id), true);
-        else {
-          setState({ focusId: next.id });
-          revealRow(next.id);
-        }
-      };
       const last = lastMessage(st);
       if (Date.now() - gPressed.current < 1200) {
         gPressed.current = 0;
@@ -186,15 +215,12 @@ export function useShortcuts(s: AppState) {
           case 'g': gPressed.current = Date.now(); return true;
           case 'c': openCompose(); return true;
           case '?': setState({ showKeys: true }); return true;
-          case 'j': move(1); return true;
-          case 'k': move(-1); return true;
+          case 'j': moveBy(1); return true;
+          case 'k': moveBy(-1); return true;
           case 'o':
           case 'Enter': if (cur && !st.open) openRow(cur); return !!cur;
           case 'u': if (st.open) closeThread(); else go(listHash(r)); return true;
-          case 'e':
-            if (st.open && !st.selected.size && pileOf(st.open.labelIds)) actions.unpin(ids, false);
-            else actions.archive(ids);
-            return true;
+          case 'e': archiveNow(); return true;
           case 'p':
           case 't': {
             const p = e.key === 'p' ? 'aside' : 'action';
@@ -208,11 +234,7 @@ export function useShortcuts(s: AppState) {
             return true;
           case '#': actions.trash(ids); return true;
           case '!': actions.spam(ids); return true;
-          case 's': {
-            const row = rows.find((x) => x.id === ids[0]);
-            actions.star(ids, !(row?.starred ?? false));
-            return true;
-          }
+          case 's': toggleStar(); return true;
           case 'x': if (cur) toggleSelect(cur); return !!cur;
           case 'r': if (last) openCompose(defaultReplyMode(last), last); return !!last;
           case 'a': if (last) openCompose('replyAll', last); return !!last;

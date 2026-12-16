@@ -294,6 +294,7 @@ a:hover { color: var(--violet); }
 .ribbon .ib.pressed:hover:not(:disabled) { background: color-mix(in srgb, var(--accent) 20%, var(--surface)); box-shadow: inset 0 1px 3px rgba(20, 33, 61, 0.22); }
 [data-mode='dark'] .ib.pressed, [data-mode='dark'] .row-act.pressed { background: color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.4); }
 @media (prefers-reduced-motion: reduce) { .ribbon.bottom { animation: none; } }
+@media (prefers-reduced-motion: reduce) { [data-dock] .card > .sidebar { animation: none !important; } }
 
 .settings-card { display: flex; }
 .settings-card .settings { flex: 1; }
@@ -1000,6 +1001,22 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
 /* With the on-screen keyboard up, compose fills the visible area above it (mobile.ts keeps --vvh and --vvt). */
 [data-layout='tablet'] .app.kb-open .compose:not(.min) { top: calc(var(--vvt, 0px) + 8px); bottom: auto; height: calc(var(--vvh, 100dvh) - 8px); }
 @keyframes panel-in { from { transform: translateX(16px); opacity: 0; } }
+
+/*
+ * Wide tablets (an iPad in landscape, a 13-inch one either way; mobile.ts sets data-dock): three columns like iPad
+ * Mail, the mailboxes beside the list and the conversation. The menu button hides them (.no-sidebar); hidden, they
+ * still slide in as the drawer when a drag rests on the left edge.
+ */
+[data-dock] .card:not(.no-sidebar) > .sidebar {
+  position: relative; z-index: auto; top: auto; bottom: auto; left: auto; transform: none; box-shadow: none; transition: none;
+  width: var(--w-sidebar, 260px); flex: 0 0 var(--w-sidebar, 260px); background: var(--sidebar-bg); border-right: 1px solid var(--line-soft);
+  padding: 12px 10px calc(16px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left));
+  animation: dock-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+[data-dock] .main:has(.card:not(.no-sidebar) > .sidebar) .overlay-sidebar { display: none; }
+/* The sidebar holds the Compose button, so the floating one goes while it shows. */
+[data-dock] .app:has(.card:not(.no-sidebar) > .sidebar) .compose-fab { display: none; }
+@keyframes dock-in { from { margin-left: calc(-1 * var(--w-sidebar, 260px)); opacity: 0.4; } }
 
 /* Touch screens wider than a phone (phones have their own sizes): targets of about 44pt, as Apple recommends. */
 @media (pointer: coarse) and (min-width: 701px) {
