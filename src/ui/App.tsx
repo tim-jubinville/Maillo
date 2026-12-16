@@ -4,7 +4,7 @@ import { t, type StringKey } from '../i18n';
 import { labelColor, labelDisplayName } from '../model';
 import { getPrefs, setPrefs } from '../prefs';
 import { go, listHash, type Folder, type MailRoute } from '../route';
-import { actions, dismissToast, openCompose, pileLabelIds, setState, signInClick, signOutClick, useApp, type AppState } from '../store';
+import { actions, dismissToast, openCompose, pileLabelIds, setState, signInClick, signOutClick, toggleSidebar, useApp, type AppState } from '../store';
 import { Brand, Menu, Photo, Seg } from './common';
 import { drawerEdge, dropZone, endDrag, startLabelDrag } from '../dnd';
 import { Compose } from './Compose';
@@ -19,7 +19,7 @@ import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
 import { ReadingPane } from './ReadingPane';
 import { inInbox, PileBar } from './Piles';
-import { layout, paneMode, useLayout } from '../mobile';
+import { layout, paneMode, sidebarDocked, useLayout } from '../mobile';
 
 const SetupWizard = lazy(() => import('./SetupWizard').then((m) => m.SetupWizard));
 const Settings = lazy(() => import('./Settings').then((m) => m.Settings));
@@ -60,7 +60,7 @@ export function App() {
       <div class="main">
         <Rail s={s} />
         <div class={`overlay-sidebar ${s.sidebarOpen ? 'open' : ''}`} onClick={() => setState({ sidebarOpen: false })} />
-        {s.dragging === 'threads' && !s.sidebarOpen && layout() !== 'desktop' && <div class="drag-edge" aria-hidden="true" {...drawerEdge()} />}
+        {s.dragging === 'threads' && !s.sidebarOpen && layout() !== 'desktop' && !(sidebarDocked() && !getPrefs().sidebarCollapsed) && <div class="drag-edge" aria-hidden="true" {...drawerEdge()} />}
         {s.route.view === 'settings' ? (
           <div class="card glass settings-card">
             <Settings s={s} section={s.route.section} index={!!s.route.index} />
@@ -195,11 +195,8 @@ function Header({ s }: { s: AppState }) {
         <button
           class="ib"
           aria-label={t('nav.menu')}
-          onClick={() => {
-            // Phones and tablets slide the sidebar over the content; desktops hide or show it, and remember.
-            if (layout() !== 'desktop') setState({ sidebarOpen: !s.sidebarOpen });
-            else setPrefs({ sidebarCollapsed: !getPrefs().sidebarCollapsed });
-          }}
+          // Phones and narrower tablets slide the sidebar over the content; desktops and wide tablets hide or show it, and remember.
+          onClick={toggleSidebar}
         >
           <Icon name="menu" />
         </button>

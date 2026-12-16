@@ -20,7 +20,7 @@ import { CATEGORY_LABEL, listParams, rowFromThread, threadLabels, stripSubjectPr
 import { getPrefs, onPrefs, setPrefs, type PanelId } from './prefs';
 import type { DragKind } from './dnd';
 import { haptic } from './haptics';
-import { isNarrow, justSwipedBack, paneMode } from './mobile';
+import { isNarrow, justSwipedBack, paneMode, sidebarInPlace } from './mobile';
 import { startStickies } from './stickies';
 import { startSnippets } from './snippets';
 import { startSync } from './sync';
@@ -1213,6 +1213,12 @@ export function openRow(id: string) {
     return;
   }
   go(threadHash(r, id));
+}
+
+/** The menu button and ⌃⌘S: desktops and wide tablets hide or show the sidebar (remembered); phones and other tablets open the drawer. */
+export function toggleSidebar() {
+  if (sidebarInPlace()) setPrefs({ sidebarCollapsed: !getPrefs().sidebarCollapsed });
+  else setState({ sidebarOpen: !state.sidebarOpen });
 }
 
 export function closeThread() {

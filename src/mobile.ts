@@ -16,12 +16,15 @@ const PHONE = '(max-width: 700px)';
 const TABLET = '(max-width: 900px)';
 /** From this width a tablet always shows the list and the conversation side by side. */
 const SPLIT = '(min-width: 768px)';
+/** From this width a tablet keeps the mailboxes as a third column (sidebar, list, conversation), like iPad Mail. */
+const DOCK = '(min-width: 1080px)';
 
 const media = (q: string) => (typeof matchMedia === 'function' ? matchMedia(q) : undefined);
 const mq = {
   phone: media(PHONE),
   tablet: media(TABLET),
   split: media(SPLIT),
+  dock: media(DOCK),
   coarse: media('(pointer: coarse)'),
   fine: media('(any-pointer: fine)')
 };
@@ -42,13 +45,33 @@ export function paneMode(): 'right' | 'off' {
   return layout() === 'tablet' && mq.split?.matches ? 'right' : getPrefs().pane;
 }
 
+/**
+ * A tablet wide enough for three columns (an iPad in landscape, or a 13-inch one either way): the mailboxes stay
+ * beside the list instead of in a drawer. The menu button (or ⌃⌘S) hides and shows them, and that's remembered
+ * (prefs.sidebarCollapsed, as on desktops). styles.css keys this off data-dock on <html>.
+ */
+export function sidebarDocked(): boolean {
+  return layout() === 'tablet' && !!mq.dock?.matches;
+}
+
+/** Whether the menu button hides and shows the sidebar in place (desktops, wide tablets) rather than as a drawer. */
+export function sidebarInPlace(): boolean {
+  return layout() === 'desktop' || sidebarDocked();
+}
+
+function markLayout() {
+  if (typeof document === 'undefined') return;
+  document.documentElement.dataset.layout = layout();
+  document.documentElement.toggleAttribute('data-dock', sidebarDocked());
+}
+
 const listeners = new Set<() => void>();
 function layoutChanged() {
-  if (typeof document !== 'undefined') document.documentElement.dataset.layout = layout();
+  markLayout();
   for (const fn of listeners) fn();
 }
 for (const m of Object.values(mq)) m?.addEventListener('change', layoutChanged);
-if (typeof document !== 'undefined') document.documentElement.dataset.layout = layout();
+markLayout();
 
 /** Re-renders when the layout or the tablet's two-column width changes. */
 function useLayoutChanges() {

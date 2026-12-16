@@ -44,7 +44,14 @@ enum MailloCommands {
         Item(id: "reply", en: "Reply", fr: "Répondre", input: "r", modifiers: .command),
         Item(id: "replyAll", en: "Reply All", fr: "Répondre à tous", input: "r", modifiers: [.command, .shift]),
         Item(id: "delete", en: "Delete", fr: "Supprimer", input: "\u{8}", modifiers: .command),
-        Item(id: "send", en: "Send", fr: "Envoyer", input: "\r", modifiers: .command)
+        Item(id: "send", en: "Send", fr: "Envoyer", input: "\r", modifiers: .command),
+        Item(id: "archive", en: "Archive", fr: "Archiver", input: "a", modifiers: [.command, .control]),
+        Item(id: "unread", en: "Mark as Unread", fr: "Marquer comme non lu", input: "u", modifiers: [.command, .shift]),
+        Item(id: "star", en: "Star", fr: "Suivre", input: "l", modifiers: [.command, .shift]),
+        Item(id: "nextThread", en: "Next Conversation", fr: "Conversation suivante", input: UIKeyCommand.inputDownArrow, modifiers: [.command, .control]),
+        Item(id: "prevThread", en: "Previous Conversation", fr: "Conversation précédente", input: UIKeyCommand.inputUpArrow, modifiers: [.command, .control]),
+        Item(id: "toggleSidebar", en: "Show or Hide Sidebar", fr: "Afficher ou masquer la barre latérale", input: "s", modifiers: [.command, .control]),
+        Item(id: "goInbox", en: "Go to Inbox", fr: "Aller à la boîte de réception", input: "1", modifiers: .command)
     ]
 
     private static var french: Bool {
@@ -68,10 +75,25 @@ enum MailloCommands {
         }
     }
 
-    /// File > New Message, Edit > Search Mail, and a Message menu (Reply, Reply All, Delete, Send) after View.
+    /// File > New Message, Edit > Search Mail, View > Show or Hide Sidebar and Go to Inbox, and a Message menu
+    /// (Reply, Reply All, Archive, Delete, Mark as Unread, Star, Next and Previous Conversation, Send) after View.
     static func build(_ builder: UIMenuBuilder) {
         guard builder.system == .main else { return }
-        var message: [UIMenuElement] = commands(["reply", "replyAll", "delete", "send"])
+        var message: [UIMenuElement] = [
+            UIMenu(title: "", options: .displayInline, children: commands(["reply", "replyAll"])),
+            UIMenu(title: "", options: .displayInline, children: commands(["archive", "delete", "unread", "star"])),
+            UIMenu(title: "", options: .displayInline, children: commands(["nextThread", "prevThread"])),
+            UIMenu(title: "", options: .displayInline, children: commands(["send"]))
+        ]
+        // The system's own sidebar command (also ⌃⌘S) is for split view controllers; the page has its own sidebar.
+        builder.remove(menu: .sidebar)
+        let view = UIMenu(title: "", options: .displayInline, children: commands(["toggleSidebar", "goInbox"]))
+        // Without a View menu, those commands go in the Message menu.
+        if builder.menu(for: .view) != nil {
+            builder.insertChild(view, atStartOfMenu: .view)
+        } else {
+            message.insert(view, at: 0)
+        }
         let compose = UIMenu(title: "", options: .displayInline, children: commands(["compose"]))
         let search = UIMenu(title: "", options: .displayInline, children: commands(["search"]))
         // Without a File or Edit menu, those commands go in the Message menu.
