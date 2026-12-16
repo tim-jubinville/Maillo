@@ -124,11 +124,51 @@ export function syncNativeBar(id: string, items: Item[] | null, align: BarAlign 
   else wanted.delete(id);
   if (items) aligns.set(id, align);
   else aligns.delete(id);
-  document.documentElement.classList.toggle('native-bar', wanted.size > 0);
-  if (native) flush();
+  scheduleFlush();
+}
+
+/*
+ * Going from one screen to another swaps one bar for the next: the list's bar goes as a conversation opens, and the
+ * conversation's comes once it has rendered (and back). Changes are gathered for a moment and sent as one, and a bar
+ * leaving with nothing to replace it waits a little before the toolbar hides, so Swift gets a swap, which it animates
+ * in place (Liquid Glass morphs between the two sets of buttons), rather than a fade out and back in.
+ */
+const SWAP_GRACE = 450;
+let flushTimer: number | undefined;
+let clearTimer: number | undefined;
+
+function clearNow(): void {
+  clearTimer = undefined;
+  if (wanted.size) return;
+  document.documentElement.classList.remove('native-bar');
+  if (native && shown) {
+    shown = null;
+    document.documentElement.classList.remove('native-bar-trailing');
+    native.nativeClearBar();
+    document.documentElement.style.removeProperty('--native-bar-h');
+  }
+}
+
+function scheduleFlush(): void {
+  if (flushTimer !== undefined) return;
+  flushTimer = window.setTimeout(() => {
+    flushTimer = undefined;
+    flush();
+  }, 0);
 }
 
 function flush(): void {
+  if (wanted.size) {
+    clearTimeout(clearTimer);
+    clearTimer = undefined;
+    document.documentElement.classList.add('native-bar');
+  } else if (shown) {
+    // Nothing wants a bar: wait a moment for the next screen's before hiding the toolbar.
+    if (clearTimer === undefined) clearTimer = window.setTimeout(clearNow, SWAP_GRACE);
+    return;
+  } else {
+    document.documentElement.classList.remove('native-bar');
+  }
   if (!native) return;
   const last = [...wanted.entries()].pop();
   if (!last) {
