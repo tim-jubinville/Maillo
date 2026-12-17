@@ -24,24 +24,25 @@ function appEl() {
 }
 
 /** The search field under the title opens the header's search (SearchBox), which takes over the top bar. */
-function openSearch() {
+export function openSearch() {
   const el = document.getElementById('mm-search') as HTMLInputElement | null;
   el?.focus();
   el?.select();
 }
 
-export function LargeTitle({ scroller, aside, children }: { scroller: RefObject<HTMLElement | null>; aside?: ComponentChildren; children?: ComponentChildren }) {
+export function LargeTitle({ scroller, search = true, aside, children }: { scroller: RefObject<HTMLElement | null>; search?: boolean; aside?: ComponentChildren; children?: ComponentChildren }) {
   const field = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     const box = scroller.current;
     const f = field.current;
-    if (!box || !f) return;
+    if (!box) return;
     let frame = 0;
     let collapsed: boolean | undefined;
     const update = () => {
       frame = 0;
       // Once the search field has scrolled under the bar, the title in the bar steps down to its compact size.
-      const c = box.scrollTop > f.offsetTop + f.offsetHeight - 4;
+      // (With the search field in the bottom bar instead, as soon as the list moves.)
+      const c = box.scrollTop > (f ? f.offsetTop + f.offsetHeight - 4 : 4);
       if (c !== collapsed) {
         collapsed = c;
         appEl()?.classList.toggle('lt-collapsed', c);
@@ -60,10 +61,12 @@ export function LargeTitle({ scroller, aside, children }: { scroller: RefObject<
   }, [scroller.current]);
   return (
     <div class="lt">
-      <button type="button" class="lt-search" ref={field} onClick={openSearch}>
-        <Icon name="search" size={17} />
-        <span>{t('search.placeholder')}</span>
-      </button>
+      {search && (
+        <button type="button" class="lt-search" ref={field} onClick={openSearch}>
+          <Icon name="search" size={17} />
+          <span>{t('search.placeholder')}</span>
+        </button>
+      )}
       {aside}
       {children}
     </div>
