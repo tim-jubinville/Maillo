@@ -557,30 +557,13 @@ function Sidebar({ s }: { s: AppState }) {
   );
 }
 
-/** Desktop web: the side apps, Chat and Meet in one glass bar at the foot of the sidebar, with the account button. */
+/** Desktop web: the account at the foot of the sidebar. The side apps open from the rail on the right (SideIcons). */
 function AppBar({ s }: { s: AppState }) {
   return (
-    <div class="ws-apps glass" role="group" aria-label={t('nav.apps')}>
-      {panelApps().map((i) => (
-        <button
-          class={`ws-app ${s.panel === i.id ? 'on' : ''}`}
-          aria-label={i.label}
-          title={i.label}
-          aria-pressed={s.panel === i.id}
-          onClick={() => setState({ panel: s.panel === i.id ? undefined : i.id })}
-        >
-          <CIcon name={i.icon} size={18} />
-        </button>
-      ))}
-      <a class="ws-app" href={config.links.chat} target="_blank" rel="noopener noreferrer" aria-label={t('nav.chat')} title={t('nav.chat')}>
-        <CIcon name="chat" size={18} />
-      </a>
-      <a class="ws-app" href={config.links.meet} target="_blank" rel="noopener noreferrer" aria-label={t('nav.meet')} title={t('nav.meet')}>
-        <CIcon name="meet" size={18} />
-      </a>
-      <span class="ws-gap" />
-      <CallBadge />
+    <div class="ws-apps glass">
       <AccountMenu s={s} align="left" />
+      <span class="ws-me ell">{s.me}</span>
+      <CallBadge />
     </div>
   );
 }
@@ -627,6 +610,7 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
         </div>
         {s.panel && <Splitter col="panel" side="left" />}
         {s.panel && <SidePanel s={s} />}
+        <SideIcons s={s} />
       </div>
     );
   }
@@ -656,6 +640,7 @@ function PageCard({ s, page }: { s: AppState; page: 'attachments' | 'reading' })
         <div class="ws-main glass">{content}</div>
         {s.panel && <Splitter col="panel" side="left" />}
         {s.panel && <SidePanel s={s} />}
+        <SideIcons s={s} />
       </div>
     );
   }
