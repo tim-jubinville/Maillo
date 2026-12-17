@@ -9,11 +9,15 @@ import { actions, closeThread, defaultReplyMode, getState, notesEnabled, pileOf,
 import { Icon } from './Icon';
 import { revealRow } from './ThreadList';
 
-export const SEARCH_KEY = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? '⌘ K' : 'Ctrl + K';
+declare const __NATIVE_BUILD__: boolean;
 
-const MAP: [string, StringKey][] = [
+export const SEARCH_KEY = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? '⌘ K' : 'Ctrl + K';
+/** Desktop web: ⌘K opens the command palette, and / goes to the search field. */
+const wsKeys = () => wsMode() && !__NATIVE_BUILD__;
+
+const map = (): [string, StringKey][] => [
   ['c', 'keys.compose'],
-  [SEARCH_KEY, 'keys.search'],
+  ...(wsKeys() ? ([[SEARCH_KEY, 'keys.palette'], ['/', 'keys.search']] as [string, StringKey][]) : ([[SEARCH_KEY, 'keys.search']] as [string, StringKey][])),
   ['j', 'keys.next'],
   ['k', 'keys.prev'],
   ['o / Enter', 'keys.open'],
@@ -49,8 +53,8 @@ function typing(el: EventTarget | null) {
   return !!e && (e.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(e.tagName) || !!e.closest?.('[role="menu"]'));
 }
 
-function focusSearch() {
-  setState({ showKeys: false });
+export function focusSearch() {
+  setState({ showKeys: false, showPalette: false });
   const el = document.getElementById('mm-search') as HTMLInputElement | null;
   el?.focus();
   el?.select();
@@ -72,7 +76,7 @@ function moveBy(d: number) {
 }
 
 /** e: archive, or take an open pinned conversation off its pile. */
-function archiveNow() {
+export function archiveNow() {
   const st = getState();
   const ids = targetIds();
   if (st.open && !st.selected.size && pileOf(st.open.labelIds)) actions.unpin(ids, false);
@@ -80,14 +84,14 @@ function archiveNow() {
 }
 
 /** s: star, or unstar when the first target already is. */
-function toggleStar() {
+export function toggleStar() {
   const ids = targetIds();
   const row = getState().list.rows.find((x) => x.id === ids[0]);
   actions.star(ids, !(row?.starred ?? false));
 }
 
 /** The open conversation's last message that isn't a draft: the one that r, a and f answer. */
-function lastMessage(st: AppState) {
+export function lastMessage(st: AppState) {
   return st.open?.messages.filter((m) => !m.labelIds.includes('DRAFT')).at(-1);
 }
 
@@ -137,8 +141,6 @@ function runCommand(id: string) {
   }
 }
 
-declare const __NATIVE_BUILD__: boolean;
-
 let sentCommands: string | undefined;
 let sendCommands: ((on: NativeCommand[]) => void) | undefined;
 
@@ -184,9 +186,12 @@ export function useShortcuts(s: AppState) {
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
         if ((e.target as HTMLElement | null)?.isContentEditable) return;
         e.preventDefault();
-        focusSearch();
+        // Desktop web: the command palette (Palette.tsx), which can also search. Elsewhere: the search field.
+        if (wsKeys()) setState({ showPalette: !st.showPalette, showKeys: false });
+        else focusSearch();
         return;
       }
+      if (st.showPalette) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === 'Escape') {
         if (st.showKeys) setState({ showKeys: false });
@@ -216,6 +221,7 @@ export function useShortcuts(s: AppState) {
       const handled = (() => {
         switch (e.key) {
           case 'g': gPressed.current = Date.now(); return true;
+          case '/': if (!wsMode()) return false; focusSearch(); return true;
           case 'c': openCompose(); return true;
           case '?': setState({ showKeys: true }); return true;
           case 'j': moveBy(1); return true;
@@ -280,7 +286,7 @@ export function KeyHelp() {
 export function KeyList() {
   return (
     <div class="keys">
-      {MAP.map(([k, label]) => (
+      {map().map(([k, label]) => (
         <div>
           <span>{t(label)}</span>
           <span class="kbd">{k}</span>

@@ -140,6 +140,8 @@ export interface AppState {
   sheet?: PanelId;
   sendAs: GSendAs[];
   showKeys: boolean;
+  /** Desktop web: the ⌘K command palette is open (Palette.tsx). */
+  showPalette: boolean;
   /** A newer release the server can install, from update.php's daily check. */
   update?: { version: string; url: string; canInstall: boolean };
   sidebarOpen: boolean;
@@ -175,6 +177,7 @@ let state: AppState = {
   toasts: [],
   sendAs: [],
   showKeys: false,
+  showPalette: false,
   sidebarOpen: false,
   searching: false,
   listFilter: 'all',
@@ -669,7 +672,7 @@ function onHash() {
 }
 
 function applyHash(prev: Route, next: Route) {
-  setState({ route: next, sidebarOpen: false, showKeys: false, sheet: undefined });
+  setState({ route: next, sidebarOpen: false, showKeys: false, showPalette: false, sheet: undefined });
   if (state.phase !== 'ready' || next.view !== 'mail') return;
   if (prev.view !== 'mail' || listHash(prev) !== listHash(next)) {
     setState({ selected: new Set(), listFilter: 'all', list: { ...state.list, page: 0, tokens: [undefined] } });

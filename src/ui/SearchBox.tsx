@@ -6,7 +6,7 @@ import { labelColor, labelDisplayName, listDate } from '../model';
 import { go, type Folder } from '../route';
 import { api, fetchRows, pileLabelIds, setState, type AppState } from '../store';
 import { config } from '../config';
-import { useNarrow } from '../mobile';
+import { useNarrow, wsMode } from '../mobile';
 import { Avatar, Photo } from './common';
 import { Icon } from './Icon';
 import { SEARCH_KEY } from './Keys';
@@ -293,7 +293,7 @@ export function SearchBox({ s }: { s: AppState }) {
           <Icon name="x" />
         </button>
       )}
-      <span class="kbd" aria-hidden="true">{SEARCH_KEY}</span>
+      <span class="kbd" aria-hidden="true">{wsMode() ? '/' : SEARCH_KEY}</span>
       {searching && (
         <button type="button" class="search-x" aria-label={t('search.close')} onMouseDown={(e) => e.preventDefault()} onClick={cancel}>
           <Icon name="x" size={20} />
