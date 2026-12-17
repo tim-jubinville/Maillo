@@ -2155,6 +2155,8 @@ a.hline:hover b { text-decoration: underline; }
 .sidebar .nav[style*='--depth'] { padding-left: calc(12px + var(--depth, 0) * 18px); }
 /* Wrappers for the native looks below; elsewhere they don't change the layout. */
 .nav-group { display: contents; }
+/* Its rows are the sidebar's flex items, like the rest: they keep their height however long the list (.sidebar > *). */
+.sidebar .nav-group > * { flex-shrink: 0; }
 
 /* iOS system colours, for the native looks below: grouped background, its cells, separators. */
 :root { --ios-grouped: #f2f2f7; --ios-cell: #ffffff; --ios-sep: rgba(60, 60, 67, 0.2); --ios-side: #f2f2f7; }
