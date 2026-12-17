@@ -1196,7 +1196,7 @@ function Appearance() {
                   onClick={() => setPrefs({ theme: th.id })}
                   style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '8px', borderRadius: '14px', border: on ? `2px solid ${th.accent}` : '2px solid var(--line-soft)', background: 'var(--surface)', textAlign: 'left' }}
                 >
-                  <span aria-hidden="true" style={{ height: '46px', borderRadius: '9px', background: th.mesh ? th.mesh[0] : `linear-gradient(180deg, ${th.top}, ${th.bottom})`, position: 'relative', display: 'block' }}>
+                  <span aria-hidden="true" style={{ height: '46px', borderRadius: '9px', background: th.swatch ?? (th.mesh ? th.mesh[0] : `linear-gradient(180deg, ${th.top}, ${th.bottom})`), position: 'relative', display: 'block' }}>
                     <span style={{ position: 'absolute', left: '8px', bottom: '8px', width: '28px', height: '12px', borderRadius: '6px', background: th.accent }} />
                   </span>
                   <span style={{ fontSize: 'calc(13px * var(--ts, 1))', fontWeight: on ? 700 : 500, color: 'var(--ink)' }}>{t(`theme.${th.id}` as StringKey)}</span>
