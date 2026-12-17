@@ -28,7 +28,7 @@ const REGULAR = {
 
 // Maillo's colour icon names (ColorIcons.tsx) → Phosphor names, drawn in the duotone weight. The AI icons keep their own.
 const DUOTONE = {
-  attachments: 'paperclip', action: 'flag', aside: 'hourglass-simple', note: 'note', settings: 'gear-six', 'cat-promo': 'tag',
+  attachments: 'paperclip', action: 'flag', aside: 'bookmark-simple', note: 'note', settings: 'gear-six', 'cat-promo': 'tag',
   'cat-social': 'users-three', 'cat-updates': 'info', 'cat-forums': 'chats', home: 'house', reading: 'newspaper', inbox: 'tray',
   starred: 'star', snoozed: 'clock', important: 'tag-chevron', sent: 'paper-plane-tilt', scheduled: 'clock-countdown', drafts: 'file',
   all: 'stack', spam: 'warning-octagon', trash: 'trash', mail: 'envelope-simple', chat: 'chat-circle', meet: 'video-camera',
