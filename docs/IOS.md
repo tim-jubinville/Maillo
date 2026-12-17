@@ -7,7 +7,7 @@ How it differs from the web version:
 - **No server.** The app files ship inside the app and talk to Google directly. Settings come from `config.native.js` instead of `maillo-config.php`.
 - **Stays signed in by itself.** Sign-in opens in the iOS sign-in sheet with an iOS OAuth client (PKCE, no client secret). The refresh token stays in the iOS Keychain, on this device only, and never reaches the web view.
 - **Haptics.** Archiving, sending, moving a conversation in or out of a pile, pulling to refresh and swiping a row past its action point tap back through the Taptic Engine. They follow **Settings → Sounds & Haptics → System Haptics** on the iPhone.
-- **AI through your web install.** The AI key (Claude or Gemini) stays on your server: the app asks your web install's `ai.php` (section 7). Without it, the app hides the AI buttons and Home works without its catch-up.
+- **AI through your web install.** The AI key (Claude or Gemini) stays on your server: the app asks your web install's `ai.php` (section 7). Without it, the app hides the AI buttons, Catch me up included.
 - **Native menus (experimental).** With `nativeMenus: true` in `config.native.js`, pressing and holding a conversation opens the iPhone's or iPad's own context menu, with the row lifted: Select, Archive, Read or unread, Star, the piles, Move to (folders, labels, Inbox categories, Spam), Label as and Delete. Without it, pressing and holding selects the conversation, as on the web.
 - **Fixed top bar.** With `nativeBars: true`, on an iPhone the bar under the header goes full width and stays put: Inbox, select and pages on the list, Back and newer/older in a conversation. The header no longer slides away while scrolling, and the toolbar below is one Liquid Glass bar.
 - **Native toolbar (experimental).** With `nativeBars: true` in `config.native.js`, the buttons under an open conversation on an iPhone, and the actions for selected conversations, become a real iOS toolbar, in Liquid Glass: the four most used actions, then "…" with the others, Move to and Label as as submenus. It steps aside while typing, in compose and over the side apps. iPads keep the ribbon.
@@ -99,9 +99,9 @@ App side:
 
 Notifications follow the rules in **Settings → Notifications**, and tapping one opens its conversation. **Unread count on the app icon** can count all, important or primary unread Inbox conversations; push.php keeps it current while the app is closed, including when you read mail elsewhere. Previews follow the preview setting; unlike web push, Apple can read what it carries.
 
-## 7. AI and Home's catch-up (optional)
+## 7. AI and Catch me up (optional)
 
-The app has no PHP of its own, so AI (Home's catch-up, summaries, proofreading and drafts) goes through your web install's `ai.php`, which keeps the AI key. The key is managed from the web version's **Settings → AI**, not from the app.
+The app has no PHP of its own, so AI (Catch me up, summaries, proofreading and drafts) goes through your web install's `ai.php`, which keeps the AI key. The key is managed from the web version's **Settings → AI**, not from the app.
 
 1. On the web install, AI must already work: `features.ai` on in `maillo-config.php` and a Claude or Gemini key set.
 2. In `maillo-config.php`, list the app's OAuth client: `'nativeClientIds' => ['YOUR-IOS-CLIENT-ID.apps.googleusercontent.com'],` (already there if notifications are set up). `ai.php` then answers the app (origin `capacitor://localhost`) and accepts its sign-in.
@@ -109,7 +109,7 @@ The app has no PHP of its own, so AI (Home's catch-up, summaries, proofreading a
 4. In `config.native.js`, turn on `ai: true` in `features`. `aiServer` is the web install's address; leave it empty to use `pushServer`.
 5. `npm run ios` and build. The build adds that address to the app's content security policy.
 
-Home's "since your last visit" and the AI's reading of each conversation are shared with your other devices through Drive's app folder when `syncSettings` or `stickies` is on (in both `maillo-config.php` and `config.native.js`), so reading something on the web isn't counted again on the iPhone, and the same conversation is never sent to Gemini twice.
+Catch me up's "since your last visit" and the AI's reading of each conversation are shared with your other devices through Drive's app folder when `syncSettings` or `stickies` is on (in both `maillo-config.php` and `config.native.js`), so reading something on the web isn't counted again on the iPhone, and the same conversation is never sent to Gemini twice.
 
 ## Troubleshooting
 

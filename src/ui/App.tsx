@@ -29,11 +29,10 @@ import { PanelBody, SidePanel } from './SidePanel';
 import { listTitle, ThreadList } from './ThreadList';
 import { useLargeTitle } from './LargeTitle';
 import { syncNativeBar } from '../nativeBar';
-import { Home } from './Home';
 import { ReadingFeed } from './Reading';
 import { readingLabelId } from '../reading';
 import { Attachments } from './Attachments';
-import { startVisits } from '../home';
+import { startVisits } from '../catchup';
 
 export function App() {
   const s = useApp();
@@ -99,12 +98,10 @@ export function App() {
               <Settings s={s} section={s.route.section} index={!!s.route.index} />
             </div>
           )
-        ) : s.route.view === 'home' ? (
-          <HomeCard s={s} />
         ) : s.route.view === 'reading' ? (
-          <HomeCard s={s} page="reading" />
+          <PageCard s={s} page="reading" />
         ) : s.route.view === 'attachments' ? (
-          <HomeCard s={s} page="attachments" />
+          <PageCard s={s} page="attachments" />
         ) : (
           <MailCard s={s} route={s.route} />
         )}
@@ -459,10 +456,6 @@ function Sidebar({ s }: { s: AppState }) {
   const body = (
     <>
       <div class="nav-group">
-        <a class={`nav ${r.view === 'home' ? 'on' : ''}`} data-ic="home" href="#/home" aria-current={r.view === 'home' ? 'page' : undefined} draggable={false}>
-          <CIcon name="home" size={24} />
-          <span class="nav-t">{t('nav.home')}</span>
-        </a>
         {primary.map(item)}
         {showAll ? secondary.map(item) : secondary.filter(active).map(item)}
         {!page && (
@@ -642,14 +635,14 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
   );
 }
 
-/** Home (or Attachments, or the Reading feed) in place of the list and reading pane, with the same sidebar and side apps. */
-function HomeCard({ s, page = 'home' }: { s: AppState; page?: 'home' | 'attachments' | 'reading' }) {
+/** Attachments or the Reading feed in place of the list and reading pane, with the same sidebar and side apps. */
+function PageCard({ s, page }: { s: AppState; page: 'attachments' | 'reading' }) {
   const prefs = getPrefs();
   const lay = useLayout();
-  const content = page === 'home' ? <Home s={s} /> : page === 'reading' ? <ReadingFeed s={s} /> : <Attachments s={s} />;
+  const content = page === 'reading' ? <ReadingFeed s={s} /> : <Attachments s={s} />;
   if (wsMode()) {
     return (
-      <div class="card ws-card home-card" style={layoutVars()}>
+      <div class="card ws-card page-card" style={layoutVars()}>
         <Sidebar s={s} />
         <div class="ws-main glass">{content}</div>
         {s.panel && <Splitter col="panel" side="left" />}
@@ -658,7 +651,7 @@ function HomeCard({ s, page = 'home' }: { s: AppState; page?: 'home' | 'attachme
     );
   }
   return (
-    <div class={`card glass home-card ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
+    <div class={`card glass page-card ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
       <Sidebar s={s} />
       {!prefs.sidebarCollapsed && lay === 'desktop' && !ipadNative() && <Splitter col="sidebar" />}
       {content}

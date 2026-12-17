@@ -192,7 +192,7 @@ export function DraftPanel({
   onClose
 }: {
   c: ComposeState;
-  /** Opened by a Draft button elsewhere (Home): its instruction, and whether to write at once. */
+  /** Opened by a Draft button elsewhere: its instruction, and whether to write at once. */
   start?: ComposeState['ai'];
   editor: RefObject<HTMLDivElement | null>;
   onInsert: (subject: string) => void;

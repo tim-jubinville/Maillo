@@ -214,7 +214,7 @@
 :root.ws .app:has(.ws-main.peeking) .pile-wrap { right: calc(var(--w-peek) + 30px); left: var(--w-sidebar, 240px); }
 
 /* Pages in the glass panel: Home, Newsletters, Attachments, Settings */
-.ws-main > .homecol { background: transparent; }
+.ws-main > .pagecol { background: transparent; }
 :root.ws .ws-main.settings-card .section { background: var(--ws-glass-strong); border: 0; box-shadow: 0 0 0 1px var(--ws-rim), var(--ws-lift); }
 
 /* The side apps: a glass panel of their own, beside the list */

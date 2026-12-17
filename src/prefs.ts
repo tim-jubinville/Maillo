@@ -72,14 +72,6 @@ export interface Prefs {
   swipeLeft: SwipeAction;
   /** Hovering a right-bar app icon while the side panel is closed shows a preview of it. */
   sidePeek: boolean;
-  /** What Maillo opens on when it starts: the Inbox, or Home (the recap since the last visit). */
-  startOn: 'inbox' | 'home';
-  /** Home writes its AI catch-up by itself when it opens (choosing this is the request). Otherwise a button asks for it. */
-  homeAuto: boolean;
-  /** Home's "Waiting on others": a question you sent, unanswered for this many days. */
-  waitDays: number;
-  /** The one-time offer to start on Home has been answered. */
-  homeOffered: boolean;
 }
 
 export const TEXT_SCALES = [0.88, 0.94, 1, 1.08, 1.16, 1.25];
@@ -110,10 +102,6 @@ const defaults: Prefs = {
   swipeRight: 'archive',
   swipeLeft: 'aside',
   sidePeek: true,
-  startOn: 'inbox',
-  homeAuto: false,
-  waitDays: 2,
-  homeOffered: false,
   notify: {
     enabled: false,
     scope: 'primary',
@@ -137,6 +125,8 @@ function read(): Prefs {
     const stored = JSON.parse(localStorage.getItem(KEY) || '{}') as Partial<Prefs>;
     // The Keep panel was replaced by Stickies in 0.9.0.
     if ((stored.panel as string) === 'keep') stored.panel = 'stickies';
+    // Home was removed, with its settings: everyone starts on the Inbox.
+    for (const k of ['startOn', 'homeAuto', 'waitDays', 'homeOffered']) delete (stored as Record<string, unknown>)[k];
     return { ...defaults, ...stored, notify: { ...defaults.notify, ...(stored.notify ?? {}) }, layout: { ...defaults.layout, ...(stored.layout ?? {}) } };
   } catch {
     return { ...defaults, notify: { ...defaults.notify }, layout: { ...defaults.layout } };
