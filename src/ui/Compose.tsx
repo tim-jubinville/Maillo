@@ -310,7 +310,8 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
         <div class="compose-foot">
           <button class="sendbtn" onClick={send} title="Ctrl/⌘ + Enter">{t('compose.send')}</button>
           <button class="ib" aria-pressed={fmt} aria-label="Formatting" title="Formatting" onClick={() => setFmt(!fmt)} style={fmt ? { background: 'var(--hover)', color: 'var(--ink)' } : undefined}>
-            <Icon name="italic" />
+            {/* "Aa", like Mail's format button: an italic I read as a second italic button. */}
+            <Icon name="textFormat" />
           </button>
           <button class="ib" style={{ color: 'var(--c-scheduled)' }} aria-label={t('compose.attach')} title={t('compose.attach')} onClick={() => fileInput.current?.click()}>
             <Icon name="clip" />
