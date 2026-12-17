@@ -36,7 +36,7 @@ interface MailloNativePlugin {
   disarmMenu(): Promise<void>;
   addListener(event: 'menuPick', fn: (d: { menu: string; item: string }) => void): Promise<PluginListenerHandle>;
   /** Shows a native toolbar (Liquid Glass) at the bottom of the screen, or replaces its items. */
-  setBar(o: { id: string; items: NativeBarItem[]; align?: 'center' | 'trailing' }): Promise<void>;
+  setBar(o: { id: string; items: NativeBarItem[]; align?: BarAlign }): Promise<void>;
   clearBar(): Promise<void>;
   /** A tap on a bar button or a pick in one of its menus. */
   addListener(event: 'barPick', fn: (d: { bar: string; item: string }) => void): Promise<PluginListenerHandle>;
@@ -79,7 +79,12 @@ export interface NativeBarItem {
   pressed?: boolean;
   disabled?: boolean;
   menu?: NativeMenuItem[];
+  /** "search": a wide capsule that looks like a search field (the list's bar, as in Mail). */
+  kind?: 'search';
 }
+
+/** Where the bar's buttons sit: grouped in the middle, at the right end, or spread out with space between each. */
+export type BarAlign = 'center' | 'trailing' | 'spread';
 
 export type HapticKind = 'light' | 'medium' | 'soft' | 'selection' | 'success' | 'warning';
 
@@ -214,7 +219,7 @@ export function onNativeMenuPick(fn: (menu: string, item: string) => void): void
   Native.addListener('menuPick', (d) => fn(d.menu, d.item)).catch(() => undefined);
 }
 
-export function nativeSetBar(id: string, items: NativeBarItem[], align: 'center' | 'trailing' = 'center'): void {
+export function nativeSetBar(id: string, items: NativeBarItem[], align: BarAlign = 'center'): void {
   Native.setBar({ id, items, align }).catch(() => undefined);
 }
 

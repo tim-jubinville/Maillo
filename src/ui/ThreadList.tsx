@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useNarrow } from '../mobile';
-import { LargeTitle, useLargeTitle } from './LargeTitle';
+import { LargeTitle, openSearch, useLargeTitle } from './LargeTitle';
+import type { ListFilter } from '../model';
 import { t, type StringKey } from '../i18n';
 import { labelColor, labelDisplayName, listDate, SYSTEM_LABELS, type ThreadRow } from '../model';
 import { dismissNudgeUndo, onHome, rowNudge } from '../home';
 import { getPrefs } from '../prefs';
 import { dropZone, endDrag, startThreadDrag } from '../dnd';
 import { CATEGORIES, go, listHash, type MailRoute } from '../route';
-import { actions, closeThread, inTrash, loadList, openCompose, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
+import { actions, closeThread, inTrash, loadList, openCompose, setListFilter, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { InboxZero } from './InboxZero';
@@ -39,6 +40,8 @@ export function listTitle(s: AppState, route: MailRoute): string {
       ? s.labels.find((l) => l.id === route.label)?.name ?? ''
       : t(`nav.${route.folder ?? 'inbox'}` as StringKey);
 }
+
+const FILTER_SYMBOL: Record<ListFilter, string> = { all: 'tray', unread: 'envelope.badge', starred: 'star' };
 
 export function ThreadList({ s, route, split, under }: { s: AppState; route: MailRoute; split: boolean; under?: boolean }) {
   const prefs = getPrefs();
@@ -140,12 +143,25 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
   // (in place of the floating button). It steps aside for the selection's bar and for an open conversation's.
   const narrow = useNarrow();
   useEffect(() => () => syncNativeBar('list', null), []);
+  // Like the bar under Mail's list: the filter (all, unread, starred) on the left, a search field, and Compose.
+  const filter = s.listFilter;
+  const filterItem = (f: ListFilter) => ({ id: `filter:${f}`, title: t(`filter.${f}`), symbol: FILTER_SYMBOL[f], checked: filter === f, run: () => setListFilter(f) });
   syncNativeBar(
     'list',
     nativeBarsOn() && narrow && !sel.length && !route.thread && !s.compose && !s.sheet
-      ? [{ id: 'compose', title: t('nav.compose'), symbol: 'square.and.pencil', run: () => openCompose() }]
+      ? [
+          {
+            id: 'filter',
+            title: t('filter.label'),
+            symbol: filter === 'all' ? 'line.3.horizontal.decrease' : 'line.3.horizontal.decrease.circle.fill',
+            checked: filter !== 'all',
+            children: [{ id: 'filters', title: '', inline: true, children: (['all', 'unread', 'starred'] as const).map(filterItem) }]
+          },
+          { id: 'search', title: t('search.placeholder'), symbol: 'magnifyingglass', kind: 'search', run: openSearch },
+          { id: 'compose', title: t('nav.compose'), symbol: 'square.and.pencil', run: () => openCompose() }
+        ]
       : null,
-    'trailing'
+    'spread'
   );
   const range = rows.length ? t('list.range', { from: start + 1, to: start + rows.length }) : '';
 
@@ -174,6 +190,8 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
         {large && (
           <LargeTitle
             scroller={scroller}
+            // With nativeBars the search field is in the bar at the bottom, as in Mail (and the filter beside it).
+            search={!nativeBarsOn()}
             aside={
               // Pages, only when there's more than one.
               (s.list.page > 0 || !!s.list.next) && <span class="lt-pager">
@@ -183,6 +201,12 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
               </span>
             }
           >
+            {s.listFilter !== 'all' && (
+              <div class="lt-filter">
+                <span>{t('filter.on', { name: t(`filter.${s.listFilter}`) })}</span>
+                <button type="button" class="chip" onClick={() => setListFilter('all')}>{t('filter.clear')}</button>
+              </div>
+            )}
             {extras}
           </LargeTitle>
         )}
