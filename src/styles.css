@@ -2297,3 +2297,7 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
 :root.ipad-native .app:has(.listcol.split) > .header.ipad-bar .search { justify-self: stretch; max-width: none; margin: 0 0 0 6px; }
 :root.ipad-native .app:has(.listcol.split) > .header.ipad-bar .avatar-btn { width: 32px; height: 32px; }
 :root.ipad-native .ribbon .ib { color: var(--accent); }
+/* iPad, glass bars (src/nativeGlass.ts): the native toolbars draw over these, so the page's own stay in place, unseen. */
+:root.glass-read .readcol .read-ribbon, :root.glass-list .list-ribbon,
+:root.glass-side .header.ipad-bar .brandbox > .ib:first-child, :root.glass-compose .header.ipad-bar .ipad-compose { visibility: hidden; }
+:root.glass-read .readcol .read-ribbon *, :root.glass-list .list-ribbon * { visibility: hidden; }

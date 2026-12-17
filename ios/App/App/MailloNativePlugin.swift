@@ -26,6 +26,8 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         CAPPluginMethod(name: "disarmMenu", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setBar", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearBar", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setGlass", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "clearGlass", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickSheet", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openFile", returnType: CAPPluginReturnPromise)
     ]
@@ -326,6 +328,77 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
                 })
             }
             self.reportBarHeight()
+            call.resolve()
+        }
+    }
+
+    // MARK: Glass toolbars (src/nativeGlass.ts): on the iPad, toolbars laid over the page where its own bars are
+
+    /// Toolbars that stand in for the page's own bars on the iPad (the list's top row, its ribbon, the conversation's
+    /// toolbar), each at the rect the page gives, over a clear background, so their buttons are Liquid Glass.
+    private var glassBars: [String: MailloToolbar] = [:]
+
+    @objc func setGlass(_ call: CAPPluginCall) {
+        guard let id = call.getString("id"), let r = call.getObject("rect") else {
+            call.reject("bad_glass")
+            return
+        }
+        let rect = CGRect(x: Self.number(r["x"]), y: Self.number(r["y"]), width: Self.number(r["width"]), height: Self.number(r["height"]))
+        let items = (call.getArray("items") ?? []).compactMap { $0 as? JSObject }
+        let align = call.getString("align") ?? "center"
+        let itemsChanged = call.getBool("itemsChanged") ?? true
+        DispatchQueue.main.async {
+            guard let view = self.bridge?.viewController?.view else {
+                call.reject("no_view")
+                return
+            }
+            var bar = self.glassBars[id]
+            let appearing = bar == nil
+            if bar == nil {
+                let made = MailloToolbar()
+                let look = UIToolbarAppearance()
+                look.configureWithTransparentBackground()
+                made.standardAppearance = look
+                made.compactAppearance = look
+                made.scrollEdgeAppearance = look
+                made.compactScrollEdgeAppearance = look
+                view.addSubview(made)
+                self.glassBars[id] = made
+                bar = made
+            }
+            guard let bar = bar else { return }
+            bar.frame = rect
+            if itemsChanged || appearing {
+                var buttons: [UIBarButtonItem] = []
+                // "space" items push what follows to the far end; neighbours without one share one glass capsule.
+                for item in items {
+                    if item["kind"] as? String == "space" {
+                        buttons.append(.flexibleSpace())
+                    } else {
+                        buttons.append(self.barButton(item, bar: id, width: rect.width))
+                    }
+                }
+                switch align {
+                case "trailing": buttons = [.flexibleSpace()] + buttons
+                case "center": buttons = [.flexibleSpace()] + buttons + [.flexibleSpace()]
+                default: break
+                }
+                bar.setItems(buttons, animated: !appearing)
+            }
+            if appearing {
+                bar.alpha = 0
+                UIView.animate(withDuration: 0.2) { bar.alpha = 1 }
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func clearGlass(_ call: CAPPluginCall) {
+        let id = call.getString("id") ?? ""
+        DispatchQueue.main.async {
+            if let bar = self.glassBars.removeValue(forKey: id) {
+                UIView.animate(withDuration: 0.12, animations: { bar.alpha = 0 }, completion: { _ in bar.removeFromSuperview() })
+            }
             call.resolve()
         }
     }

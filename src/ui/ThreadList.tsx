@@ -17,6 +17,8 @@ import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
 import { CAT_ICON, LabelList, LabelMenu, MoveList, MoveMenu } from './Menus';
 import { nativeBarItems, nativeBarsOn, syncNativeBar } from '../nativeBar';
+import { Glass, glassOn } from '../nativeGlass';
+import type { Item } from '../nativeMenu';
 import { PILE_ICON } from './Piles';
 import { useVirtualRows } from './virtual';
 import { useListTouch } from './listTouch';
@@ -509,8 +511,28 @@ function ListRibbon({ s, route, sel, all, title, range, joined }: { s: AppState;
   const checkbox = (
     <input type="checkbox" class="cb" aria-label={t('list.selectAll')} checked={all} indeterminate={selecting && !all} onChange={() => selectAll(!all)} />
   );
+  // iOS app on an iPad: the ribbon becomes Liquid Glass buttons laid over it (src/nativeGlass.ts).
+  const glass: Item[] | null =
+    glassOn() && !s.compose && !s.sheet && !s.showKeys && !s.sidebarOpen
+      ? selecting
+        ? [
+            { id: 'all', title: t('list.selectAll'), symbol: all ? 'checkmark.circle.fill' : 'checkmark.circle', run: () => selectAll(!all) },
+            { id: 'clear', title: t('list.clearSelection'), symbol: 'xmark', run: () => selectAll(false) },
+            { id: 'n', title: String(sel.length), symbol: '', disabled: true },
+            { id: 'sp', title: '', kind: 'space' },
+            ...nativeBarItems(allItems, sel, common, [], 4)
+          ]
+        : [
+            { id: 'all', title: t('list.selectAll'), symbol: 'checkmark.circle', run: () => selectAll(true) },
+            { id: 'refresh', title: t('list.refresh'), symbol: 'arrow.clockwise', run: () => refresh() },
+            { id: 'sp', title: '', kind: 'space' },
+            { id: 'newer', title: t('list.newer'), symbol: 'chevron.left', disabled: s.list.page === 0, run: prevPage },
+            { id: 'older', title: t('list.older'), symbol: 'chevron.right', disabled: !s.list.next, run: nextPage }
+          ]
+      : null;
   return (
     <Ribbon label={selecting ? t('list.selected', { n: sel.length }) : title} inline class={`list-ribbon ${joined ? 'joined' : ''}`}>
+      <Glass id="list" measure={() => bar.current?.closest('.ribbon')?.getBoundingClientRect() ?? null} items={glass} />
       <div class="toolbar nowrap" data-bar={selecting ? 'bulk' : 'list'} ref={bar}>
         {checkbox}
         {selecting ? (

@@ -93,7 +93,7 @@ const MAX_BUTTONS = 4;
  * A native toolbar from a ribbon's items: the most important ones as buttons, in the ribbon's order, the rest
  * in "…" with `extras` (the ribbon's own "…" entries). Move to and Label as open a sheet with search.
  */
-export function nativeBarItems(items: BarItem[], ids: string[], labelIds: string[], extras: Item[]): Item[] {
+export function nativeBarItems(items: BarItem[], ids: string[], labelIds: string[], extras: Item[], max = MAX_BUTTONS): Item[] {
   const toItem = (b: BarItem): Item => {
     const base = SF_SYMBOL[b.icon];
     const symbol = b.pressed && FILLED.has(base) ? `${base}.fill` : base;
@@ -104,7 +104,7 @@ export function nativeBarItems(items: BarItem[], ids: string[], labelIds: string
     return it;
   };
   const usable = items.filter((b) => b.run || b.id === 'move' || b.id === 'labels');
-  const top = new Set([...usable].sort((a, b) => b.prio - a.prio).slice(0, MAX_BUTTONS).map((b) => b.id));
+  const top = new Set([...usable].sort((a, b) => b.prio - a.prio).slice(0, max).map((b) => b.id));
   const buttons = usable.filter((b) => top.has(b.id)).map(toItem);
   const rest = usable.filter((b) => !top.has(b.id)).map(toItem);
   const more: Item[] = [...rest];
