@@ -1,5 +1,6 @@
 import { config } from './config';
 import { getPrefs, onPrefs, setPrefs } from './prefs';
+import { ipadNative } from './mobile';
 
 declare const __NATIVE_BUILD__: boolean;
 
@@ -67,7 +68,8 @@ export function applyTheme() {
   const root = document.documentElement;
   const dark = isDark();
   root.dataset.mode = dark ? 'dark' : 'light';
-  root.dataset.icons = getPrefs().icons;
+  // The iOS app on an iPad uses plain system-style glyphs, like Mail.
+  root.dataset.icons = ipadNative() ? 'outline' : getPrefs().icons;
   root.style.setProperty('--ts', String(textScale()));
   root.style.setProperty('--accent', th.accent);
   root.style.setProperty('--bg-top', th.top);
