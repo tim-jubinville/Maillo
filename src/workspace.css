@@ -73,6 +73,9 @@
   box-shadow: 0 0 0 1px var(--ws-rim), inset 0 1px 0 var(--ws-hi), var(--ws-drop);
 }
 :root.ws .ws-card > .splitter { margin: 14px 0; flex: 0 0 14px; }
+/* The sidebar's handle takes no room: it sits in the sidebar's right padding, by the glass panel's edge. */
+:root.ws .ws-card > .ws-side + .splitter { flex: 0 0 0; margin: 28px 0 28px -7px; z-index: 31; }
+:root.ws .ws-card > .ws-side + .splitter::before { left: -6px; width: 12px; }
 
 /* Sidebar: on the mesh, no panel of its own */
 :root.ws .ws-side {
