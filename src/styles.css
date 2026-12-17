@@ -2342,6 +2342,22 @@ a.hline:hover b { text-decoration: underline; }
 @media (max-width: 700px) and (prefers-reduced-motion: reduce) {
   :root.searching .app > .header .search, :root.searching .search-x { transition: none; }
 }
+/* The iOS app's mailboxes (iPhone page, iPad sidebar): each mailbox in its own system colour, so they're told apart at a glance. */
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic] .cic-o { stroke: var(--mbx-c, var(--accent)); }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='home'] { --mbx-c: #34c759; }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='starred'] { --mbx-c: #f5b400; }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='snoozed'] { --mbx-c: #5856d6; }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='important'] { --mbx-c: #ff9500; }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='sent'] { --mbx-c: #32ade6; }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='scheduled'] { --mbx-c: #00c7be; }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='drafts'] { --mbx-c: #8e8e93; }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='all'] { --mbx-c: #64748b; }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='spam'] { --mbx-c: #ff3b30; }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='trash'] { --mbx-c: #a2845e; }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='reading'] { --mbx-c: #af52de; }
+:is(.sidebar.mbx, :root.ipad-native .sidebar) .nav[data-ic='attachments'] { --mbx-c: #ff2d55; }
+/* On the selected row (filled with the accent) the icon stays white. */
+:root.ipad-native .sidebar .nav.on[data-ic] .cic-o { stroke: #fff; }
 /*
  * The iOS app on an iPad, in the mail view: three columns like Mail on iPadOS. The sidebar runs the full height on the
  * left; the list column carries its own bar (sidebar button and account at the top, the list's name in large type,
