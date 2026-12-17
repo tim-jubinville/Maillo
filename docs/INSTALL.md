@@ -126,6 +126,8 @@ Every setting is explained in the file itself, in plain language. Text goes betw
 | `geminiApiKey` | Optional Gemini API key for the AI features, used the same way. With both keys set, Claude is used unless `aiProvider` says `gemini`. |
 | `aiProvider` | Optional. `anthropic` or `gemini` keeps Maillo to one service: only that service's key is used or accepted in Settings. Empty: whichever key is set. |
 | `aiModel` | Model used by the relay. Empty uses `claude-haiku-5-5` with Claude and `gemini-flash-latest` with Gemini. A model of the other service is ignored. |
+| `features.betternote` | "Save to Betternote" in a message's ⋯ menu and the conversation's ⋯ menu: the email becomes a note on your Betternote server, through `betternote.php`. See "Optional: Save to Betternote". |
+| `betternote` | `['url' => …, 'token' => …, 'tokens' => [address => token], 'notebook' => …, 'tags' => […]]` for `features.betternote`. The token never leaves the server. |
 | `aiDailyLimit` | Maximum AI requests per account per day. `0` uses the default (300). |
 | `setAsideLabel` | Gmail label used for the Set aside pile. Maillo creates it the first time you set something aside. If you rename the label in Gmail, change this to match. |
 | `actionLabel` | Gmail label used for the Action required pile. Works like `setAsideLabel`. |
@@ -144,7 +146,7 @@ index.html
 maillo-config.php
 config.php
 .htaccess
-update.php  session.php  ai.php  push.php  setup.php  maillo-common.php
+update.php  session.php  ai.php  push.php  setup.php  betternote.php  maillo-common.php
 manifest.webmanifest
 sw.js
 assets/
@@ -214,6 +216,16 @@ Maillo is an installable web app. It needs HTTPS (or `localhost`).
 Maillo checks for new mail about once a minute while it is open, in a tab or an installed app window, even in the background. Nothing arrives once it is closed. Browsers only let a page play sound after a click, so click once anywhere in Maillo after opening it for chimes to play in the background. If you sign in through Cloudflare Access, nothing else is needed: the app manifest is requested with your Access cookie.
 
 The installed app is named "Maillo". To use another name, edit `name` and `short_name` in `manifest.webmanifest`; note that updates replace that file.
+
+## Optional: Save to Betternote
+
+[Betternote](https://app.betternote.site) is a self-hosted notes service. With this on, a message's ⋯ menu (and the conversation's, for its latest message) has **Save to Betternote**: Maillo reads the message from Gmail (`format=raw`, the same as Show original) and `betternote.php` on your server sends it to Betternote, which turns it into a note: the subject as the title, a *From* line with a link back to the conversation, the HTML text (sanitized there), the attachments as the note's files and inline pictures in place. A toast offers to open the note.
+
+1. On Betternote: **Settings → API & apps → New token**, name it "Maillo", choose **Read and change notes**, and copy the `bn_…` token.
+2. In `maillo-config.php`: set `features.betternote` to `true`, then fill in `betternote`: `url` (your Betternote address, `https://…`) and `token`. With several people allowed on this install, give each one their own token in `tokens` (`['you@example.com' => 'bn_…']`); an address listed there wins over `token`.
+3. Optional: `notebook` (a notebook's name; empty: your default notebook) and `tags` (added to every saved email, e.g. `['email']`).
+
+The token stays on your server: the browser only sends the message and your Google sign-in, checked like the AI relay's. Messages up to 30 MB (Betternote's limit); your host's `post_max_size` must allow the request too (a message is about a third bigger in transit). The iOS app saves through the web install named in `aiServer` (or `pushServer`).
 
 ## Optional: AI with Claude or Gemini
 

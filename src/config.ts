@@ -13,7 +13,7 @@ export interface AppConfig {
   actionLabel: string;
   /** Gmail label for the Reading feed: newsletters you chose, one Gmail filter per sender. */
   readingLabel: string;
-  features: { calendar: boolean; tasks: boolean; notes: boolean; ai: boolean; contactPhotos: boolean; staySignedIn: boolean; syncSettings: boolean; stickies: boolean; snippets: boolean; push: boolean };
+  features: { calendar: boolean; tasks: boolean; notes: boolean; ai: boolean; contactPhotos: boolean; staySignedIn: boolean; syncSettings: boolean; stickies: boolean; snippets: boolean; push: boolean; betternote: boolean };
   links: {
     chat: string;
     meet: string;
@@ -73,7 +73,7 @@ const defaults: AppConfig = {
   setAsideLabel: 'Set aside',
   actionLabel: 'Action required',
   readingLabel: 'Reading',
-  features: { calendar: false, tasks: false, notes: false, ai: false, contactPhotos: false, staySignedIn: false, syncSettings: false, stickies: false, snippets: false, push: false },
+  features: { calendar: false, tasks: false, notes: false, ai: false, contactPhotos: false, staySignedIn: false, syncSettings: false, stickies: false, snippets: false, push: false, betternote: false },
   links: {
     chat: 'https://mail.google.com/chat/',
     meet: 'https://meet.google.com/',
@@ -158,7 +158,9 @@ function load(): AppConfig {
       stickies: !!raw.features?.stickies,
       snippets: !!raw.features?.snippets,
       // The app's notifications go through the web install's push.php (pushServer).
-      push: isNative ? !!pushServer : !!raw.features?.push
+      push: isNative ? !!pushServer : !!raw.features?.push,
+      // Save to Betternote goes through betternote.php, which holds the token: the app asks its web install's.
+      betternote: !!raw.features?.betternote && (!isNative || !!aiServer)
     },
     links: { ...defaults.links, ...(raw.links ?? {}) },
     pushServer,

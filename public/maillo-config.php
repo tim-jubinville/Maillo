@@ -87,6 +87,8 @@ return [
                                     // kept in a hidden app folder in Google Drive (needs the Drive API)
         'push' => false,            // new mail within seconds, and notifications while Maillo is
                                     // closed (needs staySignedIn and pushTopic, see INSTALL.md)
+        'betternote' => false,      // "Save to Betternote" in a message's ⋯ menu: the email becomes
+                                    // a note on your Betternote server (fill in betternote below)
     ],
 
     // Google Cloud Pub/Sub topic that Gmail tells about new mail (features.push),
@@ -117,6 +119,18 @@ return [
     'aiProvider' => '',
     'aiModel' => '',
     'aiDailyLimit' => 0,
+
+    // Optional. "Save to Betternote" (features.betternote): your Betternote address and a token made there
+    // in Settings → API & apps, with "Read and change notes". The token stays on this server. With several
+    // people allowed here, give each one their own in tokens: ['you@example.com' => 'bn_…'].
+    // notebook: a notebook's name (empty: your default notebook). tags: added to every saved email.
+    'betternote' => [
+        'url' => '',                // e.g. 'https://app.betternote.site'
+        'token' => '',
+        // 'tokens' => [],
+        'notebook' => '',
+        'tags' => [],
+    ],
 
     // Gmail labels used for the two piles at the bottom of the screen. Each is created the
     // first time you use it. Rename them here if you rename them in Gmail.
