@@ -1177,7 +1177,8 @@ function Appearance() {
         <Row title={t('app.textSize')} help={t('app.textSizeHelp')}>
           <Seg label={t('app.textSize')} value={p.textScale} onChange={(v) => setPrefs({ textScale: v })} options={TEXT_SCALES.map((n, i) => ({ value: n, label: t(`app.textSize${i}` as StringKey) }))} />
         </Row>
-        {!ipadNative() && <Row title={t('app.icons')} help={t('app.iconsHelp')}>
+        {/* Web: Phosphor's quiet two-tone icons, with no choice to make. The iPhone app keeps colour or outline. */}
+        {__NATIVE_BUILD__ && !ipadNative() && <Row title={t('app.icons')} help={t('app.iconsHelp')}>
           <Seg label={t('app.icons')} value={p.icons} onChange={(v) => setPrefs({ icons: v })} options={[{ value: 'color', label: t('app.iconsColor') }, { value: 'outline', label: t('app.iconsOutline') }]} />
         </Row>}
         <Row title={t('app.tooltips')} help={t('app.tooltipsHelp')}>
