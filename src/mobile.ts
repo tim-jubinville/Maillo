@@ -270,6 +270,69 @@ function edgeDrag(startX: number, startY: number) {
   };
 }
 
+/**
+ * iOS app with nativeHeader, phones: a drag from the left edge of a list slides the list away to show the Mailboxes
+ * page under it, like going back in Mail (App.tsx, Sidebar; styles.css, --mbx-p). `canStart` says whether a list is
+ * showing with nothing over it; `open` opens the page. Returns the cleanup.
+ */
+export function bindMailboxReveal(canStart: () => boolean, open: () => void): () => void {
+  let drag: { x: number; y: number; mode: 'pending' | 'drag' | 'off'; dx: number; lastX: number; lastT: number; speed: number } | null = null;
+  const app = () => document.querySelector<HTMLElement>('.app');
+  const down = (e: TouchEvent) => {
+    const p = e.touches[0];
+    drag = e.touches.length === 1 && p.screenX <= EDGE && ownsEdge() && canStart()
+      ? { x: p.screenX, y: p.screenY, mode: 'pending', dx: 0, lastX: p.screenX, lastT: performance.now(), speed: 0 }
+      : null;
+  };
+  const move = (e: TouchEvent) => {
+    const p = e.touches[0];
+    const el = app();
+    if (!drag || !p || !el || drag.mode === 'off') return;
+    const mx = p.screenX - drag.x;
+    const my = p.screenY - drag.y;
+    if (drag.mode === 'pending') {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      if (mx <= 0 || Math.abs(my) > Math.abs(mx)) {
+        drag.mode = 'off';
+        return;
+      }
+      drag.mode = 'drag';
+      el.classList.add('mbx-drag');
+    }
+    e.preventDefault();
+    const now = performance.now();
+    drag.speed = (p.screenX - drag.lastX) / Math.max(1, now - drag.lastT);
+    drag.lastX = p.screenX;
+    drag.lastT = now;
+    drag.dx = Math.max(0, mx);
+    el.style.setProperty('--mbx-p', `${Math.min(1, drag.dx / window.innerWidth)}`);
+  };
+  const end = (cancelled: boolean) => {
+    const el = app();
+    const d = drag;
+    drag = null;
+    if (!d || d.mode !== 'drag' || !el) return;
+    const go = !cancelled && (d.dx > window.innerWidth / 3 || (d.speed > 0.45 && d.dx > 40));
+    // From where the finger left it, the page settles open or slides back away (the class's transition).
+    el.classList.remove('mbx-drag');
+    if (go) el.classList.add('mbx-open');
+    el.style.removeProperty('--mbx-p');
+    if (go) open();
+  };
+  const up = () => end(false);
+  const cancel = () => end(true);
+  document.addEventListener('touchstart', down, { passive: true });
+  document.addEventListener('touchmove', move, { passive: false });
+  document.addEventListener('touchend', up, { passive: true });
+  document.addEventListener('touchcancel', cancel, { passive: true });
+  return () => {
+    document.removeEventListener('touchstart', down);
+    document.removeEventListener('touchmove', move);
+    document.removeEventListener('touchend', up);
+    document.removeEventListener('touchcancel', cancel);
+  };
+}
+
 /** Listens for quick sideways swipes on an element or a message frame's document. Returns the cleanup. */
 export function bindSwipe(target: HTMLElement | Document): () => void {
   // A message frame's document belongs to the frame's window, so check the node type rather than instanceof.
