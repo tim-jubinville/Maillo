@@ -276,7 +276,14 @@
 
 /* The account at the foot of the sidebar. */
 :root.ws .ws-apps { gap: 10px; padding: 6px 10px 6px 6px; }
-.ws-me { flex: 1; min-width: 0; font-size: calc(12.5px * var(--ts, 1)); color: var(--ws-sub); }
+/* The whole account block (photo, name, address) is the menu's button. */
+:root.ws .ws-apps .menu-wrap { flex: 1; min-width: 0; display: flex; }
+.ws-acct { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 3px 6px 3px 3px; margin: -3px 0; border: 0; border-radius: 9px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.ws-acct:hover, .ws-acct[aria-expanded='true'] { background: var(--ws-fill); }
+.ws-acct .avatar-btn { flex: none; width: 32px; height: 32px; margin: 0; font-size: calc(12px * var(--ts, 1)); }
+.ws-who { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.ws-who b { font-size: calc(13px * var(--ts, 1)); font-weight: 600; color: var(--ws-ink); }
+.ws-who span { font-size: calc(12px * var(--ts, 1)); color: var(--ws-sub); }
 :root.ws .list-ribbon .toolbar .range { flex: none; padding-left: 10px; }
 
 /* The side apps: small buttons at the end of the list's title line (or floating at the top right of a page). */
