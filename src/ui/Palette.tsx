@@ -12,7 +12,7 @@ import { requestSummary } from './AiSummary';
 import { openBarMenu } from './BarItems';
 import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
-import { archiveNow, focusSearch, lastMessage, toggleStar } from './Keys';
+import { archiveNow, FIND_KEY, focusSearch, lastMessage, toggleStar } from './Keys';
 
 // Desktop web: ⌘K (Ctrl+K) opens this palette. Type to find any action, place, label, side app or setting; Enter runs
 // it. With no match, Enter searches the mail for what was typed. Opened and closed with s.showPalette.
@@ -216,7 +216,7 @@ export function Palette({ s }: { s: AppState }) {
         <div class="pal-foot">
           <span><span class="kbd">↑</span><span class="kbd">↓</span> {t('palette.hint.move')}</span>
           <span><span class="kbd">↵</span> {t('palette.hint.run')}</span>
-          <button class="pal-link" onClick={() => { close(); focusSearch(); }}>{t('palette.hint.search')}</button>
+          <button class="pal-link" onClick={() => { close(); focusSearch(); }}>{t('palette.hint.search')} <span class="kbd">{FIND_KEY}</span></button>
         </div>
       </div>
     </div>

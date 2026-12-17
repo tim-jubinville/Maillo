@@ -9,7 +9,7 @@ import { config } from '../config';
 import { useNarrow, wsMode } from '../mobile';
 import { Avatar, Photo } from './common';
 import { Icon } from './Icon';
-import { SEARCH_KEY } from './Keys';
+import { FIND_KEY, SEARCH_KEY } from './Keys';
 
 declare const __NATIVE_BUILD__: boolean;
 
@@ -293,7 +293,7 @@ export function SearchBox({ s }: { s: AppState }) {
           <Icon name="x" />
         </button>
       )}
-      <span class="kbd" aria-hidden="true">{wsMode() ? '/' : SEARCH_KEY}</span>
+      <span class="kbd" aria-hidden="true">{wsMode() ? FIND_KEY : SEARCH_KEY}</span>
       {searching && (
         <button type="button" class="search-x" aria-label={t('search.close')} onMouseDown={(e) => e.preventDefault()} onClick={cancel}>
           <Icon name="x" size={20} />

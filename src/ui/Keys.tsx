@@ -12,12 +12,13 @@ import { revealRow } from './ThreadList';
 declare const __NATIVE_BUILD__: boolean;
 
 export const SEARCH_KEY = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? '⌘ K' : 'Ctrl + K';
-/** Desktop web: ⌘K opens the command palette, and / goes to the search field. */
+/** Desktop web: ⌘K opens the command palette; ⌥⌘F (Ctrl+Alt+F), as in Apple Mail, or / goes to the search field. */
+export const FIND_KEY = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? '⌥⌘F' : 'Ctrl+Alt+F';
 const wsKeys = () => wsMode() && !__NATIVE_BUILD__;
 
 const map = (): [string, StringKey][] => [
   ['c', 'keys.compose'],
-  ...(wsKeys() ? ([[SEARCH_KEY, 'keys.palette'], ['/', 'keys.search']] as [string, StringKey][]) : ([[SEARCH_KEY, 'keys.search']] as [string, StringKey][])),
+  ...(wsKeys() ? ([[SEARCH_KEY, 'keys.palette'], [`${FIND_KEY}  ·  /`, 'keys.search']] as [string, StringKey][]) : ([[SEARCH_KEY, 'keys.search']] as [string, StringKey][])),
   ['j', 'keys.next'],
   ['k', 'keys.prev'],
   ['o / Enter', 'keys.open'],
@@ -189,6 +190,12 @@ export function useShortcuts(s: AppState) {
         // Desktop web: the command palette (Palette.tsx), which can also search. Elsewhere: the search field.
         if (wsKeys()) setState({ showPalette: !st.showPalette, showKeys: false });
         else focusSearch();
+        return;
+      }
+      // ⌥⌘F / Ctrl+Alt+F: the search field. By key position, since ⌥ changes the character on a Mac.
+      if (wsKeys() && (e.metaKey || e.ctrlKey) && e.altKey && !e.shiftKey && e.code === 'KeyF') {
+        e.preventDefault();
+        focusSearch();
         return;
       }
       if (st.showPalette) return;
