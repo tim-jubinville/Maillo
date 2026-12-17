@@ -2301,3 +2301,6 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
 :root.glass-read .readcol .read-ribbon, :root.glass-list .list-ribbon,
 :root.glass-side .header.ipad-bar .brandbox > .ib:first-child, :root.glass-compose .header.ipad-bar .ipad-compose { visibility: hidden; }
 :root.glass-read .readcol .read-ribbon *, :root.glass-list .list-ribbon * { visibility: hidden; }
+
+/* The Dynamic theme's next sky, over the page's background and under everything else (theme.ts, applyDrift). */
+.bg-drift { position: fixed; inset: 0; z-index: -1; pointer-events: none; }

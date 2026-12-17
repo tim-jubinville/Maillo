@@ -38,6 +38,10 @@ export interface Theme {
   mesh?: [string, string];
   /** The accent in dark mode, when it differs. */
   accentDark?: string;
+  /** Web: drifts through the other themes over the day (see drift below). */
+  dynamic?: boolean;
+  /** The settings swatch, when it isn't the light mesh. */
+  swatch?: string;
 }
 
 /** Three soft glows on a tinted base: top left, bottom left, and a third corner. */
@@ -68,6 +72,77 @@ const WEB_THEMES: Theme[] = [
     mesh: [mesh('#FFC4A8', '#C9B5FF', '#FFD9E4', '100% 100%', '#F6EEF3'), mesh('#5A2B2A', '#2D2160', '#4D1E3A', '100% 100%', '#120D16')]
   }
 ];
+
+/*
+ * Dynamic: the sky of the hour. Through the day it drifts from one theme to the next, Daybreak in the morning, Sky at
+ * midday, Aurora in the afternoon, Dusk in the evening, then slowly back to Daybreak overnight. Each change takes hours
+ * and moves in steps too small to see (every two minutes, no animation, so the glass isn't redrawn all the time).
+ */
+const DRIFT: [hour: number, id: string][] = [[7, 'daybreak'], [12, 'sky'], [16, 'aurora'], [20, 'dusk']];
+const DRIFT_EVERY = 120_000;
+
+WEB_THEMES.push({
+  ...WEB_THEMES[0],
+  id: 'dynamic',
+  dynamic: true,
+  swatch: `linear-gradient(90deg, ${DRIFT.map(([, id], i) => `${WEB_THEMES.find((x) => x.id === id)!.top} ${Math.round((i / (DRIFT.length - 1)) * 100)}%`).join(', ')})`
+});
+
+/** The two themes either side of now, and how far along from the first to the second (0 to 1). */
+function driftNow(d = new Date()): { from: Theme; to: Theme; f: number } {
+  const h = d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600;
+  const i = DRIFT.findIndex(([at], k) => {
+    const next = DRIFT[(k + 1) % DRIFT.length][0] + (k === DRIFT.length - 1 ? 24 : 0);
+    const hh = k === DRIFT.length - 1 && h < at ? h + 24 : h;
+    return hh >= at && hh < next;
+  });
+  const k = i < 0 ? DRIFT.length - 1 : i;
+  const at = DRIFT[k][0];
+  const next = DRIFT[(k + 1) % DRIFT.length][0] + (k === DRIFT.length - 1 ? 24 : 0);
+  const hh = k === DRIFT.length - 1 && h < at ? h + 24 : h;
+  // Eased, so each theme lingers around its hour and the change is slowest at both ends.
+  const x = (hh - at) / (next - at);
+  const f = x * x * (3 - 2 * x);
+  const byId = (id: string) => WEB_THEMES.find((t) => t.id === id)!;
+  return { from: byId(DRIFT[k][1]), to: byId(DRIFT[(k + 1) % DRIFT.length][1]), f };
+}
+
+/** Between two accents, mixed in OKLCH so teal to purple stays vivid instead of passing through grey. */
+const mix = (a: string, b: string, f: number) => `color-mix(in oklch, ${a}, ${b} ${(f * 100).toFixed(1)}%)`;
+
+let driftLayer: HTMLElement | undefined;
+let driftTimer: number | undefined;
+
+/** Paints the dynamic theme: the earlier theme's mesh as the page, the next one over it at the hour's opacity. */
+function applyDrift(dark: boolean) {
+  const { from, to, f } = driftNow();
+  const root = document.documentElement;
+  const accent = (t: Theme) => (dark && t.accentDark ? t.accentDark : t.accent);
+  root.style.setProperty('--accent', mix(accent(from), accent(to), f));
+  root.style.setProperty('--bg', from.mesh![dark ? 1 : 0]);
+  if (!driftLayer) {
+    driftLayer = document.createElement('div');
+    driftLayer.className = 'bg-drift';
+    driftLayer.setAttribute('aria-hidden', 'true');
+    document.body.prepend(driftLayer);
+  }
+  driftLayer.style.background = to.mesh![dark ? 1 : 0];
+  driftLayer.style.opacity = f.toFixed(3);
+  if (driftTimer === undefined) {
+    driftTimer = window.setInterval(() => document.visibilityState === 'visible' && applyDrift(isDark()), DRIFT_EVERY);
+    document.addEventListener('visibilitychange', onVisible);
+  }
+}
+
+const onVisible = () => document.visibilityState === 'visible' && currentTheme().dynamic && applyDrift(isDark());
+
+function stopDrift() {
+  driftLayer?.remove();
+  driftLayer = undefined;
+  if (driftTimer !== undefined) clearInterval(driftTimer);
+  driftTimer = undefined;
+  document.removeEventListener('visibilitychange', onVisible);
+}
 
 /** The iOS app's themes. */
 const APP_THEMES: Theme[] = [
@@ -113,6 +188,8 @@ export function applyTheme() {
   root.style.setProperty('--bg-bottom', th.bottom);
   if (th.mesh) root.style.setProperty('--bg', th.mesh[dark ? 1 : 0]);
   else root.style.removeProperty('--bg');
+  if (th.dynamic) applyDrift(dark);
+  else stopDrift();
   root.style.colorScheme = dark ? 'dark' : 'light';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111827' : th.top);
   setFavicon(dark);
