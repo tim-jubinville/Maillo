@@ -2145,6 +2145,103 @@ a.hline:hover b { text-decoration: underline; }
 .app:has(> .header.ipad-bar) .main > .card { border-top: 0; border-radius: 0; box-shadow: none; }
 /* The bar already names the list, so the list's ribbon keeps only its buttons. */
 .app:has(> .header.ipad-bar) .list-ribbon .toolbar > h1 { visibility: hidden; }
+/* Label rows indent by their depth (Label/Sublabel). */
+.sidebar .nav[style*='--depth'] { padding-left: calc(12px + var(--depth, 0) * 18px); }
+/* Wrappers for the native looks below; elsewhere they don't change the layout. */
+.nav-group { display: contents; }
+
+/* iOS system colours, for the native looks below: grouped background, its cells, separators. */
+:root { --ios-grouped: #f2f2f7; --ios-cell: #ffffff; --ios-sep: rgba(60, 60, 67, 0.2); --ios-side: #f2f2f7; }
+[data-mode='dark'] { --ios-grouped: color-mix(in srgb, var(--surface) 55%, #000000); --ios-cell: var(--surface); --ios-sep: rgba(235, 235, 245, 0.14); --ios-side: color-mix(in srgb, var(--surface) 80%, #000000); }
+
+/*
+ * iOS app with nativeHeader, phones: the mailboxes are a page of their own, like Mail's Mailboxes (App.tsx, Sidebar).
+ * The list sits over it: --mbx-p goes from 0 (the list) to 1 (the page), from the list's back chevron or a drag from
+ * the left edge (mobile.ts, bindMailboxReveal). As in iOS, the list slides off to the right while the page comes
+ * out from a little to the left, under it. Rows are inset-grouped, with the icons as outlines in the accent colour.
+ */
+@property --mbx-p { syntax: '<number>'; inherits: true; initial-value: 0; }
+@media (max-width: 700px) {
+  :root.native-header .app { --mbx-p: 0; transition: --mbx-p 0.44s cubic-bezier(0.25, 0.9, 0.3, 1); }
+  :root.native-header .app.mbx-open { --mbx-p: 1; }
+  :root.native-header .app.mbx-drag { transition: none; }
+  :root.native-header .app > .header, :root.native-header .card > :not(.sidebar), :root.native-header .app > .pile-wrap {
+    transform: translate3d(calc(var(--mbx-p) * 100vw), 0, 0);
+    box-shadow: -6px 0 24px rgba(0, 0, 0, calc(min(var(--mbx-p) * 4, 1) * 0.12));
+  }
+  :root.native-header .app:not(.mbx-open):not(.mbx-drag) > .header, :root.native-header .app:not(.mbx-open):not(.mbx-drag) .card > :not(.sidebar) { box-shadow: none; }
+  :root.native-header .overlay-sidebar.open { display: none; }
+  .sidebar.mbx {
+    inset: 0; width: auto; z-index: 55; gap: 0; border-right: 0; box-shadow: none; background: var(--ios-grouped); transition: none;
+    padding: 0 calc(16px + env(safe-area-inset-right)) calc(96px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+    transform: translate3d(calc((var(--mbx-p) - 1) * 30%), 0, 0);
+    clip-path: inset(0 calc((1 - var(--mbx-p)) * 70%) 0 0);
+  }
+  .sidebar.mbx.open { transform: translate3d(calc((var(--mbx-p) - 1) * 30%), 0, 0); }
+  .app:not(.mbx-open):not(.mbx-drag) .sidebar.mbx { visibility: hidden; transition: visibility 0s 0.44s; }
+  /* With the native toolbar, Compose is its trailing button, as in Mail. */
+  :root.native-bar .sidebar.mbx .compose-btn { display: none; }
+  .sidebar.mbx .compose-btn { margin: 4px 0 18px 4px; }
+  .mbx-bar {
+    position: sticky; top: 0; z-index: 3; flex: none; background: var(--ios-grouped); box-sizing: content-box; padding-top: env(safe-area-inset-top);
+    height: 44px; display: flex; align-items: center; justify-content: center; margin: 0 -16px; padding-left: 16px; padding-right: 16px;
+    font-weight: 600; font-size: calc(17px * var(--ts, 1)); color: transparent; border-bottom: 0.5px solid transparent; transition: color 0.15s, border-color 0.15s;
+  }
+  .mbx-head.small .mbx-bar { color: var(--ink); border-bottom-color: var(--ios-sep); }
+  .mbx-large { flex: none; margin: -4px 4px 12px; font-size: calc(34px * var(--ts, 1)); font-weight: 700; letter-spacing: 0.01em; line-height: 1.2; color: var(--ink); }
+  .mbx-head.small .mbx-large { visibility: hidden; }
+  .sidebar.mbx .nav-group { display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--ios-cell); }
+  .sidebar.mbx .nav {
+    height: auto; min-height: 46px; padding: 0 14px 0 16px; gap: 14px; border-radius: 0; box-shadow: none; background: none;
+    font-size: calc(17px * var(--ts, 1)); font-weight: 400; color: var(--ink); position: relative;
+  }
+  .sidebar.mbx .nav[style*='--depth'] { padding-left: calc(16px + var(--depth, 0) * 18px); }
+  .sidebar.mbx .nav + .nav::before { content: ''; position: absolute; top: 0; right: 0; left: 54px; border-top: 0.5px solid var(--ios-sep); }
+  .sidebar.mbx .nav:active { background: rgba(120, 120, 128, 0.16); }
+  .sidebar.mbx .nav::after {
+    content: ''; flex: none; width: 8px; height: 14px; margin-left: 2px; background: var(--faint);
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 14'%3E%3Cpath d='M1.5 1.5 6.5 7l-5 5.5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 14'%3E%3Cpath d='M1.5 1.5 6.5 7l-5 5.5' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  .sidebar.mbx .nav-c, .sidebar.mbx .nav-c.quiet { font-size: calc(17px * var(--ts, 1)); font-weight: 400; color: var(--muted); }
+  .sidebar.mbx .nav-head { padding: 22px 4px 8px 16px; min-height: 0; }
+  .sidebar.mbx .nav-head .caps { font-size: calc(20px * var(--ts, 1)); font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); }
+  .sidebar.mbx .nav-head .ib { color: var(--accent); }
+  .sidebar.mbx .nav.drop-on { background: var(--accent-tint); box-shadow: inset 0 0 0 2px var(--accent); }
+}
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+  :root.native-header .app { transition: none; }
+}
+
+/*
+ * The iOS app on an iPad (a drawer, or docked beside the list): the look of an iPadOS sidebar. Grey, large rows,
+ * section titles in bold, the selected mailbox filled with the accent colour.
+ */
+:root.native-font[data-layout='tablet'] .sidebar { background: var(--ios-side); border-right-color: var(--ios-sep); gap: 1px; }
+:root.native-font[data-layout='tablet'] .sidebar .nav {
+  height: 44px; padding: 0 12px; gap: 12px; border-radius: 10px; box-shadow: none; font-size: calc(17px * var(--ts, 1)); font-weight: 400; color: var(--ink);
+}
+:root.native-font[data-layout='tablet'] .sidebar .nav[style*='--depth'] { padding-left: calc(12px + var(--depth, 0) * 18px); }
+:root.native-font[data-layout='tablet'] .sidebar .nav:hover { background: rgba(120, 120, 128, 0.12); }
+:root.native-font[data-layout='tablet'] .sidebar .nav.on { background: var(--accent); color: #fff; font-weight: 600; }
+:root.native-font[data-layout='tablet'] .sidebar .nav.on .cic-o, :root.native-font[data-layout='tablet'] .sidebar .nav.on .nav-c { color: #fff; stroke: #fff; }
+:root.native-font[data-layout='tablet'] .sidebar .nav-c, :root.native-font[data-layout='tablet'] .sidebar .nav-c.quiet { font-size: calc(15px * var(--ts, 1)); font-weight: 400; color: var(--muted); }
+:root.native-font[data-layout='tablet'] .sidebar .nav-head { padding: 20px 4px 4px 12px; min-height: 0; }
+:root.native-font[data-layout='tablet'] .sidebar .nav-head .caps { font-size: calc(20px * var(--ts, 1)); font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); }
+:root.native-font[data-layout='tablet'] .sidebar .nav-head .ib { color: var(--accent); }
+:root.native-font[data-layout='tablet'] .sidebar .compose-btn { border-radius: 12px; height: 44px; margin-bottom: 12px; }
+
+/* Both: SF Symbols-like outline icons in the accent colour, as in Mail, in place of the coloured ones. */
+.sidebar.mbx .cic-c, :root.native-font[data-layout='tablet'] .sidebar .cic-c { display: none; }
+.sidebar.mbx .cic-o, :root.native-font[data-layout='tablet'] .sidebar .cic-o { display: inline; stroke: var(--accent); stroke-width: 1.8; }
+.sidebar.mbx .nav > .ic, :root.native-font[data-layout='tablet'] .sidebar .nav > .ic { color: var(--accent); }
+.mbx-head { display: none; }
+@media (max-width: 700px) { .sidebar.mbx .mbx-head { display: contents; } }
+:root.native-font[data-layout='tablet'] .sidebar .mbx-head { display: block; padding: 4px 12px 10px; }
+:root.native-font[data-layout='tablet'] .sidebar .mbx-bar { display: none; }
+:root.native-font[data-layout='tablet'] .sidebar .mbx-large { margin: 0; font-size: calc(30px * var(--ts, 1)); font-weight: 700; color: var(--ink); }
+/* Label tags take an icon's width, so their names line up with the mailboxes'. */
+.sidebar.mbx .nav .ldot, :root.native-font[data-layout='tablet'] .sidebar .nav .ldot { width: 24px; height: 18px; margin: 0; }
 /* The list's filter, when one is on (the iOS app's list bar): what it shows, and the way back to everything. */
 @media (max-width: 700px) {
   .lt-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; color: var(--muted); font-size: calc(14px * var(--ts, 1)); font-weight: 600; }

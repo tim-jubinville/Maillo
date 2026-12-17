@@ -4,7 +4,7 @@ import { t, type StringKey } from '../i18n';
 import { labelColor, labelDisplayName } from '../model';
 import { getPrefs, setPrefs } from '../prefs';
 import { go, listHash, type Folder, type MailRoute } from '../route';
-import { actions, dismissToast, openCompose, pileLabelIds, setState, signInClick, signOutClick, toggleSidebar, useApp, type AppState } from '../store';
+import { actions, dismissToast, getState, openCompose, pileLabelIds, setState, signInClick, signOutClick, toggleSidebar, useApp, type AppState } from '../store';
 import { Brand, Menu, Photo, Seg } from './common';
 import { drawerEdge, dropZone, endDrag, startLabelDrag } from '../dnd';
 import { Compose } from './Compose';
@@ -19,7 +19,7 @@ import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
 import { ReadingPane } from './ReadingPane';
 import { inInbox, PileBar } from './Piles';
-import { layout, ownsEdge, paneMode, sidebarDocked, useLayout } from '../mobile';
+import { bindMailboxReveal, layout, ownsEdge, paneMode, sidebarDocked, useLayout } from '../mobile';
 
 declare const __NATIVE_BUILD__: boolean;
 
@@ -28,6 +28,7 @@ const Settings = lazy(() => import('./Settings').then((m) => m.Settings));
 import { PanelBody, SidePanel } from './SidePanel';
 import { listTitle, ThreadList } from './ThreadList';
 import { useLargeTitle } from './LargeTitle';
+import { syncNativeBar } from '../nativeBar';
 import { Home } from './Home';
 import { ReadingFeed } from './Reading';
 import { readingLabelId } from '../reading';
@@ -44,13 +45,22 @@ export function App() {
     preloadLazy();
     startVisits();
   }, [ready]);
+  // iOS app with nativeHeader, phones: a swipe from the left edge of a list shows the Mailboxes page under it.
+  const mbxPage = useLargeTitle();
+  useEffect(() => {
+    if (!mbxPage) return;
+    return bindMailboxReveal(() => {
+      const st = getState();
+      return st.route.view === 'mail' && !st.route.thread && !st.sidebarOpen && !st.compose && !st.sheet && !st.selected.size;
+    }, () => setState({ sidebarOpen: true }));
+  }, [mbxPage]);
   useEffect(() => {
     document.title = unread ? `(${unread > 999 ? '999+' : unread}) ${config.appName}` : config.appName;
   }, [unread]);
   if (s.phase === 'boot') return <div class="center"><p>{t('app.loading')}</p></div>;
   if (s.phase === 'signin' || s.phase === 'denied') return <SignIn s={s} />;
   return (
-    <div class={`app ${inInbox(s) && (s.piles.aside.rows.length || s.piles.action.rows.length) ? 'has-pile' : ''}`}>
+    <div class={`app ${inInbox(s) && (s.piles.aside.rows.length || s.piles.action.rows.length) ? 'has-pile' : ''} ${s.sidebarOpen ? 'mbx-open' : ''}`}>
       <ColorSprite />
       <Header s={s} />
       {s.sessionExpired && (
@@ -344,12 +354,24 @@ const FOLDER_ICON: Record<Folder, ColorIconName> = {
   trash: 'trash'
 };
 
+/**
+ * The mailboxes. Desktops and wide tablets: a column beside the list; phones and other tablets: a drawer.
+ * iOS app with nativeHeader, on phones: a page of its own under the list, like Mail's Mailboxes (styles.css, .mbx):
+ * the list's back chevron (or a swipe from the left edge) slides the list away to show it, and tapping a mailbox
+ * slides that list back over it. On an iPad in the app the same sidebar takes the look of an iPadOS sidebar.
+ */
 function Sidebar({ s }: { s: AppState }) {
   const [more, setMore] = useState(false);
+  const page = useLargeTitle();
+  // The iOS app on an iPad: an iPadOS sidebar, titled Mailboxes like Mail's (styles.css).
+  const lay = useLayout();
+  const titled = page || (isNative && lay === 'tablet');
   const r = s.route;
   const active = (f: Folder) => r.view === 'mail' && r.q === undefined && !r.label && (r.folder ?? 'inbox') === f;
   const primary: Folder[] = ['inbox', 'starred', 'snoozed', 'important', 'sent', 'scheduled', 'drafts'];
   const secondary: Folder[] = ['all', 'spam', 'trash'];
+  // The page lists every mailbox, as Mail does; the drawer and the column keep the rarer ones behind More.
+  const showAll = more || page;
   // The piles' and Reading's labels have their own places, so they aren't listed with the other labels.
   const readingId = readingLabelId(s.labels);
   const pileIds = [...pileLabelIds(), ...(readingId ? [readingId] : [])];
@@ -358,6 +380,14 @@ function Sidebar({ s }: { s: AppState }) {
     .filter((l) => l.type === 'user' && l.labelListVisibility !== 'labelHide' && !pileIds.includes(l.id))
     .sort((a, b) => a.name.localeCompare(b.name));
   const count = (f: Folder) => (f === 'inbox' ? s.counts.INBOX : f === 'drafts' ? s.counts.DRAFT : f === 'spam' ? s.counts.SPAM : 0) ?? 0;
+  // The page's own bar: Compose at the trailing end, as on Mail's Mailboxes.
+  const pageOpen = page && s.sidebarOpen;
+  useEffect(() => () => syncNativeBar('mailboxes', null), []);
+  syncNativeBar(
+    'mailboxes',
+    pageOpen && !s.compose && !s.sheet ? [{ id: 'compose', title: t('nav.compose'), symbol: 'square.and.pencil', run: () => openCompose() }] : null,
+    'trailing'
+  );
   // Folders that conversations can be dragged onto, and what dropping there does.
   const folderDrop: Partial<Record<Folder, (ids: string[]) => void>> = {
     inbox: actions.moveToInbox,
@@ -385,65 +415,102 @@ function Sidebar({ s }: { s: AppState }) {
       </a>
     );
   };
+  // Tapping the mailbox already shown changes no address, so the drawer (or the page) closes here.
+  const onClick = (e: MouseEvent) => {
+    const a = (e.target as HTMLElement).closest('a.nav');
+    if (a && s.sidebarOpen && a.getAttribute('href') === location.hash) setState({ sidebarOpen: false });
+  };
   return (
-    <nav class={`sidebar ${s.sidebarOpen ? 'open' : ''}`} aria-label={t('nav.mailboxes')}>
+    <nav class={`sidebar ${s.sidebarOpen ? 'open' : ''} ${page ? 'mbx' : ''}`} aria-label={t('nav.mailboxes')} onClick={onClick}>
+      {titled && <MailboxesTitle />}
       <button class="compose-btn" title={t('compose.shiftHint')} onClick={(e) => (e.shiftKey && !isNative ? composeInWindow() : openCompose())}>
         <Icon name="pencil" />
         {t('nav.compose')}
       </button>
-      <a class={`nav ${r.view === 'home' ? 'on' : ''}`} href="#/home" aria-current={r.view === 'home' ? 'page' : undefined} draggable={false}>
-        <CIcon name="home" size={24} />
-        <span class="nav-t">{t('nav.home')}</span>
-      </a>
-      {primary.map(item)}
-      {more ? secondary.map(item) : secondary.filter(active).map(item)}
-      <button class="nav" onClick={() => setMore(!more)} aria-expanded={more}>
-        <Icon name={more ? 'chevUp' : 'chevDown'} />
-        <span class="nav-t">{more ? t('nav.less') : t('nav.more')}</span>
-      </button>
+      <div class="nav-group">
+        <a class={`nav ${r.view === 'home' ? 'on' : ''}`} href="#/home" aria-current={r.view === 'home' ? 'page' : undefined} draggable={false}>
+          <CIcon name="home" size={24} />
+          <span class="nav-t">{t('nav.home')}</span>
+        </a>
+        {primary.map(item)}
+        {showAll ? secondary.map(item) : secondary.filter(active).map(item)}
+        {!page && (
+          <button class="nav" onClick={() => setMore(!more)} aria-expanded={more}>
+            <Icon name={more ? 'chevUp' : 'chevDown'} />
+            <span class="nav-t">{more ? t('nav.less') : t('nav.more')}</span>
+          </button>
+        )}
+      </div>
       <div class="nav-head solo">
         <span class="caps">{t('nav.tools')}</span>
       </div>
-      <a class={`nav ${r.view === 'reading' ? 'on' : ''}`} href="#/reading" aria-current={r.view === 'reading' ? 'page' : undefined} draggable={false}>
-        <CIcon name="reading" size={24} />
-        <span class="nav-t">{t('nav.reading')}</span>
-        {readingN > 0 && <span class="nav-c quiet">{readingN}</span>}
-      </a>
-      <a class={`nav ${r.view === 'attachments' ? 'on' : ''}`} href="#/attachments" aria-current={r.view === 'attachments' ? 'page' : undefined} draggable={false}>
-        <CIcon name="attachments" size={24} />
-        <span class="nav-t">{t('nav.attachments')}</span>
-      </a>
+      <div class="nav-group">
+        <a class={`nav ${r.view === 'reading' ? 'on' : ''}`} href="#/reading" aria-current={r.view === 'reading' ? 'page' : undefined} draggable={false}>
+          <CIcon name="reading" size={24} />
+          <span class="nav-t">{t('nav.reading')}</span>
+          {readingN > 0 && <span class="nav-c quiet">{readingN}</span>}
+        </a>
+        <a class={`nav ${r.view === 'attachments' ? 'on' : ''}`} href="#/attachments" aria-current={r.view === 'attachments' ? 'page' : undefined} draggable={false}>
+          <CIcon name="attachments" size={24} />
+          <span class="nav-t">{t('nav.attachments')}</span>
+        </a>
+      </div>
       <div class="nav-head">
         <span class="caps">{t('nav.labels')}</span>
         <a class="ib sm" href="#/settings/labels" aria-label={t('nav.newLabel')} title={t('nav.newLabel')}>
           <Icon name="plus" />
         </a>
       </div>
-      {userLabels.map((l) => {
-        const on = r.view === 'mail' && r.label === l.id;
-        const depth = l.name.split('/').length - 1;
-        const n = s.counts[l.id] ?? 0;
-        return (
-          <a
-            class={`nav ${on ? 'on' : ''} ${!on && s.dragging === 'threads' ? 'drop-ok' : ''}`}
-            href={`#/label/${encodeURIComponent(l.id)}`}
-            style={{ paddingLeft: `${12 + depth * 18}px` }}
-            aria-current={on ? 'page' : undefined}
-            draggable
-            onDragStart={(e) => startLabelDrag(e, l.id, labelDisplayName(l))}
-            onDragEnd={endDrag}
-            {...(!on ? dropZone('threads', (ids) => actions.moveTo(ids, l.id)) : {})}
-          >
-            <svg class="ldot" viewBox="0 0 24 24" aria-hidden="true" style={{ color: labelColor(l) }}>
-              <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7.4a2 2 0 0 1 1.4.6l7.1 7.1a2 2 0 0 1 0 2.8l-6.6 6.6a2 2 0 0 1-2.8 0L3.6 12.9A2 2 0 0 1 3 11.5z" fill="currentColor" />
-              <circle cx="8" cy="8" r="1.7" fill="var(--surface)" />
-            </svg>
-            <span class="nav-t">{labelDisplayName(l)}</span>
-            {n > 0 && <span class="nav-c quiet">{n}</span>}
-          </a>
-        );
-      })}
+      {userLabels.length > 0 && (
+        <div class="nav-group">
+          {userLabels.map((l) => {
+            const on = r.view === 'mail' && r.label === l.id;
+            const depth = l.name.split('/').length - 1;
+            const n = s.counts[l.id] ?? 0;
+            return (
+              <a
+                class={`nav ${on ? 'on' : ''} ${!on && s.dragging === 'threads' ? 'drop-ok' : ''}`}
+                href={`#/label/${encodeURIComponent(l.id)}`}
+                style={{ '--depth': depth }}
+                aria-current={on ? 'page' : undefined}
+                draggable
+                onDragStart={(e) => startLabelDrag(e, l.id, labelDisplayName(l))}
+                onDragEnd={endDrag}
+                {...(!on ? dropZone('threads', (ids) => actions.moveTo(ids, l.id)) : {})}
+              >
+                <svg class="ldot" viewBox="0 0 24 24" aria-hidden="true" style={{ color: labelColor(l) }}>
+                  <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7.4a2 2 0 0 1 1.4.6l7.1 7.1a2 2 0 0 1 0 2.8l-6.6 6.6a2 2 0 0 1-2.8 0L3.6 12.9A2 2 0 0 1 3 11.5z" fill="currentColor" />
+                  <circle cx="8" cy="8" r="1.7" fill="var(--surface)" />
+                </svg>
+                <span class="nav-t">{labelDisplayName(l)}</span>
+                {n > 0 && <span class="nav-c quiet">{n}</span>}
+              </a>
+            );
+          })}
+        </div>
+      )}
     </nav>
+  );
+}
+
+/** The Mailboxes page's title: large at the top, then small in a bar once it has scrolled away, as in iOS. */
+function MailboxesTitle() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [small, setSmall] = useState(false);
+  useEffect(() => {
+    const box = ref.current?.closest<HTMLElement>('.sidebar');
+    const el = ref.current?.querySelector<HTMLElement>('.mbx-large');
+    if (!box || !el) return;
+    const on = () => setSmall(box.scrollTop > el.offsetTop + el.offsetHeight - 8);
+    on();
+    box.addEventListener('scroll', on, { passive: true });
+    return () => box.removeEventListener('scroll', on);
+  }, []);
+  return (
+    <div class={`mbx-head ${small ? 'small' : ''}`} ref={ref}>
+      <div class="mbx-bar" aria-hidden="true">{t('nav.mailboxes')}</div>
+      <h1 class="mbx-large">{t('nav.mailboxes')}</h1>
+    </div>
   );
 }
 
