@@ -150,7 +150,8 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
         : [])
   ];
   // iOS app with nativeBars, phones: the ribbon becomes a native toolbar (src/nativeBar.ts).
-  const nativeBar = nativeBarsOn() && narrow && !o.loading && !o.error && !s.compose && !s.sheet;
+  // Shown while the conversation is still loading too, so the list's bar turns straight into this one as it opens.
+  const nativeBar = nativeBarsOn() && narrow && !o.error && !s.compose && !s.sheet;
   syncNativeBar(
     'reading',
     nativeBar
