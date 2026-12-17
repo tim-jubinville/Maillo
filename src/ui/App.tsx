@@ -418,6 +418,7 @@ function Sidebar({ s }: { s: AppState }) {
     return (
       <a
         class={`nav ${active(f) ? 'on' : ''} ${onDrop && s.dragging === 'threads' ? 'drop-ok' : ''}`}
+        data-ic={f}
         href={`#/${f}`}
         aria-current={active(f) ? 'page' : undefined}
         draggable={false}
@@ -442,7 +443,7 @@ function Sidebar({ s }: { s: AppState }) {
         {t('nav.compose')}
       </button>
       <div class="nav-group">
-        <a class={`nav ${r.view === 'home' ? 'on' : ''}`} href="#/home" aria-current={r.view === 'home' ? 'page' : undefined} draggable={false}>
+        <a class={`nav ${r.view === 'home' ? 'on' : ''}`} data-ic="home" href="#/home" aria-current={r.view === 'home' ? 'page' : undefined} draggable={false}>
           <CIcon name="home" size={24} />
           <span class="nav-t">{t('nav.home')}</span>
         </a>
@@ -459,12 +460,12 @@ function Sidebar({ s }: { s: AppState }) {
         <span class="caps">{t('nav.tools')}</span>
       </div>
       <div class="nav-group">
-        <a class={`nav ${r.view === 'reading' ? 'on' : ''}`} href="#/reading" aria-current={r.view === 'reading' ? 'page' : undefined} draggable={false}>
+        <a class={`nav ${r.view === 'reading' ? 'on' : ''}`} data-ic="reading" href="#/reading" aria-current={r.view === 'reading' ? 'page' : undefined} draggable={false}>
           <CIcon name="reading" size={24} />
           <span class="nav-t">{t('nav.reading')}</span>
           {readingN > 0 && <span class="nav-c quiet">{readingN}</span>}
         </a>
-        <a class={`nav ${r.view === 'attachments' ? 'on' : ''}`} href="#/attachments" aria-current={r.view === 'attachments' ? 'page' : undefined} draggable={false}>
+        <a class={`nav ${r.view === 'attachments' ? 'on' : ''}`} data-ic="attachments" href="#/attachments" aria-current={r.view === 'attachments' ? 'page' : undefined} draggable={false}>
           <CIcon name="attachments" size={24} />
           <span class="nav-t">{t('nav.attachments')}</span>
         </a>
