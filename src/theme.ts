@@ -52,8 +52,12 @@ const WEB_THEMES: Theme[] = [
   },
   {
     // Sky with a touch of morning sun in the top corner.
-    id: 'daybreak', accent: '#2B59E8', accentDark: '#5B82FF', top: '#A8C4FF', bottom: '#EEF2FA',
-    mesh: [mesh('#A8C4FF', '#C9DBFF', '#FFE49A', '100% 0%', '#EEF2FA'), mesh('#22356F', '#1B2A55', '#4D3D14', '100% 0%', '#0D1120')]
+    id: 'daybreak', accent: '#2F62E0', accentDark: '#6A8EFF', top: '#A9C8FF', bottom: '#FAF3E1',
+    // A morning sky: airy blue overhead fading to a pale, warm horizon, so the yellow belongs to the gradient.
+    mesh: [
+      'radial-gradient(70% 60% at 0% 0%, #A9C8FF 0%, transparent 70%), radial-gradient(60% 55% at 100% 0%, #C8DCFF 0%, transparent 70%), radial-gradient(85% 55% at 65% 100%, #FFEBB5 0%, transparent 72%), linear-gradient(180deg, #E0EBFF 0%, #EDF1F6 55%, #FAF3E1 100%)',
+      'radial-gradient(70% 60% at 0% 0%, #233A72 0%, transparent 70%), radial-gradient(60% 55% at 100% 0%, #1D2D5A 0%, transparent 70%), radial-gradient(85% 55% at 65% 100%, #45381B 0%, transparent 72%), linear-gradient(180deg, #0E1426 0%, #11141C 60%, #19150F 100%)'
+    ]
   },
   {
     id: 'aurora', accent: '#16797A', accentDark: '#3FB8B0', top: '#8FE3D6', bottom: '#EAF1F7',
