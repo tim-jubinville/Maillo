@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getPrefs } from './prefs';
 import { isStandalone } from './pwa';
+import { config, isNative } from './config';
 
 export type Layout = 'phone' | 'tablet' | 'desktop';
 
@@ -42,7 +43,8 @@ export function isNarrow(): boolean {
 
 /** The reading pane as shown: a tablet wide enough for two columns always splits, whatever the setting. */
 export function paneMode(): 'right' | 'off' {
-  return layout() === 'tablet' && mq.split?.matches ? 'right' : getPrefs().pane;
+  // The iOS app on an iPad always shows three panes, like Mail.
+  return ipadNative() || (layout() === 'tablet' && mq.split?.matches) ? 'right' : getPrefs().pane;
 }
 
 /**
@@ -59,10 +61,20 @@ export function sidebarInPlace(): boolean {
   return layout() === 'desktop' || sidebarDocked();
 }
 
+/**
+ * The iOS app on an iPad (any layout but phone: with a trackpad or keyboard an iPad gets the desktop layout), with
+ * nativeHeader on: laid out like Mail on iPadOS (styles.css, :root.ipad-native): no app rail, a full-height
+ * sidebar, the list and the conversation edge to edge, and a plain bar over them.
+ */
+export function ipadNative(): boolean {
+  return isNative && config.nativeHeader && layout() !== 'phone';
+}
+
 function markLayout() {
   if (typeof document === 'undefined') return;
   document.documentElement.dataset.layout = layout();
   document.documentElement.toggleAttribute('data-dock', sidebarDocked());
+  document.documentElement.classList.toggle('ipad-native', ipadNative());
 }
 
 const listeners = new Set<() => void>();

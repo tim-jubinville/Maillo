@@ -7,7 +7,8 @@ import { CIcon } from './ColorIcons';
 import { Icon } from './Icon';
 import { actions, PILES, type AppState, type PileId } from '../store';
 import { dropZone } from '../dnd';
-import { paneMode } from '../mobile';
+import { ipadNative, paneMode } from '../mobile';
+import { layoutVars } from './Splitter';
 import type { ColorIconName } from './ColorIcons';
 import type { StringKey } from '../i18n';
 
@@ -64,7 +65,7 @@ export function PileBar({ s }: { s: AppState }) {
   const visible = PILES.filter((p) => dragging || s.piles[p].rows.length > 0);
   if (!visible.length || !inInbox(s)) return null;
   return (
-    <div ref={wrap} class={`pile-wrap ${open ? 'is-open' : ''}`}>
+    <div ref={wrap} class={`pile-wrap ${open ? 'is-open' : ''}`} style={ipadNative() ? layoutVars() : undefined}>
       {visible.map((p) => {
         const rows = s.piles[p].rows;
         const top = rows.slice(0, 3);
