@@ -17,6 +17,7 @@ import {
 } from '../catchup';
 import type { HomeTriage } from '../gmail/types';
 import { haptic } from '../haptics';
+import { wsMode } from '../mobile';
 import { locale, t, type StringKey } from '../i18n';
 import type { ThreadRow } from '../model';
 import { personName, toast, type AppState } from '../store';
@@ -143,49 +144,85 @@ const KIND_ORDER: HomeTriage['kind'][] = ['deadline', 'decide', 'reply', 'review
 /** Open (pressed) for as long as Maillo stays open, until it's closed. */
 let open = false;
 let lastData: CatchUpData | null = null;
+let loading = false;
+let error = '';
+const listeners = new Set<() => void>();
+const changed = () => listeners.forEach((f) => f());
+
+/** Re-renders the caller whenever Catch me up opens, closes, loads or a new visit begins. */
+function useCatchUp() {
+  const [, bump] = useState(0);
+  useEffect(() => {
+    const f = () => bump((n) => n + 1);
+    listeners.add(f);
+    const off = onVisits((why) => {
+      // Back after a while: what's new has changed, so the next press counts again.
+      if (why === 'visit') {
+        lastData = null;
+        open = false;
+      }
+      f();
+    });
+    return () => {
+      listeners.delete(f);
+      off();
+    };
+  }, []);
+}
+
+/** Opens Catch me up and writes it (force: again, even if nothing new came in). */
+export async function pressCatchUp(force = false) {
+  open = true;
+  loading = true;
+  error = '';
+  changed();
+  try {
+    const d = await loadCatchUpData();
+    lastData = d;
+    loading = false;
+    changed();
+    await runCatchUp(d, force);
+  } catch (e) {
+    loading = false;
+    error = e instanceof Error ? e.message : String(e);
+  }
+  changed();
+}
+
+function closeCatchUp() {
+  open = false;
+  changed();
+}
+
+/** Desktop web: Catch me up is a small icon on the list's title line instead of a row above the mail. */
+export function CatchUpIcon() {
+  useCatchUp();
+  if (!catchUpAiOn()) return null;
+  return (
+    <button
+      type="button"
+      class={`ib catchup-ib ${open ? 'on' : ''}`}
+      aria-label={t('catchup.button')}
+      aria-pressed={open}
+      title={t('catchup.button')}
+      onClick={() => (open ? closeCatchUp() : pressCatchUp())}
+    >
+      <AiIcon action="summarize" size={18} />
+    </button>
+  );
+}
 
 function CatchUp() {
-  const [, bump] = useState(0);
-  const [data, setData] = useState(lastData);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  useCatchUp();
+  const data = lastData;
   const ai = catchUpAiOn();
-  useEffect(
-    () =>
-      onVisits((why) => {
-        bump((n) => n + 1);
-        // Back after a while: what's new has changed, so the next press counts again.
-        if (why === 'visit') {
-          lastData = null;
-          setData(null);
-          open = false;
-        }
-      }),
-    []
-  );
-  const press = async (force = false) => {
-    open = true;
-    setLoading(true);
-    setError('');
-    try {
-      const d = await loadCatchUpData();
-      lastData = d;
-      setData(d);
-      setLoading(false);
-      await runCatchUp(d, force);
-    } catch (e) {
-      setLoading(false);
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  };
-  const close = () => {
-    open = false;
-    bump((n) => n + 1);
-  };
+  const press = pressCatchUp;
+  const close = closeCatchUp;
 
   // Without AI there's nothing to write: the button goes, like every AI button.
   if (!ai) return null;
   if (!open) {
+    if (wsMode()) return null;
     return (
       <div class="catchup-row">
         <AiButton action="summarize" sm label={t('catchup.button')} onClick={() => press()} />
