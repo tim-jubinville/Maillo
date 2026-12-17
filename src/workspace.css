@@ -277,18 +277,19 @@
 /* The account at the foot of the sidebar. */
 :root.ws .ws-apps { gap: 10px; padding: 6px 10px 6px 6px; }
 .ws-me { flex: 1; min-width: 0; font-size: calc(12.5px * var(--ts, 1)); color: var(--ws-sub); }
-/* The side apps: a slim glass rail on the right, beside the panel they open. */
-:root.ws .ws-card > .side-icons {
-  width: 48px; flex: 0 0 48px; margin: 14px 14px 14px 0; padding: 8px 0; gap: 4px; border-radius: 16px; background: var(--ws-glass);
-  -webkit-backdrop-filter: var(--ws-blur); backdrop-filter: var(--ws-blur); box-shadow: 0 0 0 1px var(--ws-rim), inset 0 1px 0 var(--ws-hi), var(--ws-drop);
-}
-:root.ws .ws-card > .side-icons::before { display: none; }
-:root.ws .ws-card > .ws-main, :root.ws .ws-card > .panel { margin-right: 10px; }
-:root.ws .side-icons .sp { width: 34px; height: 34px; border-radius: 9px; color: var(--ws-sub); }
-:root.ws .side-icons .sp .cic { width: 18px; height: 18px; }
-:root.ws .side-icons .sp:hover { background: var(--ws-fill); }
-:root.ws .side-icons .sp.on { background: var(--ws-seg-on); color: var(--accent); box-shadow: 0 1px 3px rgba(20, 30, 60, 0.15); }
-:root.ws .peek { right: 76px; }
-:root.ws .app:has(.ws-card > .panel) .pile-wrap { right: calc(var(--w-panel, 300px) + 80px); }
-:root.ws .app:has(.ws-main.peeking) .pile-wrap { right: calc(var(--w-peek) + 100px); }
 :root.ws .list-ribbon .toolbar .range { flex: none; padding-left: 10px; }
+
+/* The side apps: small buttons at the end of the list's title line (or floating at the top right of a page). */
+.ws-appbtns { display: none; }
+:root.ws .ws-appbtns { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--ws-line); flex: none; }
+:root.ws .ws-appbtn { width: 32px; height: 32px; border-radius: 9px; color: var(--ws-sub); }
+:root.ws .ws-appbtn .cic { width: 17px; height: 17px; }
+:root.ws .ws-appbtn .ph-tint { display: none; }
+:root.ws .ws-appbtn.on { background: var(--ws-seg-on); color: var(--accent); box-shadow: 0 1px 3px rgba(20, 30, 60, 0.15); }
+.ws-appfloat { display: none; }
+:root.ws .ws-appfloat { display: flex; position: absolute; top: 14px; right: 14px; z-index: 5; padding: 3px; border: 0; border-radius: 12px; background: var(--ws-glass-strong); box-shadow: 0 0 0 1px var(--ws-rim), var(--ws-lift); }
+:root.ws .ws-appfloat .ws-appbtns { margin: 0; padding: 0; border: 0; }
+/* An open conversation floats under the list's title line, so the tabs and apps stay in reach. */
+:root.ws .ws-main > .readcol { top: 62px; }
+:root.ws .list-ribbon { z-index: 21; }
+:root.ws .app:has(.ws-card > .panel):has(.ws-main.peeking) .pile-wrap { right: calc(var(--w-peek) + var(--w-panel, 300px) + 64px); }

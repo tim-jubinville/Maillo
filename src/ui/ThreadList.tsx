@@ -15,6 +15,7 @@ import { InboxZero } from './InboxZero';
 import { InboxTop } from './InboxTop';
 import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
+import { AppButtons } from './AppButtons';
 import { CAT_ICON, LabelList, LabelMenu, MoveList, MoveMenu } from './Menus';
 import { nativeBarItems, nativeBarsOn, syncNativeBar } from '../nativeBar';
 import { PILE_ICON } from './Piles';
@@ -580,6 +581,7 @@ function ListRibbon({ s, route, sel, all, title, range, joined }: { s: AppState;
             <button class="ib" aria-label={t('list.older')} title={t('list.older')} disabled={!s.list.next} onClick={nextPage}><Icon name="chevRight" /></button>
           </>
         )}
+        {wsMode() && !selecting && <AppButtons s={s} />}
       </div>
     </Ribbon>
   );

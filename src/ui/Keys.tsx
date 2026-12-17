@@ -4,6 +4,7 @@ import { t, type StringKey } from '../i18n';
 import { openBarMenu } from './BarItems';
 import { getPrefs } from '../prefs';
 import { go, listHash, threadHash, type MailRoute } from '../route';
+import { wsMode } from '../mobile';
 import { actions, closeThread, defaultReplyMode, getState, notesEnabled, pileOf, openCompose, openRow, setState, targetIds, toggleSelect, toggleSidebar, type AppState } from '../store';
 import { Icon } from './Icon';
 import { revealRow } from './ThreadList';
@@ -190,6 +191,8 @@ export function useShortcuts(s: AppState) {
       if (e.key === 'Escape') {
         if (st.showKeys) setState({ showKeys: false });
         else if (st.sheet) setState({ sheet: undefined });
+        // Desktop web: Esc closes the conversation floating over the list, unless a menu, a field or a draft has focus.
+        else if (wsMode() && st.route.view === 'mail' && st.route.thread && !typing(e.target) && !(st.compose && !st.compose.minimized) && !document.querySelector('.pop, .sugg')) closeThread();
         return;
       }
       if (!getPrefs().shortcuts || typing(e.target) || st.compose && !st.compose.minimized) return;

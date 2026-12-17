@@ -14,6 +14,7 @@ import { lazy, preloadLazy } from './lazy';
 import { layoutVars, Splitter } from './Splitter';
 import { CIcon, ColorSprite, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
+import { AppButtons, panelApps } from './AppButtons';
 import { CallBadge } from './CallBadge';
 import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
@@ -610,7 +611,6 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
         </div>
         {s.panel && <Splitter col="panel" side="left" />}
         {s.panel && <SidePanel s={s} />}
-        <SideIcons s={s} />
       </div>
     );
   }
@@ -637,10 +637,12 @@ function PageCard({ s, page }: { s: AppState; page: 'attachments' | 'reading' })
     return (
       <div class="card ws-card page-card" style={layoutVars()}>
         <Sidebar s={s} />
-        <div class="ws-main glass">{content}</div>
+        <div class="ws-main glass">
+          {content}
+          <span class="ws-appfloat glass"><AppButtons s={s} /></span>
+        </div>
         {s.panel && <Splitter col="panel" side="left" />}
         {s.panel && <SidePanel s={s} />}
-        <SideIcons s={s} />
       </div>
     );
   }
@@ -657,16 +659,6 @@ function PageCard({ s, page }: { s: AppState; page: 'attachments' | 'reading' })
 }
 
 type PanelId = NonNullable<AppState['panel']>;
-
-/** The apps of the right-hand icon column (and of the phone drawer's app row). */
-function panelApps(): { id: PanelId; icon: ColorIconName; label: string }[] {
-  return [
-    { id: 'calendar', icon: 'calendar', label: t('panel.calendar') },
-    ...(config.features.stickies || config.demo ? [{ id: 'stickies' as const, icon: 'stickies' as const, label: t('panel.stickies') }] : []),
-    { id: 'tasks', icon: 'tasks', label: t('panel.tasks') },
-    { id: 'contacts', icon: 'contacts', label: t('panel.contacts') }
-  ];
-}
 
 function SideIcons({ s }: { s: AppState }) {
   const items = panelApps();
