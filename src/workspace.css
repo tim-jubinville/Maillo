@@ -289,7 +289,13 @@
 .ws-appfloat { display: none; }
 :root.ws .ws-appfloat { display: flex; position: absolute; top: 14px; right: 14px; z-index: 5; padding: 3px; border: 0; border-radius: 12px; background: var(--ws-glass-strong); box-shadow: 0 0 0 1px var(--ws-rim), var(--ws-lift); }
 :root.ws .ws-appfloat .ws-appbtns { margin: 0; padding: 0; border: 0; }
-/* An open conversation floats under the list's title line, so the tabs and apps stay in reach. */
-:root.ws .ws-main > .readcol { top: 62px; }
-:root.ws .list-ribbon { z-index: 21; }
+/* An open conversation floats full height; the title line makes room beside it, so the tabs and apps stay in reach. */
+:root.ws .ws-main.peeking .list-ribbon .toolbar { padding-right: calc(var(--w-peek) + 24px); }
+:root.ws .ws-main.peeking .list-ribbon .toolbar :is(.range, .range ~ .ib:not(.catchup-ib)) { display: none; }
+/* Catch me up, as an icon on the title line. */
+:root.ws .catchup-ib { margin-left: 4px; }
+:root.ws .catchup-ib.on { background: var(--ws-seg-on); box-shadow: 0 1px 3px rgba(20, 30, 60, 0.15); }
+:root.ws .inbox-top .catchup { margin-top: 2px; }
 :root.ws .app:has(.ws-card > .panel):has(.ws-main.peeking) .pile-wrap { right: calc(var(--w-peek) + var(--w-panel, 300px) + 64px); }
+/* With a conversation open the tabs can run out of room: they scroll, and fade at the edge to say so. */
+:root.ws .ws-main.peeking .title-tabs { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }

@@ -12,7 +12,7 @@ import { setState, actions, closeThread, inTrash, loadList, openCompose, setList
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { InboxZero } from './InboxZero';
-import { InboxTop } from './InboxTop';
+import { CatchUpIcon, InboxTop } from './InboxTop';
 import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
 import { AppButtons } from './AppButtons';
@@ -603,6 +603,7 @@ function ListRibbon({ s, route, sel, all, title, range, joined }: { s: AppState;
             <button class="ib" aria-label={t('list.older')} title={t('list.older')} disabled={!s.list.next} onClick={nextPage}><Icon name="chevRight" /></button>
           </>
         )}
+        {wsMode() && !selecting && route.folder === 'inbox' && route.q === undefined && !route.label && !route.smart && <CatchUpIcon />}
         {wsMode() && !selecting && <AppButtons s={s} />}
       </div>
     </Ribbon>

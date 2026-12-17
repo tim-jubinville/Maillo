@@ -11,7 +11,7 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 
 **Top of the Inbox**
 - Verification codes that just came in (sign-in codes, one-time passcodes) are pinned at the top of the Inbox, large, with a one-tap Copy button. They're found on your device without AI, and go away after 20 minutes
-- With AI on, **Catch me up** writes a short recap of what came in since your last visit, on any device, and lists what needs a reply, a decision, a review or has a deadline. Nothing loads until you press it
+- With AI on, **Catch me up** writes a short recap of what came in since your last visit, on any device, and lists what needs a reply, a decision, a review or has a deadline. Nothing loads until you press it (on desktop web it is the sparkle icon on the Inbox title line)
 - Easy on the AI budget: one AI call per press, only for conversations from people (subject and Gmail's short preview, never whole messages), and each conversation is read once, with the result shared between devices through Drive's app folder
 
 **Reading**
