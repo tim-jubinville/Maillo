@@ -21,6 +21,8 @@ import { ReadingPane } from './ReadingPane';
 import { inInbox, PileBar } from './Piles';
 import { bindMailboxReveal, layout, ownsEdge, paneMode, sidebarDocked, useLayout } from '../mobile';
 
+declare const __NATIVE_BUILD__: boolean;
+
 const SetupWizard = lazy(() => import('./SetupWizard').then((m) => m.SetupWizard));
 const Settings = lazy(() => import('./Settings').then((m) => m.Settings));
 import { PanelBody, SidePanel } from './SidePanel';
@@ -196,6 +198,17 @@ function Header({ s }: { s: AppState }) {
   const native = useLargeTitle() && r.view === 'mail';
   const title = r.view === 'mail' && !r.thread ? listTitle(s, r) : undefined;
   const large = native && title !== undefined;
+  // iOS app with nativeHeader on an iPad: a plain bar like an iPadOS navigation bar in place of the web header: the
+  // sidebar button, the name of what's showing, a search field and the account button. No logo, no gradient.
+  const lay = useLayout();
+  const ipad = __NATIVE_BUILD__ && config.nativeHeader && lay === 'tablet';
+  const ipadTitle = !ipad
+    ? undefined
+    : r.view === 'mail'
+      ? listTitle(s, r)
+      : r.view === 'settings'
+        ? t('header.settings')
+        : t(`nav.${r.view}` as StringKey);
   const ref = useRef<HTMLElement>(null);
   // Its height, for sliding it away while scrolling on phones.
   useLayoutEffect(() => {
@@ -208,7 +221,7 @@ function Header({ s }: { s: AppState }) {
     return () => ro.disconnect();
   }, []);
   return (
-    <header class={`header ${large ? 'has-lt' : ''} ${native && !large ? 'no-bar' : ''}`} ref={ref}>
+    <header class={`header ${large ? 'has-lt' : ''} ${native && !large ? 'no-bar' : ''} ${ipad ? 'ipad-bar' : ''}`} ref={ref}>
       <div class="brandbox">
         <button
           class={`ib ${large ? 'nav-back' : ''}`}
@@ -217,10 +230,11 @@ function Header({ s }: { s: AppState }) {
           // Phones and narrower tablets slide the sidebar over the content; desktops and wide tablets hide or show it, and remember.
           onClick={toggleSidebar}
         >
-          <Icon name={large ? 'chevLeft' : 'menu'} size={large ? 26 : undefined} />
+          <Icon name={large ? 'chevLeft' : ipad ? 'sidebar' : 'menu'} size={large ? 26 : ipad ? 24 : undefined} />
         </button>
         <Brand />
         {large && <h1 class="nav-title ell">{title}</h1>}
+        {ipad && <h1 class="ipad-title ell">{ipadTitle}</h1>}
       </div>
       <SearchBox s={s} />
       <div class="header-right">
