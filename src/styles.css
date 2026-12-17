@@ -2209,3 +2209,8 @@ a.hline:hover b { text-decoration: underline; }
 :root.native-font[data-layout='tablet'] .sidebar .mbx-large { margin: 0; font-size: calc(30px * var(--ts, 1)); font-weight: 700; color: var(--ink); }
 /* Label tags take an icon's width, so their names line up with the mailboxes'. */
 .sidebar.mbx .nav .ldot, :root.native-font[data-layout='tablet'] .sidebar .nav .ldot { width: 24px; height: 18px; margin: 0; }
+/* The list's filter, when one is on (the iOS app's list bar): what it shows, and the way back to everything. */
+@media (max-width: 700px) {
+  .lt-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; color: var(--muted); font-size: calc(14px * var(--ts, 1)); font-weight: 600; }
+  .lt-filter .chip { height: 30px; }
+}

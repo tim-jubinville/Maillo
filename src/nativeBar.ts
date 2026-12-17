@@ -3,7 +3,7 @@
 // and pushes it to Swift whenever it changes; taps and menu picks come back by id.
 import { config } from './config';
 import { t } from './i18n';
-import type { NativeBarItem } from './native';
+import type { BarAlign, NativeBarItem } from './native';
 import { strip, type Item } from './nativeMenu';
 import { openLabelSheet, openMoveSheet } from './nativeSheet';
 import type { BarItem } from './ui/BarItems';
@@ -17,7 +17,7 @@ let shown: { id: string; json: string } | null = null;
 /** The bars the page wants, by id; the last one set is shown. */
 const wanted = new Map<string, Item[]>();
 /** Bars whose buttons sit at the right end instead of in the middle (the list's Compose, as in Mail). */
-const trailing = new Set<string>();
+const aligns = new Map<string, BarAlign>();
 
 if (__NATIVE_BUILD__ && config.nativeBars) {
   // Phones get a fixed, full-width top bar to go with the native toolbar (styles.css, :root.native-ui).
@@ -118,17 +118,57 @@ export function nativeBarItems(items: BarItem[], ids: string[], labelIds: string
  * Shows `items` as the native bar `id`, or takes that bar away with null. Sends to Swift only when something
  * changed, so calling it on every render is cheap.
  */
-export function syncNativeBar(id: string, items: Item[] | null, align: 'center' | 'trailing' = 'center'): void {
+export function syncNativeBar(id: string, items: Item[] | null, align: BarAlign = 'center'): void {
   if (!nativeBarsOn()) return;
   if (items) wanted.set(id, items);
   else wanted.delete(id);
-  trailing.delete(id);
-  if (items && align === 'trailing') trailing.add(id);
-  document.documentElement.classList.toggle('native-bar', wanted.size > 0);
-  if (native) flush();
+  if (items) aligns.set(id, align);
+  else aligns.delete(id);
+  scheduleFlush();
+}
+
+/*
+ * Going from one screen to another swaps one bar for the next: the list's bar goes as a conversation opens, and the
+ * conversation's comes once it has rendered (and back). Changes are gathered for a moment and sent as one, and a bar
+ * leaving with nothing to replace it waits a little before the toolbar hides, so Swift gets a swap, which it animates
+ * in place (Liquid Glass morphs between the two sets of buttons), rather than a fade out and back in.
+ */
+const SWAP_GRACE = 450;
+let flushTimer: number | undefined;
+let clearTimer: number | undefined;
+
+function clearNow(): void {
+  clearTimer = undefined;
+  if (wanted.size) return;
+  document.documentElement.classList.remove('native-bar');
+  if (native && shown) {
+    shown = null;
+    document.documentElement.classList.remove('native-bar-trailing');
+    native.nativeClearBar();
+    document.documentElement.style.removeProperty('--native-bar-h');
+  }
+}
+
+function scheduleFlush(): void {
+  if (flushTimer !== undefined) return;
+  flushTimer = window.setTimeout(() => {
+    flushTimer = undefined;
+    flush();
+  }, 0);
 }
 
 function flush(): void {
+  if (wanted.size) {
+    clearTimeout(clearTimer);
+    clearTimer = undefined;
+    document.documentElement.classList.add('native-bar');
+  } else if (shown) {
+    // Nothing wants a bar: wait a moment for the next screen's before hiding the toolbar.
+    if (clearTimer === undefined) clearTimer = window.setTimeout(clearNow, SWAP_GRACE);
+    return;
+  } else {
+    document.documentElement.classList.remove('native-bar');
+  }
   if (!native) return;
   const last = [...wanted.entries()].pop();
   if (!last) {
@@ -150,13 +190,16 @@ function flush(): void {
       symbol: rest.symbol ?? 'circle',
       pressed: rest.checked,
       disabled: rest.disabled,
-      menu: children ? strip(children, next) : undefined
+      menu: children ? strip(children, next) : undefined,
+      kind: rest.kind
     };
   });
   runs = next;
   const json = JSON.stringify(bar);
   if (shown?.id === id && shown.json === json) return;
   shown = { id, json };
-  document.documentElement.classList.toggle('native-bar-trailing', trailing.has(id));
-  native.nativeSetBar(id, bar, trailing.has(id) ? 'trailing' : 'center');
+  const align = aligns.get(id) ?? 'center';
+  // The list's bar (not a ribbon's): the piles stay, just above it (styles.css).
+  document.documentElement.classList.toggle('native-bar-trailing', align !== 'center');
+  native.nativeSetBar(id, bar, align);
 }

@@ -60,13 +60,28 @@ export function belongsInList(r: MailRoute, row: ThreadRow): boolean {
   return row.labelIds.includes('INBOX');
 }
 
-export function listParams(r: MailRoute, tabs: boolean): ListThreadsParams {
+/** The iOS app's list filter (the list's native bar): every conversation, or only the unread or starred ones. */
+export type ListFilter = 'all' | 'unread' | 'starred';
+
+export function listParams(r: MailRoute, tabs: boolean, filter: ListFilter = 'all'): ListThreadsParams {
+  return narrow(baseParams(r, tabs), filter);
+}
+
+function baseParams(r: MailRoute, tabs: boolean): ListThreadsParams {
   if (r.q !== undefined) return { q: r.q };
   if (r.label) return { labelIds: [r.label] };
   const f = r.folder ?? 'inbox';
   // Labels rather than a search: searches can lag behind new mail and skip conversations.
   if (f === 'inbox' && tabs) return { labelIds: ['INBOX', CATEGORY_LABEL[r.category]] };
   return { ...FOLDER_QUERY[f] };
+}
+
+/** Adds the filter: as one more label when the list is by labels (Gmail lists what has all of them), else to the search. */
+function narrow(p: ListThreadsParams, filter: ListFilter): ListThreadsParams {
+  if (filter === 'all') return p;
+  const label = filter === 'unread' ? 'UNREAD' : 'STARRED';
+  if (p.labelIds?.length && p.q === undefined) return { ...p, labelIds: [...p.labelIds, label] };
+  return { ...p, q: `${p.q ?? ''} is:${filter}`.trim() };
 }
 
 /**
