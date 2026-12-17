@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { config, isAllowedAccount, setup } from './config';
 import { accessExpired, currentToken, hadServerSession, hasServerSession, lastingSignIn, onAuthChange, prepareAuth, rememberAccount, rememberedAccount, renewFromServer, signIn, signOut, tokenExpiresSoon } from './auth';
+import { noteMove } from './suggest';
 import { AuthRequired, gmailBackend, pool, quotaHeadroom, RateLimited } from './gmail/api';
 import {
   buildMime,
@@ -1469,6 +1470,7 @@ export const actions = {
   },
   moveTo(ids: string[], labelId: string) {
     const l = state.labels.find((x) => x.id === labelId);
+    noteMove(ids, labelId);
     const r = state.route as MailRoute;
     const remove = r.label && r.label !== labelId ? [r.label, 'INBOX'] : ['INBOX'];
     run(ids, { add: [labelId], remove }, { drop: true, message: t('toast.moved', { name: l ? l.name : labelId }) });
