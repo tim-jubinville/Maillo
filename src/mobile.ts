@@ -327,6 +327,9 @@ export function bindMailboxReveal(canStart: () => boolean, open: () => void): ()
     const go = !cancelled && (d.dx > window.innerWidth / 3 || (d.speed > 0.45 && d.dx > 40));
     // From where the finger left it, the page settles open or slides back away (the class's transition).
     el.classList.remove('mbx-drag');
+    // The transforms stay while it settles (styles.css, .mbx-anim).
+    el.classList.add('mbx-anim');
+    window.setTimeout(() => el.classList.remove('mbx-anim'), 480);
     if (go) el.classList.add('mbx-open');
     el.style.removeProperty('--mbx-p');
     if (go) open();

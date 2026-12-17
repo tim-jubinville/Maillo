@@ -51,16 +51,25 @@ export function App() {
     if (!mbxPage) return;
     return bindMailboxReveal(() => {
       const st = getState();
-      return st.route.view === 'mail' && !st.route.thread && !st.sidebarOpen && !st.compose && !st.sheet && !st.selected.size;
+      return st.route.view === 'mail' && !st.route.thread && !st.sidebarOpen && !st.compose && !st.sheet && !st.selected.size && !st.searching;
     }, () => setState({ sidebarOpen: true }));
   }, [mbxPage]);
+  // The list's slide (styles.css, --mbx-p) uses transforms, which would also pin fixed things inside (the piles' fan,
+  // menus, the search page) to the sliding box. So they only apply while the page is open or on its way.
+  const [mbxAnim, setMbxAnim] = useState(false);
+  useEffect(() => {
+    if (!mbxPage) return;
+    setMbxAnim(true);
+    const id = window.setTimeout(() => setMbxAnim(false), 480);
+    return () => clearTimeout(id);
+  }, [s.sidebarOpen, mbxPage]);
   useEffect(() => {
     document.title = unread ? `(${unread > 999 ? '999+' : unread}) ${config.appName}` : config.appName;
   }, [unread]);
   if (s.phase === 'boot') return <div class="center"><p>{t('app.loading')}</p></div>;
   if (s.phase === 'signin' || s.phase === 'denied') return <SignIn s={s} />;
   return (
-    <div class={`app ${inInbox(s) && (s.piles.aside.rows.length || s.piles.action.rows.length) ? 'has-pile' : ''} ${s.sidebarOpen ? 'mbx-open' : ''}`}>
+    <div class={`app ${inInbox(s) && (s.piles.aside.rows.length || s.piles.action.rows.length) ? 'has-pile' : ''} ${s.sidebarOpen ? 'mbx-open' : ''} ${mbxAnim ? 'mbx-anim' : ''}`}>
       <ColorSprite />
       <Header s={s} />
       {s.sessionExpired && (

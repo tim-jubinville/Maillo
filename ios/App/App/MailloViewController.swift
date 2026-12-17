@@ -12,6 +12,27 @@ class MailloViewController: CAPBridgeViewController {
         let plugin = MailloNativePlugin()
         bridge?.registerPluginInstance(plugin)
         native = plugin
+        hideFormAccessoryBar()
+    }
+
+    /// The web view puts a bar with ‹ › and Done above the keyboard for every field. System apps such as Mail don't
+    /// have it, so it goes: the web view's content view gets a subclass whose inputAccessoryView is nil (the same
+    /// approach as Capacitor's Keyboard plugin).
+    private func hideFormAccessoryBar() {
+        guard let content = webView?.scrollView.subviews.first(where: { String(describing: type(of: $0)).hasPrefix("WKContent") }) else { return }
+        let base: AnyClass = type(of: content)
+        let name = "\(NSStringFromClass(base))_MailloNoAccessory"
+        var subclass: AnyClass? = NSClassFromString(name)
+        if subclass == nil, let made = objc_allocateClassPair(base, name, 0) {
+            let selector = #selector(getter: UIResponder.inputAccessoryView)
+            let none: @convention(block) (AnyObject) -> AnyObject? = { _ in nil }
+            if let method = class_getInstanceMethod(UIView.self, selector) {
+                class_addMethod(made, selector, imp_implementationWithBlock(none), method_getTypeEncoding(method))
+            }
+            objc_registerClassPair(made)
+            subclass = made
+        }
+        if let subclass { object_setClass(content, subclass) }
     }
 
     @objc func runMailloCommand(_ sender: UICommand) {
