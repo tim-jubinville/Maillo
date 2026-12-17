@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import './palette.css';
 import { aiActionsOn } from '../ai';
 import { t, type StringKey } from '../i18n';
 import { labelDisplayName } from '../model';
