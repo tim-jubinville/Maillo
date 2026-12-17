@@ -8,13 +8,14 @@ import { dismissNudgeUndo, onVisits, rowNudge } from '../catchup';
 import { getPrefs } from '../prefs';
 import { dropZone, endDrag, startThreadDrag } from '../dnd';
 import { CATEGORIES, go, listHash, type MailRoute } from '../route';
-import { actions, closeThread, inTrash, loadList, openCompose, setListFilter, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
+import { setState, actions, closeThread, inTrash, loadList, openCompose, setListFilter, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { InboxZero } from './InboxZero';
 import { InboxTop } from './InboxTop';
 import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
+import { AppButtons } from './AppButtons';
 import { CAT_ICON, LabelList, LabelMenu, MoveList, MoveMenu } from './Menus';
 import { nativeBarItems, nativeBarsOn, syncNativeBar } from '../nativeBar';
 import { Glass, glassOn } from '../nativeGlass';
@@ -258,6 +259,50 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
       </div>
       {wsMode() && <KeyHints />}
     </section>
+  );
+}
+
+/**
+ * Desktop web: the Inbox's ways of looking at it, on the title line as one segmented control: everything,
+ * unread, Needs reply, From people, then Gmail's categories when they're on.
+ */
+function TitleTabs({ s, route }: { s: AppState; route: MailRoute }) {
+  const inbox = route.q === undefined && !route.label && !route.smart && route.folder === 'inbox';
+  if (!inbox && route.smart !== 'reply' && route.smart !== 'people') return null;
+  const filter = s.listFilter;
+  const toInbox = (category: MailRoute['category'], f: ListFilter) => {
+    if (inbox && route.category === category) return setListFilter(f);
+    setState({ listFilter: f });
+    go(listHash({ view: 'mail', folder: 'inbox', category }));
+  };
+  const toView = (v: 'reply' | 'people') => {
+    if (filter !== 'all') setState({ listFilter: 'all' });
+    go(`#/view/${v}`);
+  };
+  const items: { id: string; label: string; on: boolean; n?: number; run: () => void }[] = [
+    { id: 'all', label: t('seg.all'), on: inbox && route.category === 'primary' && filter === 'all', run: () => toInbox('primary', 'all') },
+    { id: 'unread', label: t('seg.unread'), on: inbox && route.category === 'primary' && filter === 'unread', run: () => toInbox('primary', 'unread') },
+    { id: 'reply', label: t('view.reply'), on: route.smart === 'reply', run: () => toView('reply') },
+    { id: 'people', label: t('view.people'), on: route.smart === 'people', run: () => toView('people') },
+    ...(getPrefs().tabs
+      ? CATEGORIES.filter((c) => c !== 'primary').map((c) => ({
+          id: c,
+          label: t(`cat.${c}` as StringKey),
+          on: inbox && route.category === c,
+          n: s.catNew[c] ?? 0,
+          run: () => toInbox(c, 'all')
+        }))
+      : [])
+  ];
+  return (
+    <div class="title-tabs" role="tablist" aria-label={t('seg.label')}>
+      {items.map((i) => (
+        <button role="tab" aria-selected={i.on} class={`tt ${i.on ? 'on' : ''}`} onClick={i.run}>
+          {i.label}
+          {!!i.n && !i.on && <span class="tt-n">{i.n > 99 ? '99+' : i.n}</span>}
+        </button>
+      ))}
+    </div>
   );
 }
 
@@ -546,7 +591,9 @@ function ListRibbon({ s, route, sel, all, title, range, joined }: { s: AppState;
         ) : (
           <>
             <button class="ib" style={{ color: 'var(--c-scheduled)' }} aria-label={t('list.refresh')} title={t('list.refresh')} onClick={() => refresh()}><Icon name="refresh" /></button>
-            <h1 class="ell">{title}</h1>
+            {/* Desktop web: Needs reply and From people are Inbox tabs there, so the title stays Inbox. */}
+            <h1 class="ell">{wsMode() && (route.smart === 'reply' || route.smart === 'people') ? t('nav.inbox') : title}</h1>
+            {wsMode() && <TitleTabs s={s} route={route} />}
           </>
         )}
         <span class="range">{showRange && !compact ? range : ''}</span>
@@ -556,6 +603,7 @@ function ListRibbon({ s, route, sel, all, title, range, joined }: { s: AppState;
             <button class="ib" aria-label={t('list.older')} title={t('list.older')} disabled={!s.list.next} onClick={nextPage}><Icon name="chevRight" /></button>
           </>
         )}
+        {wsMode() && !selecting && <AppButtons s={s} />}
       </div>
     </Ribbon>
   );
