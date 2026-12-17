@@ -19,7 +19,7 @@ import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
 import { ReadingPane } from './ReadingPane';
 import { inInbox, PileBar } from './Piles';
-import { bindMailboxReveal, ipadNative, layout, ownsEdge, paneMode, sidebarDocked, useLayout } from '../mobile';
+import { bindMailboxReveal, ipadNative, layout, ownsEdge, paneMode, sidebarDocked, useLayout, wsMode } from '../mobile';
 
 declare const __NATIVE_BUILD__: boolean;
 
@@ -38,6 +38,9 @@ import { startVisits } from '../home';
 export function App() {
   const s = useApp();
   useShortcuts(s);
+  // Re-render when the window crosses a layout boundary: the desktop web app has its own shell (wsMode).
+  useLayout();
+  const ws = wsMode();
   const unread = s.phase === 'ready' ? s.counts.INBOX ?? 0 : 0;
   const ready = s.phase === 'ready';
   useEffect(() => {
@@ -71,7 +74,7 @@ export function App() {
   return (
     <div style={ipadNative() ? layoutVars() : undefined} class={`app ${inInbox(s) && (s.piles.aside.rows.length || s.piles.action.rows.length) ? 'has-pile' : ''} ${s.sidebarOpen ? 'mbx-open' : ''} ${mbxAnim ? 'mbx-anim' : ''}`}>
       <ColorSprite />
-      <Header s={s} />
+      {!ws && <Header s={s} />}
       {s.sessionExpired && (
         <div class="banner" role="alert">
           <Icon name="info" />
@@ -80,13 +83,22 @@ export function App() {
         </div>
       )}
       <div class="main">
-        <Rail s={s} />
+        {!ws && <Rail s={s} />}
         <div class={`overlay-sidebar ${s.sidebarOpen ? 'open' : ''}`} onClick={() => setState({ sidebarOpen: false })} />
         {s.dragging === 'threads' && !s.sidebarOpen && layout() !== 'desktop' && !(sidebarDocked() && !getPrefs().sidebarCollapsed) && <div class="drag-edge" aria-hidden="true" {...drawerEdge()} />}
         {s.route.view === 'settings' ? (
-          <div class="card glass settings-card">
-            <Settings s={s} section={s.route.section} index={!!s.route.index} />
-          </div>
+          ws ? (
+            <div class="card ws-card" style={layoutVars()}>
+              <Sidebar s={s} />
+              <div class="ws-main glass settings-card">
+                <Settings s={s} section={s.route.section} index={!!s.route.index} />
+              </div>
+            </div>
+          ) : (
+            <div class="card glass settings-card">
+              <Settings s={s} section={s.route.section} index={!!s.route.index} />
+            </div>
+          )
         ) : s.route.view === 'home' ? (
           <HomeCard s={s} />
         ) : s.route.view === 'reading' ? (
@@ -199,7 +211,6 @@ function SignIn({ s }: { s: AppState }) {
 }
 
 function Header({ s }: { s: AppState }) {
-  const online = navigator.onLine;
   // iOS app with nativeHeader, phones (LargeTitle.tsx): on the list, the bar is the list's own, as in Mail: a back
   // chevron to the mailboxes, the list's name in large type, and the account button. In a conversation the bar
   // goes, and the conversation's own (Back, newer, older) takes its place.
@@ -253,39 +264,47 @@ function Header({ s }: { s: AppState }) {
             <Icon name="compose" size={24} />
           </button>
         )}
-        <Menu
-          label={t('header.account', { email: s.me })}
-          class={`avatar-btn ${online || config.demo ? '' : 'offline'} ${s.update ? 'has-update' : ''}`}
-          align="right"
-          hover
-          button={<span aria-hidden="true"><Photo src={s.mePhoto} fallback={(s.me[0] || '?').toUpperCase()} /></span>}
-        >
-          {(close) => (
-            <>
-              <div class="pop-h acct-h">
-                <span class="ell">{s.me}</span>
-                <span class="acct-status">
-                  <span class={`glowdot ${online ? '' : 'off'}`} aria-hidden="true" />
-                  {config.demo ? t('header.demo') : online ? t('header.synced') : t('header.offline')}
-                </span>
-              </div>
-              <PhoneHub close={close} />
-              {s.update && (
-                <a class="mi mi-update" href="#/settings/updates" onClick={close}><Icon name="download" />{t('header.update', { v: s.update.version })}<span class="update-dot" aria-hidden="true" /></a>
-              )}
-              <a class="mi" href="#/settings" onClick={close}><Icon name="gear" />{t('header.settings')}</a>
-              <button class="mi desk-only" onClick={() => { close(); setState({ showKeys: true }); }}><Icon name="keyboard" />{t('header.help')}<span class="kbd mi-kbd" aria-hidden="true">?</span></button>
-              {!config.demo && (
-                <button class="mi" onClick={() => { close(); signInClick(true); }}><Icon name="user" />{t('auth.switch')}</button>
-              )}
-              {!config.demo && (
-                <button class="mi" onClick={() => signOutClick()}><Icon name="logout" />{t('auth.signOut')}</button>
-              )}
-            </>
-          )}
-        </Menu>
+        <AccountMenu s={s} align="right" />
       </div>
     </header>
+  );
+}
+
+/** The account button and its menu: in the header, or at the end of the desktop web sidebar's app bar. */
+function AccountMenu({ s, align }: { s: AppState; align: 'left' | 'right' }) {
+  const online = navigator.onLine;
+  return (
+    <Menu
+      label={t('header.account', { email: s.me })}
+      class={`avatar-btn ${online || config.demo ? '' : 'offline'} ${s.update ? 'has-update' : ''}`}
+      align={align}
+      hover
+      button={<span aria-hidden="true"><Photo src={s.mePhoto} fallback={(s.me[0] || '?').toUpperCase()} /></span>}
+    >
+      {(close) => (
+        <>
+          <div class="pop-h acct-h">
+            <span class="ell">{s.me}</span>
+            <span class="acct-status">
+              <span class={`glowdot ${online ? '' : 'off'}`} aria-hidden="true" />
+              {config.demo ? t('header.demo') : online ? t('header.synced') : t('header.offline')}
+            </span>
+          </div>
+          <PhoneHub close={close} />
+          {s.update && (
+            <a class="mi mi-update" href="#/settings/updates" onClick={close}><Icon name="download" />{t('header.update', { v: s.update.version })}<span class="update-dot" aria-hidden="true" /></a>
+          )}
+          <a class="mi" href="#/settings" onClick={close}><Icon name="gear" />{t('header.settings')}</a>
+          <button class="mi desk-only" onClick={() => { close(); setState({ showKeys: true }); }}><Icon name="keyboard" />{t('header.help')}<span class="kbd mi-kbd" aria-hidden="true">?</span></button>
+          {!config.demo && (
+            <button class="mi" onClick={() => { close(); signInClick(true); }}><Icon name="user" />{t('auth.switch')}</button>
+          )}
+          {!config.demo && (
+            <button class="mi" onClick={() => signOutClick()}><Icon name="logout" />{t('auth.signOut')}</button>
+          )}
+        </>
+      )}
+    </Menu>
   );
 }
 
@@ -380,6 +399,7 @@ function Sidebar({ s }: { s: AppState }) {
   // The iOS app on an iPad: an iPadOS sidebar, titled Mailboxes like Mail's (styles.css).
   const lay = useLayout();
   const titled = page || (lay !== 'phone' && ipadNative());
+  const ws = wsMode();
   const r = s.route;
   const active = (f: Folder) => r.view === 'mail' && r.q === undefined && !r.label && (r.folder ?? 'inbox') === f;
   const primary: Folder[] = ['inbox', 'starred', 'snoozed', 'important', 'sent', 'scheduled', 'drafts'];
@@ -435,13 +455,9 @@ function Sidebar({ s }: { s: AppState }) {
     const a = (e.target as HTMLElement).closest('a.nav');
     if (a && s.sidebarOpen && a.getAttribute('href') === location.hash) setState({ sidebarOpen: false });
   };
-  return (
-    <nav class={`sidebar ${s.sidebarOpen ? 'open' : ''} ${page ? 'mbx' : ''}`} aria-label={t('nav.mailboxes')} onClick={onClick}>
-      {titled && <MailboxesTitle />}
-      <button class="compose-btn" title={t('compose.shiftHint')} onClick={(e) => (e.shiftKey && !isNative ? composeInWindow() : openCompose())}>
-        <Icon name="pencil" />
-        {t('nav.compose')}
-      </button>
+  const compose = (e: MouseEvent) => (e.shiftKey && !isNative ? composeInWindow() : openCompose());
+  const body = (
+    <>
       <div class="nav-group">
         <a class={`nav ${r.view === 'home' ? 'on' : ''}`} data-ic="home" href="#/home" aria-current={r.view === 'home' ? 'page' : undefined} draggable={false}>
           <CIcon name="home" size={24} />
@@ -456,17 +472,18 @@ function Sidebar({ s }: { s: AppState }) {
           </button>
         )}
       </div>
+      {/* The web app calls these Views: the Newsletters feed (Reading) and Attachments. */}
       <div class="nav-head solo">
-        <span class="caps">{t('nav.tools')}</span>
+        <span class="caps">{t(__NATIVE_BUILD__ ? 'nav.tools' : 'nav.views')}</span>
       </div>
       <div class="nav-group">
         <a class={`nav ${r.view === 'reading' ? 'on' : ''}`} data-ic="reading" href="#/reading" aria-current={r.view === 'reading' ? 'page' : undefined} draggable={false}>
-          <CIcon name="reading" size={24} />
-          <span class="nav-t">{t('nav.reading')}</span>
+          {ws ? <span class="vbadge" aria-hidden="true"><CIcon name="reading" size={12} /></span> : <CIcon name="reading" size={24} />}
+          <span class="nav-t">{t(__NATIVE_BUILD__ ? 'nav.reading' : 'nav.newsletters')}</span>
           {readingN > 0 && <span class="nav-c quiet">{readingN}</span>}
         </a>
         <a class={`nav ${r.view === 'attachments' ? 'on' : ''}`} data-ic="attachments" href="#/attachments" aria-current={r.view === 'attachments' ? 'page' : undefined} draggable={false}>
-          <CIcon name="attachments" size={24} />
+          {ws ? <span class="vbadge" aria-hidden="true"><CIcon name="attachments" size={12} /></span> : <CIcon name="attachments" size={24} />}
           <span class="nav-t">{t('nav.attachments')}</span>
         </a>
       </div>
@@ -493,10 +510,14 @@ function Sidebar({ s }: { s: AppState }) {
                 onDragEnd={endDrag}
                 {...(!on ? dropZone('threads', (ids) => actions.moveTo(ids, l.id)) : {})}
               >
-                <svg class="ldot" viewBox="0 0 24 24" aria-hidden="true" style={{ color: labelColor(l) }}>
-                  <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7.4a2 2 0 0 1 1.4.6l7.1 7.1a2 2 0 0 1 0 2.8l-6.6 6.6a2 2 0 0 1-2.8 0L3.6 12.9A2 2 0 0 1 3 11.5z" fill="currentColor" />
-                  <circle cx="8" cy="8" r="1.7" fill="var(--surface)" />
-                </svg>
+                {ws ? (
+                  <span class="ldot-ws" aria-hidden="true" style={{ '--lc': labelColor(l) }} />
+                ) : (
+                  <svg class="ldot" viewBox="0 0 24 24" aria-hidden="true" style={{ color: labelColor(l) }}>
+                    <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7.4a2 2 0 0 1 1.4.6l7.1 7.1a2 2 0 0 1 0 2.8l-6.6 6.6a2 2 0 0 1-2.8 0L3.6 12.9A2 2 0 0 1 3 11.5z" fill="currentColor" />
+                    <circle cx="8" cy="8" r="1.7" fill="var(--surface)" />
+                  </svg>
+                )}
                 <span class="nav-t">{labelDisplayName(l)}</span>
                 {n > 0 && <span class="nav-c quiet">{n}</span>}
               </a>
@@ -504,7 +525,61 @@ function Sidebar({ s }: { s: AppState }) {
           })}
         </div>
       )}
+    </>
+  );
+  // Desktop web: the logo and Write, search, the mailboxes (scrolling), then the side apps and the account.
+  if (ws) {
+    return (
+      <nav class="sidebar ws-side" aria-label={t('nav.mailboxes')}>
+        <div class="ws-top">
+          <Brand />
+          <button class="ws-compose" aria-label={t('nav.compose')} title={`${t('nav.compose')} · ${t('compose.shiftHint')}`} onClick={compose}>
+            <Icon name="pencil" size={16} />
+          </button>
+        </div>
+        <SearchBox s={s} />
+        <div class="ws-scroll" onClick={onClick}>{body}</div>
+        <AppBar s={s} />
+      </nav>
+    );
+  }
+  return (
+    <nav class={`sidebar ${s.sidebarOpen ? 'open' : ''} ${page ? 'mbx' : ''}`} aria-label={t('nav.mailboxes')} onClick={onClick}>
+      {titled && <MailboxesTitle />}
+      <button class="compose-btn" title={t('compose.shiftHint')} onClick={compose}>
+        <Icon name="pencil" />
+        {t('nav.compose')}
+      </button>
+      {body}
     </nav>
+  );
+}
+
+/** Desktop web: the side apps, Chat and Meet in one glass bar at the foot of the sidebar, with the account button. */
+function AppBar({ s }: { s: AppState }) {
+  return (
+    <div class="ws-apps glass" role="group" aria-label={t('nav.apps')}>
+      {panelApps().map((i) => (
+        <button
+          class={`ws-app ${s.panel === i.id ? 'on' : ''}`}
+          aria-label={i.label}
+          title={i.label}
+          aria-pressed={s.panel === i.id}
+          onClick={() => setState({ panel: s.panel === i.id ? undefined : i.id })}
+        >
+          <CIcon name={i.icon} size={18} />
+        </button>
+      ))}
+      <a class="ws-app" href={config.links.chat} target="_blank" rel="noopener noreferrer" aria-label={t('nav.chat')} title={t('nav.chat')}>
+        <CIcon name="chat" size={18} />
+      </a>
+      <a class="ws-app" href={config.links.meet} target="_blank" rel="noopener noreferrer" aria-label={t('nav.meet')} title={t('nav.meet')}>
+        <CIcon name="meet" size={18} />
+      </a>
+      <span class="ws-gap" />
+      <CallBadge />
+      <AccountMenu s={s} align="left" />
+    </div>
   );
 }
 
@@ -539,6 +614,20 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
   // Phones where the app owns the back swipe: the list stays mounted under the conversation, hidden, so the swipe
   // reveals it (mobile.ts, edgeDrag) and it comes back where it was scrolled to.
   const under = !showList && lay === 'phone' && ownsEdge();
+  // Desktop web: the list always fills the glass panel; a conversation opens in a floating panel over it.
+  if (wsMode()) {
+    return (
+      <div class={`card ws-card ${reading ? 'reading' : ''}`} style={layoutVars()}>
+        <Sidebar s={s} />
+        <div class={`ws-main glass ${reading ? 'peeking' : ''}`}>
+          <ThreadList s={s} route={route} split={false} />
+          {reading && <ReadingPane s={s} route={route} showBack />}
+        </div>
+        {s.panel && <Splitter col="panel" side="left" />}
+        {s.panel && <SidePanel s={s} />}
+      </div>
+    );
+  }
   return (
     <div class={`card glass ${reading ? 'reading' : ''} ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
       <Sidebar s={s} />
@@ -557,11 +646,22 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
 function HomeCard({ s, page = 'home' }: { s: AppState; page?: 'home' | 'attachments' | 'reading' }) {
   const prefs = getPrefs();
   const lay = useLayout();
+  const content = page === 'home' ? <Home s={s} /> : page === 'reading' ? <ReadingFeed s={s} /> : <Attachments s={s} />;
+  if (wsMode()) {
+    return (
+      <div class="card ws-card home-card" style={layoutVars()}>
+        <Sidebar s={s} />
+        <div class="ws-main glass">{content}</div>
+        {s.panel && <Splitter col="panel" side="left" />}
+        {s.panel && <SidePanel s={s} />}
+      </div>
+    );
+  }
   return (
     <div class={`card glass home-card ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
       <Sidebar s={s} />
       {!prefs.sidebarCollapsed && lay === 'desktop' && !ipadNative() && <Splitter col="sidebar" />}
-      {page === 'home' ? <Home s={s} /> : page === 'reading' ? <ReadingFeed s={s} /> : <Attachments s={s} />}
+      {content}
       {s.panel && lay === 'desktop' && <Splitter col="panel" side="left" />}
       {s.panel && <SidePanel s={s} />}
       <SideIcons s={s} />
