@@ -306,3 +306,6 @@
 :root.ws .app:has(.ws-card > .panel):has(.ws-main.peeking) .pile-wrap { right: calc(var(--w-peek) + var(--w-panel, 300px) + 64px); }
 /* With a conversation open the tabs can run out of room: they scroll, and fade at the edge to say so. */
 :root.ws .ws-main.peeking .title-tabs { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+/* While a pile's conversations fan out above it, the pile itself steps away (they came out of it), as on iPhone. */
+:root.ws .pile-wrap.is-open .pile.on .pile-card { opacity: 0; transform: translateY(6px) scale(0.96); }
+:root.ws .fan { bottom: 124px; }
