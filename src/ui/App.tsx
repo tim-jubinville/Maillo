@@ -277,15 +277,31 @@ function Header({ s }: { s: AppState }) {
 }
 
 /** The account button and its menu: in the header, or at the end of the desktop web sidebar's app bar. */
-function AccountMenu({ s, align }: { s: AppState; align: 'left' | 'right' }) {
+function AccountMenu({ s, align, block }: { s: AppState; align: 'left' | 'right'; block?: boolean }) {
   const online = navigator.onLine;
+  const dots = `${online || config.demo ? '' : 'offline'} ${s.update ? 'has-update' : ''}`;
+  const photo = <span aria-hidden="true"><Photo src={s.mePhoto} fallback={(s.me[0] || '?').toUpperCase()} /></span>;
+  // Desktop web, at the foot of the sidebar: the whole block (photo, name, address) opens the menu.
+  const name = s.meName || s.sendAs.find((x) => x.isDefault)?.displayName || '';
   return (
     <Menu
       label={t('header.account', { email: s.me })}
-      class={`avatar-btn ${online || config.demo ? '' : 'offline'} ${s.update ? 'has-update' : ''}`}
+      class={block ? 'ws-acct' : `avatar-btn ${dots}`}
       align={align}
-      hover
-      button={<span aria-hidden="true"><Photo src={s.mePhoto} fallback={(s.me[0] || '?').toUpperCase()} /></span>}
+      hover={!block}
+      button={
+        block ? (
+          <>
+            <span class={`avatar-btn ${dots}`}>{photo}</span>
+            <span class="ws-who" aria-hidden="true">
+              {name && <b class="ell">{name}</b>}
+              <span class="ell">{s.me}</span>
+            </span>
+          </>
+        ) : (
+          photo
+        )
+      }
     >
       {(close) => (
         <>
@@ -570,8 +586,7 @@ function Sidebar({ s }: { s: AppState }) {
 function AppBar({ s }: { s: AppState }) {
   return (
     <div class="ws-apps glass">
-      <AccountMenu s={s} align="left" />
-      <span class="ws-me ell">{s.me}</span>
+      <AccountMenu s={s} align="left" block />
       <CallBadge />
     </div>
   );
