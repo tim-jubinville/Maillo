@@ -3,7 +3,7 @@ import { config, configMissing, isNative, setup } from '../config';
 import { t, type StringKey } from '../i18n';
 import { labelColor, labelDisplayName } from '../model';
 import { getPrefs, setPrefs } from '../prefs';
-import { go, listHash, type Folder, type MailRoute } from '../route';
+import { go, listHash, SMART_VIEWS, type Folder, type MailRoute, type SmartView } from '../route';
 import { actions, dismissToast, getState, openCompose, pileLabelIds, setState, signInClick, signOutClick, toggleSidebar, useApp, type AppState } from '../store';
 import { Brand, Menu, Photo, Seg } from './common';
 import { drawerEdge, dropZone, endDrag, startLabelDrag } from '../dnd';
@@ -374,6 +374,9 @@ function Rail({ s }: { s: AppState }) {
   );
 }
 
+/** The Views' glyphs, white on a coloured square (workspace.css, .vbadge). */
+const SMART_ICON: Record<SmartView, string> = { reply: 'reply', waiting: 'clock', people: 'user' };
+
 const FOLDER_ICON: Record<Folder, ColorIconName> = {
   inbox: 'inbox',
   starred: 'starred',
@@ -401,7 +404,7 @@ function Sidebar({ s }: { s: AppState }) {
   const titled = page || (lay !== 'phone' && ipadNative());
   const ws = wsMode();
   const r = s.route;
-  const active = (f: Folder) => r.view === 'mail' && r.q === undefined && !r.label && (r.folder ?? 'inbox') === f;
+  const active = (f: Folder) => r.view === 'mail' && r.q === undefined && !r.label && !r.smart && (r.folder ?? 'inbox') === f;
   const primary: Folder[] = ['inbox', 'starred', 'snoozed', 'important', 'sent', 'scheduled', 'drafts'];
   const secondary: Folder[] = ['all', 'spam', 'trash'];
   // The page lists every mailbox, as Mail does; the drawer and the column keep the rarer ones behind More.
@@ -477,13 +480,23 @@ function Sidebar({ s }: { s: AppState }) {
         <span class="caps">{t(__NATIVE_BUILD__ ? 'nav.tools' : 'nav.views')}</span>
       </div>
       <div class="nav-group">
+        {ws &&
+          SMART_VIEWS.map((v) => {
+            const on = r.view === 'mail' && r.smart === v;
+            return (
+              <a class={`nav ${on ? 'on' : ''}`} data-ic={`view-${v}`} href={`#/view/${v}`} aria-current={on ? 'page' : undefined} draggable={false}>
+                <span class="vbadge" aria-hidden="true"><Icon name={SMART_ICON[v]} size={12} /></span>
+                <span class="nav-t">{t(`view.${v}`)}</span>
+              </a>
+            );
+          })}
         <a class={`nav ${r.view === 'reading' ? 'on' : ''}`} data-ic="reading" href="#/reading" aria-current={r.view === 'reading' ? 'page' : undefined} draggable={false}>
-          {ws ? <span class="vbadge" aria-hidden="true"><CIcon name="reading" size={12} /></span> : <CIcon name="reading" size={24} />}
+          {ws ? <span class="vbadge" aria-hidden="true"><Icon name="notebook" size={12} /></span> : <CIcon name="reading" size={24} />}
           <span class="nav-t">{t(__NATIVE_BUILD__ ? 'nav.reading' : 'nav.newsletters')}</span>
           {readingN > 0 && <span class="nav-c quiet">{readingN}</span>}
         </a>
         <a class={`nav ${r.view === 'attachments' ? 'on' : ''}`} data-ic="attachments" href="#/attachments" aria-current={r.view === 'attachments' ? 'page' : undefined} draggable={false}>
-          {ws ? <span class="vbadge" aria-hidden="true"><CIcon name="attachments" size={12} /></span> : <CIcon name="attachments" size={24} />}
+          {ws ? <span class="vbadge" aria-hidden="true"><Icon name="clip" size={12} /></span> : <CIcon name="attachments" size={24} />}
           <span class="nav-t">{t('nav.attachments')}</span>
         </a>
       </div>
@@ -510,14 +523,10 @@ function Sidebar({ s }: { s: AppState }) {
                 onDragEnd={endDrag}
                 {...(!on ? dropZone('threads', (ids) => actions.moveTo(ids, l.id)) : {})}
               >
-                {ws ? (
-                  <span class="ldot-ws" aria-hidden="true" style={{ '--lc': labelColor(l) }} />
-                ) : (
-                  <svg class="ldot" viewBox="0 0 24 24" aria-hidden="true" style={{ color: labelColor(l) }}>
-                    <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7.4a2 2 0 0 1 1.4.6l7.1 7.1a2 2 0 0 1 0 2.8l-6.6 6.6a2 2 0 0 1-2.8 0L3.6 12.9A2 2 0 0 1 3 11.5z" fill="currentColor" />
-                    <circle cx="8" cy="8" r="1.7" fill="var(--surface)" />
-                  </svg>
-                )}
+                <svg class="ldot" viewBox="0 0 24 24" aria-hidden="true" style={{ color: labelColor(l) }}>
+                  <path d="M3 4.5A1.5 1.5 0 0 1 4.5 3h7.4a2 2 0 0 1 1.4.6l7.1 7.1a2 2 0 0 1 0 2.8l-6.6 6.6a2 2 0 0 1-2.8 0L3.6 12.9A2 2 0 0 1 3 11.5z" fill="currentColor" />
+                  <circle cx="8" cy="8" r="1.7" fill="var(--surface)" />
+                </svg>
                 <span class="nav-t">{labelDisplayName(l)}</span>
                 {n > 0 && <span class="nav-c quiet">{n}</span>}
               </a>

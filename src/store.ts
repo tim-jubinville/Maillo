@@ -860,7 +860,7 @@ export async function loadList(reset = false, silent = false) {
     const urgent = !silent;
     let res = await api.listThreads({ ...listParams(r, getPrefs().tabs, state.listFilter), pageToken: tokens[page], maxResults: getPrefs().pageSize }, { priority: urgent });
     // Mailboxes Gmail never sorted into categories have no Primary label: fall back to Gmail's search.
-    if (!res.threads?.length && !page && getPrefs().tabs && r.q === undefined && !r.label && (r.folder ?? 'inbox') === 'inbox' && r.category === 'primary')
+    if (!res.threads?.length && !page && getPrefs().tabs && r.q === undefined && !r.label && !r.smart && (r.folder ?? 'inbox') === 'inbox' && r.category === 'primary')
       res = await api.listThreads({ q: `in:inbox category:primary${state.listFilter === 'all' ? '' : ` is:${state.listFilter}`}`, maxResults: getPrefs().pageSize }, { priority: urgent });
     const ids = res.threads ?? [];
     // A list being waited on shows what's known right away, then fills in as each batch of headers arrives.

@@ -18,9 +18,14 @@ export const CATEGORIES: Category[] = ['primary', 'promotions', 'social', 'updat
 export type SettingsSection = 'general' | 'appearance' | 'notifications' | 'app' | 'labels' | 'filters' | 'snippets' | 'reading' | 'accounts' | 'vacation' | 'forwarding' | 'shortcuts' | 'updates' | 'ai' | 'about';
 export const SETTINGS_SECTIONS: SettingsSection[] = ['general', 'appearance', 'notifications', 'app', 'labels', 'filters', 'snippets', 'reading', 'accounts', 'vacation', 'forwarding', 'shortcuts', 'updates', 'ai', 'about'];
 
+/** Views: lists Maillo picks out of the Inbox or Sent mail (model.ts, belongsInList). */
+export type SmartView = 'reply' | 'waiting' | 'people';
+export const SMART_VIEWS: SmartView[] = ['reply', 'waiting', 'people'];
+
 export interface MailRoute {
   view: 'mail';
   folder?: Folder;
+  smart?: SmartView;
   label?: string;
   category: Category;
   q?: string;
@@ -67,7 +72,7 @@ const THREAD_ID = /^[A-Za-z0-9_-]{1,64}$/;
 export function parseHash(hash = location.hash): Route {
   const parts = hash.replace(/^#\/?/, '').split('/').map(decode);
   // The conversation marker follows the list part: #/inbox/t/…, #/inbox/social/t/…, #/label/X/t/…, #/search/q/t/…
-  const fixed = parts[0] === 'label' || parts[0] === 'search';
+  const fixed = parts[0] === 'label' || parts[0] === 'search' || parts[0] === 'view';
   const tIdx = !fixed && parts[1] === 't' ? 1 : parts[2] === 't' ? 2 : -1;
   const id = tIdx >= 0 ? parts[tIdx + 1] : undefined;
   const thread = id && THREAD_ID.test(id) ? id : undefined;
@@ -80,6 +85,7 @@ export function parseHash(hash = location.hash): Route {
   if (a === 'home') return { view: 'home' };
   if (a === 'reading') return { view: 'reading' };
   if (a === 'attachments') return { view: 'attachments' };
+  if (a === 'view' && (SMART_VIEWS as string[]).includes(b)) return { view: 'mail', smart: b as SmartView, category: 'primary', thread };
   if (a === 'label' && b) return { view: 'mail', label: b, category: 'primary', thread };
   if (a === 'search' && b !== undefined) return { view: 'mail', q: b, category: 'primary', thread };
   const folder = (FOLDERS as string[]).includes(a) ? (a as Folder) : 'inbox';
@@ -94,6 +100,7 @@ export function listHash(r: Route): string {
   if (r.view === 'attachments') return '#/attachments';
   if (r.q !== undefined) return `#/search/${encodeURIComponent(r.q)}`;
   if (r.label) return `#/label/${encodeURIComponent(r.label)}`;
+  if (r.smart) return `#/view/${r.smart}`;
   const f = r.folder ?? 'inbox';
   return f === 'inbox' && r.category !== 'primary' ? `#/inbox/${r.category}` : `#/${f}`;
 }

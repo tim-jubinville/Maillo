@@ -68,18 +68,18 @@
   -webkit-backdrop-filter: none; backdrop-filter: none;
 }
 .ws-main {
-  flex: 1 1 auto; min-width: 0; margin: 10px 10px 10px 0; position: relative; display: flex; overflow: hidden;
+  flex: 1 1 auto; min-width: 0; margin: 14px 14px 14px 0; position: relative; display: flex; overflow: hidden;
   border: 0; border-radius: 16px; background: var(--ws-glass); -webkit-backdrop-filter: var(--ws-blur); backdrop-filter: var(--ws-blur);
   box-shadow: 0 0 0 1px var(--ws-rim), inset 0 1px 0 var(--ws-hi), var(--ws-drop);
 }
-:root.ws .ws-card > .splitter { margin: 10px 0; }
+:root.ws .ws-card > .splitter { margin: 14px 0; flex: 0 0 14px; }
 
 /* Sidebar: on the mesh, no panel of its own */
 :root.ws .ws-side {
   --inset: 12px; width: var(--w-sidebar, 240px); flex: 0 0 var(--w-sidebar, 240px); overflow: visible; display: flex; flex-direction: column; position: relative; z-index: 30;
-  gap: 0; padding: 14px 10px 10px 12px; border-right: 0; background: transparent;
+  gap: 0; padding: 18px 14px 14px 16px; border-right: 0; background: transparent;
 }
-.ws-top { display: flex; align-items: center; gap: 8px; padding: 2px 2px 14px 6px; }
+.ws-top { display: flex; align-items: center; gap: 8px; padding: 2px 2px 16px 6px; }
 .ws-top .brand { flex: 1; min-width: 0; }
 .ws-compose {
   width: 30px; height: 30px; border-radius: 9px; flex: none; display: grid; place-items: center; color: #fff;
@@ -88,7 +88,7 @@
 }
 .ws-compose:hover { filter: brightness(1.08); }
 :root.ws .ws-side .search {
-  width: 100%; height: 34px; margin: 0 0 10px; padding: 0 6px 0 10px; gap: 8px; border: 0; border-radius: 10px; font-size: calc(13px * var(--ts, 1));
+  width: 100%; height: 36px; margin: 0 0 14px; padding: 0 6px 0 10px; gap: 8px; border: 0; border-radius: 10px; font-size: calc(13px * var(--ts, 1));
   background: var(--ws-glass); -webkit-backdrop-filter: var(--ws-blur); backdrop-filter: var(--ws-blur);
   box-shadow: 0 0 0 1px var(--ws-rim), 0 4px 12px -8px rgba(20, 40, 110, 0.3); color: var(--ws-mute);
 }
@@ -98,8 +98,8 @@
 :root.ws .ws-side .sugg { right: auto; width: min(540px, calc(100vw - 40px)); z-index: 70; }
 .ws-scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 0 6px 8px; display: flex; flex-direction: column; gap: 1px; scrollbar-width: thin; }
 .ws-scroll > * { flex-shrink: 0; }
-:root.ws .ws-side .nav-group { display: flex; flex-direction: column; gap: 1px; }
-:root.ws .ws-side .nav { height: 32px; gap: 10px; padding: 0 9px; border-radius: 9px; font-size: calc(13.5px * var(--ts, 1)); color: var(--ws-sub); }
+:root.ws .ws-side .nav-group { display: flex; flex-direction: column; gap: 2px; }
+:root.ws .ws-side .nav { height: 34px; gap: 11px; padding: 0 10px; border-radius: 9px; font-size: calc(13.5px * var(--ts, 1)); color: var(--ws-sub); }
 :root.ws .ws-side .nav .cic, :root.ws .ws-side .nav > .ic { width: 18px; height: 18px; margin: 0; color: var(--ws-sub); }
 :root.ws .ws-side .nav[style*='--depth'] { padding-left: calc(9px + var(--depth, 0) * 16px); }
 :root.ws .ws-side .nav:hover { background: var(--ws-hover); color: var(--ws-ink); }
@@ -108,7 +108,7 @@
 :root.ws .ws-side .nav.on .ph-tint { opacity: 0.28; }
 :root.ws .ws-side .nav-c { font-size: calc(12px * var(--ts, 1)); color: var(--accent); }
 :root.ws .ws-side .nav-c.quiet { color: var(--ws-mute); font-weight: 500; }
-:root.ws .ws-side .nav-head, :root.ws .ws-side .nav-head.solo { min-height: 0; padding: 16px 2px 5px 9px; }
+:root.ws .ws-side .nav-head, :root.ws .ws-side .nav-head.solo { min-height: 0; padding: 20px 2px 6px 10px; }
 :root.ws .ws-side .nav-head .caps { font-size: calc(12px * var(--ts, 1)); font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--ws-mute); }
 :root.ws .ws-side .nav-head .ib.sm { width: 24px; height: 24px; }
 /* Views: a small coloured square each. */
@@ -116,24 +116,25 @@
   width: 18px; height: 18px; border-radius: 6px; flex: none; display: grid; place-items: center; color: #fff;
   background: linear-gradient(160deg, color-mix(in srgb, var(--vc) 78%, #ffffff), var(--vc)); box-shadow: 0 3px 8px -3px var(--vc);
 }
-.vbadge .cic.ph { width: 12px; height: 12px; color: #fff; }
-.vbadge .cic.ph .ph-tint { opacity: 0.35; }
+:root.ws .ws-side .nav .vbadge .ic { width: 12px; height: 12px; color: #fff; }
+.nav[data-ic='view-reply'] { --vc: #2b59e8; }
+.nav[data-ic='view-waiting'] { --vc: #0e8c8c; }
+.nav[data-ic='view-people'] { --vc: #7b4bd6; }
 .nav[data-ic='reading'] { --vc: #c2477a; }
 .nav[data-ic='attachments'] { --vc: #c26a12; }
-/* Labels: a dot with a soft halo in the label's colour. */
-.ldot-ws { width: 9px; height: 9px; margin: 0 4.5px; border-radius: 50%; flex: none; background: var(--lc); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lc) 18%, transparent); }
-:root.ws[data-mode='dark'] .ldot-ws { box-shadow: 0 0 0 3px color-mix(in srgb, var(--lc) 30%, transparent); }
+/* Labels: the tag shape in the label's colour. */
+:root.ws .ws-side .nav .ldot { width: 16px; height: 16px; margin: 0 1px; }
 /* The side apps, Chat, Meet and the account, in one glass bar at the foot. */
 .ws-apps {
-  display: flex; align-items: center; gap: 1px; margin-top: 8px; padding: 5px; border: 0; border-radius: 12px; flex: none;
+  display: flex; align-items: center; gap: 2px; margin-top: 12px; padding: 6px; border: 0; border-radius: 12px; flex: none;
   background: var(--ws-glass); -webkit-backdrop-filter: var(--ws-blur); backdrop-filter: var(--ws-blur);
   box-shadow: 0 0 0 1px var(--ws-rim), 0 6px 16px -10px rgba(20, 40, 110, 0.35);
 }
-.ws-app { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--ws-sub); flex: none; text-decoration: none; }
+.ws-app { width: 28px; min-width: 22px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--ws-sub); flex: 0 1 28px; text-decoration: none; }
 .ws-app .cic.ph { width: 17px; height: 17px; }
 .ws-app:hover { background: var(--ws-fill); color: var(--ws-ink); }
 .ws-app.on { background: var(--ws-seg-on); color: var(--accent); box-shadow: 0 1px 3px rgba(20, 30, 60, 0.15); }
-.ws-gap { flex: 1; }
+.ws-gap { flex: 1 1 0; min-width: 0; }
 .ws-apps .avatar-btn { width: 28px; height: 28px; margin-left: 2px; font-size: calc(11px * var(--ts, 1)); }
 .ws-apps .menu-wrap { position: relative; }
 
@@ -141,7 +142,7 @@
 .ws-main > .listcol { flex: 1 1 auto; border-right: 0; }
 :root.ws .listhead { background: transparent; }
 :root.ws .list-ribbon {
-  margin: 6px 8px 2px; background: transparent; border: 0; box-shadow: none; border-radius: 12px;
+  margin: 10px 12px 4px; background: transparent; border: 0; box-shadow: none; border-radius: 12px;
 }
 :root.ws .list-ribbon .toolbar h1 { font-size: calc(16px * var(--ts, 1)); }
 :root.ws .list-ribbon .ib:hover:not(:disabled) { background: var(--ws-fill); box-shadow: none; }
@@ -149,15 +150,15 @@
 /* Bulk actions once something is checked: the bar becomes a glass capsule. */
 :root.ws .list-ribbon:has([data-bar='bulk']) { background: var(--ws-glass-strong); box-shadow: 0 0 0 1px var(--ws-rim), var(--ws-lift); }
 :root.ws .listhead .tabs {
-  width: max-content; max-width: calc(100% - 32px); margin: 0 16px 8px; padding: 3px; gap: 2px; border-radius: 10px; background: var(--ws-seg);
+  width: max-content; max-width: calc(100% - 32px); margin: 0 20px 10px; padding: 3px; gap: 2px; border-radius: 10px; background: var(--ws-seg);
 }
 :root.ws .tab { height: 28px; padding: 0 11px; border-radius: 7px; border-bottom: 0; font-size: calc(13px * var(--ts, 1)); color: var(--ws-sub); }
 :root.ws .tab.on { background: var(--ws-seg-on); color: var(--ws-ink); box-shadow: 0 1px 3px rgba(20, 30, 60, 0.15); }
 :root.ws .tab.on::after { display: none; }
 :root.ws .listhead .chips { padding: 0 16px 8px; }
-:root.ws .vspace > .row { left: 8px; right: 8px; }
+:root.ws .vspace > .row { left: 10px; right: 10px; }
 :root.ws .row { border-bottom: 0; border-radius: 10px; }
-:root.ws .row.line { padding: 5px 12px 5px 6px; }
+:root.ws .row.line { padding: 8px 14px 8px 8px; }
 :root.ws .row.line .avc { width: 28px; height: 28px; }
 :root.ws .row.line .av { font-size: calc(11px * var(--ts, 1)); }
 :root.ws .row .star { width: 26px; height: 26px; }
@@ -182,7 +183,7 @@
 
 /* A conversation: a solid panel floating over the list, with a soft glow at the top in the theme's colour. */
 .ws-main > .readcol {
-  position: absolute; top: 10px; right: 10px; bottom: 10px; width: var(--w-peek); min-width: 0; z-index: 20; overflow: hidden;
+  position: absolute; top: 12px; right: 12px; bottom: 12px; width: var(--w-peek); min-width: 0; z-index: 20; overflow: hidden;
   border-radius: 14px; background: var(--ws-peek);
   box-shadow: 0 0 0 1px var(--ws-rim), inset 0 1px 0 var(--ws-hi), 0 30px 70px -24px rgba(20, 30, 80, 0.5);
   animation: ws-peek-in 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -211,7 +212,10 @@
   box-shadow: none;
 }
 /* With a conversation open, the piles stay centred on the list that's still showing. */
-:root.ws .app:has(.ws-main.peeking) .pile-wrap { right: calc(var(--w-peek) + 30px); left: var(--w-sidebar, 240px); }
+:root.ws .pile-wrap { bottom: 64px; }
+:root.ws .app:has(.ws-main.peeking) .pile-wrap { right: calc(var(--w-peek) + 40px); left: var(--w-sidebar, 240px); }
+:root.ws .app:has(.ws-card > .panel) .pile-wrap { right: calc(var(--w-panel, 300px) + 28px); left: var(--w-sidebar, 240px); }
+:root.ws .app.has-pile .rows { padding-bottom: 110px; }
 
 /* Pages in the glass panel: Home, Newsletters, Attachments, Settings */
 .ws-main > .homecol { background: transparent; }
@@ -219,7 +223,7 @@
 
 /* The side apps: a glass panel of their own, beside the list */
 :root.ws .ws-card > .panel {
-  margin: 10px 10px 10px 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--ws-glass);
+  margin: 14px 14px 14px 0; border: 0; border-radius: 16px; overflow: hidden; background: var(--ws-glass);
   -webkit-backdrop-filter: var(--ws-blur); backdrop-filter: var(--ws-blur); box-shadow: 0 0 0 1px var(--ws-rim), inset 0 1px 0 var(--ws-hi), var(--ws-drop);
 }
 :root.ws .ws-card:has(> .panel) > .ws-main { margin-right: 0; }
@@ -237,3 +241,19 @@
 /* Settings: one icon colour, like the sidebar (the icons carry their own colours elsewhere). */
 :root.ws .snav .snav-ic .ic { color: var(--ws-sub) !important; }
 :root.ws .snav .nav.on .snav-ic .ic { color: var(--accent) !important; }
+
+/* Toolbars: small, single-weight icons, like the rest of the chrome. */
+:root.ws .ribbon .ib { width: 32px; height: 32px; border-radius: 9px; color: var(--ws-sub); }
+:root.ws .ribbon .ib .cic, :root.ws .ribbon .ib .ic { width: 17px; height: 17px; }
+:root.ws .ribbon .cic.ph .ph-tint, :root.ws .row-acts .cic.ph .ph-tint { display: none; }
+:root.ws .ribbon .sep { height: 18px; margin: 0 4px; }
+:root.ws .row-act .cic, :root.ws .row-act .ic { width: 16px; height: 16px; }
+:root.ws .row-act { color: var(--ws-sub); }
+
+/* The main shortcuts along the foot of the list. */
+.key-hints { display: none; }
+:root.ws .key-hints {
+  flex: none; display: flex; align-items: center; gap: 18px; height: 40px; padding: 0 22px; font-size: calc(12px * var(--ts, 1)); color: var(--ws-mute);
+  white-space: nowrap; overflow: hidden;
+}
+:root.ws .key-hints .kbd { display: inline-block; min-width: 17px; padding: 0 5px; margin-right: 2px; border-radius: 5px; line-height: 17px; text-align: center; font: 500 calc(11px * var(--ts, 1)) Inter, system-ui, sans-serif; background: var(--ws-fill); box-shadow: inset 0 -1px 0 var(--ws-line); color: var(--ws-sub); }

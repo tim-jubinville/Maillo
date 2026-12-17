@@ -25,7 +25,7 @@ function openFromPile(s: AppState, p: PileId, id: string) {
 /** Piles only show over the inbox (any category, list or open conversation). */
 export function inInbox(s: AppState): boolean {
   const r = s.route;
-  return r.view === 'mail' && r.q === undefined && !r.label && (r.folder ?? 'inbox') === 'inbox';
+  return r.view === 'mail' && r.q === undefined && !r.label && !r.smart && (r.folder ?? 'inbox') === 'inbox';
 }
 
 function who(r: ThreadRow) {
