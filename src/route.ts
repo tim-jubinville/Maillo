@@ -39,10 +39,6 @@ export interface SettingsRoute {
   index?: boolean;
 }
 
-/** Home: the recap of what came in since the last visit. */
-export interface HomeRoute {
-  view: 'home';
-}
 
 /** Reading: the feed of newsletters you chose. */
 export interface ReadingRoute {
@@ -55,7 +51,7 @@ export interface AttachmentsRoute {
   view: 'attachments';
 }
 
-export type Route = MailRoute | SettingsRoute | HomeRoute | AttachmentsRoute | ReadingRoute;
+export type Route = MailRoute | SettingsRoute | AttachmentsRoute | ReadingRoute;
 
 /** A malformed escape (a stray "%" in a link) must not stop Maillo from starting. */
 function decode(s: string): string {
@@ -82,7 +78,7 @@ export function parseHash(hash = location.hash): Route {
     const known = (SETTINGS_SECTIONS as string[]).includes(b);
     return { view: 'settings', section: known ? (b as SettingsSection) : 'general', ...(known ? {} : { index: true }) };
   }
-  if (a === 'home') return { view: 'home' };
+  // Home was removed: its old address (bookmarks, a start page) opens the Inbox.
   if (a === 'reading') return { view: 'reading' };
   if (a === 'attachments') return { view: 'attachments' };
   if (a === 'view' && (SMART_VIEWS as string[]).includes(b)) return { view: 'mail', smart: b as SmartView, category: 'primary', thread };
@@ -95,7 +91,6 @@ export function parseHash(hash = location.hash): Route {
 
 export function listHash(r: Route): string {
   if (r.view === 'settings') return r.index ? '#/settings' : `#/settings/${r.section}`;
-  if (r.view === 'home') return '#/home';
   if (r.view === 'reading') return '#/reading';
   if (r.view === 'attachments') return '#/attachments';
   if (r.q !== undefined) return `#/search/${encodeURIComponent(r.q)}`;

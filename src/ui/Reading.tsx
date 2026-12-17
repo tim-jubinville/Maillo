@@ -88,13 +88,13 @@ export function ReadingFeed({ s }: { s: AppState }) {
   const none = loaded && !senders.length;
 
   return (
-    <main class="homecol" aria-labelledby="reading-title">
-      <div class="home-scroll">
+    <main class="pagecol" aria-labelledby="reading-title">
+      <div class="page-scroll">
         <div class="reading-feed">
           <header class="reading-head">
             <div style={{ flex: 1, minWidth: 0 }}>
               <h1 id="reading-title">{t(__NATIVE_BUILD__ ? 'nav.reading' : 'nav.newsletters')}</h1>
-              <p class="home-since">{t('reading.sub')}</p>
+              <p class="page-sub">{t('reading.sub')}</p>
             </div>
             <a class="btn sm" href="#/settings/reading">
               <Icon name="sliders" size={16} />
@@ -126,15 +126,15 @@ export function ReadingFeed({ s }: { s: AppState }) {
                 </>
               ))}
               {feed.loading && (
-                <div class="home-loading" aria-busy="true" aria-label={t('home.loading')}>
+                <div class="page-loading" aria-busy="true" aria-label={t('page.loading')}>
                   <div class="skeleton issue-skel" />
                   {!issues.length && <div class="skeleton issue-skel" />}
                 </div>
               )}
               {feed.error && (
-                <div class="home-error" role="alert">
-                  <span>{t('home.error')}</span>
-                  <button class="btn sm" onClick={() => load(feed, from)}>{t('home.retry')}</button>
+                <div class="page-error" role="alert">
+                  <span>{t('page.error')}</span>
+                  <button class="btn sm" onClick={() => load(feed, from)}>{t('page.retry')}</button>
                 </div>
               )}
               {!feed.loading && !feed.error && feed.next.stage !== 'done' && (

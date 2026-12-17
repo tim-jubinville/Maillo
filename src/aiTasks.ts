@@ -204,9 +204,9 @@ function demoDraft(a: DraftAsk): Promise<Draft> {
   return wait(1000).then(() => ({ subject: a.subject || (fr() ? 'Suivi' : 'Follow-up'), body: `${body[0]}\n\n${body[1]} ${body[2]}\n\n${body[3]}\n${body[4]}` }));
 }
 
-// ---------- Home catch-up ----------
+// ---------- Catch me up ----------
 
-/** One conversation as Home hands it to the model: headers and Gmail's short preview, never the whole message. */
+/** One conversation as Catch me up hands it to the model: headers and Gmail's short preview, never the whole message. */
 export interface CatchUpMail {
   id: string;
   from: Address;
@@ -246,8 +246,8 @@ const SNIPPET = 240;
 const day = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /**
- * Home's one AI call: a short recap, plus what each new conversation asks of you. Conversations already
- * read go in as one line each and aren't read again, so the call stays small however often Home opens.
+ * Catch me up's one AI call: a short recap, plus what each new conversation asks of you. Conversations already
+ * read go in as one line each and aren't read again, so the call stays small however often it's pressed.
  */
 export async function catchUp(a: CatchUpAsk): Promise<CatchUp> {
   if (config.demo) return demoCatchUp(a);

@@ -4,7 +4,7 @@ import { LargeTitle, openSearch, useLargeTitle } from './LargeTitle';
 import type { ListFilter } from '../model';
 import { t, type StringKey } from '../i18n';
 import { labelColor, labelDisplayName, listDate, SYSTEM_LABELS, type ThreadRow } from '../model';
-import { dismissNudgeUndo, onHome, rowNudge } from '../home';
+import { dismissNudgeUndo, onVisits, rowNudge } from '../catchup';
 import { getPrefs } from '../prefs';
 import { dropZone, endDrag, startThreadDrag } from '../dnd';
 import { CATEGORIES, go, listHash, type MailRoute } from '../route';
@@ -12,7 +12,7 @@ import { actions, closeThread, inTrash, loadList, openCompose, setListFilter, pi
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { InboxZero } from './InboxZero';
-import { HomeOffer } from './Home';
+import { InboxTop } from './InboxTop';
 import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
 import { CAT_ICON, LabelList, LabelMenu, MoveList, MoveMenu } from './Menus';
@@ -71,7 +71,7 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
   }
   // Reminders dismissed here or on another device.
   const [, bumpNudges] = useState(0);
-  useEffect(() => onHome((why) => why !== 'ai' && bumpNudges((n) => n + 1)), []);
+  useEffect(() => onVisits((why) => why !== 'ai' && bumpNudges((n) => n + 1)), []);
   const rowsKey = `${s.list.key}|${s.list.loading && !rows.length ? 'loading' : 'ready'}`;
   const scroller = useRef<HTMLDivElement>(null);
   // Rows that stay rendered even off screen: keyboard focus, the open one, and the one being dragged.
@@ -119,7 +119,7 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
         </div>
       )}
 
-      {!getPrefs().homeOffered && route.folder === 'inbox' && route.q === undefined && route.category === 'primary' && !route.thread && <HomeOffer />}
+      {folder === 'inbox' && route.q === undefined && !route.label && (!showTabs || route.category === 'primary') && <InboxTop s={s} />}
 
       {route.q !== undefined && (
         <div class="chips">
