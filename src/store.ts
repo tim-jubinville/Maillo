@@ -16,7 +16,7 @@ import {
 } from './gmail/mime';
 import type { GDraft, GLabel, GSendAs, GThread, MailBackend, NotesMap } from './gmail/types';
 import { t, type StringKey } from './i18n';
-import { belongsInList, CATEGORY_LABEL, listParams, rowFromThread, threadLabels, stripSubjectPrefix, fullDate, type ThreadRow } from './model';
+import { belongsInList, CATEGORY_LABEL, listParams, rowFromThread, threadLabels, stripSubjectPrefix, fullDate, type ListFilter, type ThreadRow } from './model';
 import { getPrefs, onPrefs, setPrefs, type PanelId } from './prefs';
 import type { DragKind } from './dnd';
 import { haptic } from './haptics';
@@ -142,6 +142,8 @@ export interface AppState {
   /** A newer release the server can install, from update.php's daily check. */
   update?: { version: string; url: string; canInstall: boolean };
   sidebarOpen: boolean;
+  /** The list's filter (the iOS app's list bar). Back to 'all' when another list opens. */
+  listFilter: ListFilter;
   recent: Address[];
   piles: Record<PileId, Pile>;
   notes: NotesMap;
@@ -182,6 +184,7 @@ let state: AppState = {
   sendAs: [],
   showKeys: false,
   sidebarOpen: false,
+  listFilter: 'all',
   recent: [],
   piles: { action: { rows: [] }, aside: { rows: [] } },
   notes: {}
@@ -676,7 +679,7 @@ function applyHash(prev: Route, next: Route) {
   setState({ route: next, sidebarOpen: false, showKeys: false, sheet: undefined });
   if (state.phase !== 'ready' || next.view !== 'mail') return;
   if (prev.view !== 'mail' || listHash(prev) !== listHash(next)) {
-    setState({ selected: new Set(), list: { ...state.list, page: 0, tokens: [undefined] } });
+    setState({ selected: new Set(), listFilter: 'all', list: { ...state.list, page: 0, tokens: [undefined] } });
     loadList(true);
   }
   if (next.thread && next.thread !== state.open?.id) openThread(next.thread);
@@ -842,7 +845,7 @@ async function loadSendAs() {
 export async function loadList(reset = false, silent = false) {
   const r = state.route;
   if (r.view !== 'mail') return;
-  const key = listHash(r);
+  const key = listHash(r) + (state.listFilter === 'all' ? '' : `?filter=${state.listFilter}`);
   const mine = ++listSeq;
   const page = reset ? 0 : state.list.page;
   const tokens = reset ? [undefined] : state.list.tokens;
@@ -851,10 +854,10 @@ export async function loadList(reset = false, silent = false) {
   if (!silent) setState({ list: { ...state.list, key, loading: true, error: undefined, page, tokens, rows: state.list.key === key ? state.list.rows : snap ? byDate(snap.rows) : [] } });
   try {
     const urgent = !silent;
-    let res = await api.listThreads({ ...listParams(r, getPrefs().tabs), pageToken: tokens[page], maxResults: getPrefs().pageSize }, { priority: urgent });
+    let res = await api.listThreads({ ...listParams(r, getPrefs().tabs, state.listFilter), pageToken: tokens[page], maxResults: getPrefs().pageSize }, { priority: urgent });
     // Mailboxes Gmail never sorted into categories have no Primary label: fall back to Gmail's search.
     if (!res.threads?.length && !page && getPrefs().tabs && r.q === undefined && !r.label && (r.folder ?? 'inbox') === 'inbox' && r.category === 'primary')
-      res = await api.listThreads({ q: 'in:inbox category:primary', maxResults: getPrefs().pageSize }, { priority: urgent });
+      res = await api.listThreads({ q: `in:inbox category:primary${state.listFilter === 'all' ? '' : ` is:${state.listFilter}`}`, maxResults: getPrefs().pageSize }, { priority: urgent });
     const ids = res.threads ?? [];
     // A list being waited on shows what's known right away, then fills in as each batch of headers arrives.
     // (A quiet refresh swaps the whole list once, so rows don't jump around under the pointer.)
@@ -1220,6 +1223,13 @@ export function openRow(id: string) {
 export function toggleSidebar() {
   if (sidebarInPlace()) setPrefs({ sidebarCollapsed: !getPrefs().sidebarCollapsed });
   else setState({ sidebarOpen: !state.sidebarOpen });
+}
+
+/** Shows only the unread or starred conversations of the list, or all of them again. */
+export function setListFilter(f: ListFilter) {
+  if (f === state.listFilter) return;
+  setState({ listFilter: f, selected: new Set(), list: { ...state.list, page: 0, tokens: [undefined] } });
+  loadList(true);
 }
 
 export function closeThread() {

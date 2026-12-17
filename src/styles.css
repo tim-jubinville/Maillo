@@ -2111,3 +2111,8 @@ a.hline:hover b { text-decoration: underline; }
 :root.native-font body, :root.native-font .popout-body, :root.native-font button, :root.native-font input, :root.native-font textarea, :root.native-font select, :root.native-font .drag-ghost {
   font-family: -apple-system, system-ui, sans-serif;
 }
+/* The list's filter, when one is on (the iOS app's list bar): what it shows, and the way back to everything. */
+@media (max-width: 700px) {
+  .lt-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; color: var(--muted); font-size: calc(14px * var(--ts, 1)); font-weight: 600; }
+  .lt-filter .chip { height: 30px; }
+}
