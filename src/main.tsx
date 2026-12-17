@@ -12,6 +12,7 @@ import { initTooltips } from './tooltip';
 import { App } from './ui/App';
 import './fonts.css';
 import './styles.css';
+import './workspace.css';
 
 document.title = config.appName;
 initTheme();

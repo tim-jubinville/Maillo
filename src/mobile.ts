@@ -70,8 +70,18 @@ export function ipadNative(): boolean {
   return isNative && layout() !== 'phone';
 }
 
+/**
+ * The web app on a desktop gets the Workspace look (workspace.css, :root.ws): a colour mesh behind frosted glass
+ * panels, the mailboxes with search and the side apps in one sidebar, a full-width list, and conversations in a
+ * floating panel over it. The iOS app and narrower windows keep their own layouts.
+ */
+export function wsMode(): boolean {
+  return !isNative && layout() === 'desktop';
+}
+
 function markLayout() {
   if (typeof document === 'undefined') return;
+  document.documentElement.classList.toggle('ws', wsMode());
   document.documentElement.dataset.layout = layout();
   document.documentElement.toggleAttribute('data-dock', sidebarDocked());
   document.documentElement.classList.toggle('ipad-native', ipadNative());

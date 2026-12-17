@@ -34,9 +34,34 @@ export interface Theme {
   accent: string;
   top: string;
   bottom: string;
+  /** Web themes: the colour mesh behind the glass panels, light then dark. */
+  mesh?: [string, string];
+  /** The accent in dark mode, when it differs. */
+  accentDark?: string;
 }
 
-export const THEMES: Theme[] = [
+/** Three soft glows on a tinted base: top left, bottom left, and a third corner. */
+const mesh = (a: string, b: string, c: string, cAt: string, base: string) =>
+  `radial-gradient(60% 55% at 0% 0%, ${a} 0%, transparent 70%), radial-gradient(50% 60% at 8% 100%, ${b} 0%, transparent 70%), radial-gradient(48% 55% at ${cAt}, ${c} 0%, transparent 70%), ${base}`;
+
+/** The web app's themes ("moods"): Sky, Aurora and Dusk. */
+const WEB_THEMES: Theme[] = [
+  {
+    id: 'sky', accent: '#2B59E8', accentDark: '#5B82FF', top: '#9DBBFF', bottom: '#E8EEFB',
+    mesh: [mesh('#9DBBFF', '#C7D7FF', '#D9CCFF', '100% 100%', '#E8EEFB'), mesh('#22356F', '#1B2550', '#2C1F55', '100% 100%', '#0D1120')]
+  },
+  {
+    id: 'aurora', accent: '#16797A', accentDark: '#3FB8B0', top: '#8FE3D6', bottom: '#EAF1F7',
+    mesh: [mesh('#8FE3D6', '#A9B8FF', '#F3C6F0', '100% 0%', '#EAF1F7'), mesh('#0F4B4A', '#1E2A66', '#4A1F4F', '100% 0%', '#0B1118')]
+  },
+  {
+    id: 'dusk', accent: '#8A3FB0', accentDark: '#B57BE0', top: '#FFC4A8', bottom: '#F6EEF3',
+    mesh: [mesh('#FFC4A8', '#C9B5FF', '#FFD9E4', '100% 100%', '#F6EEF3'), mesh('#5A2B2A', '#2D2160', '#4D1E3A', '100% 100%', '#120D16')]
+  }
+];
+
+/** The iOS app's themes. */
+const APP_THEMES: Theme[] = [
   { id: 'sky', accent: '#2B59E8', top: '#BCD6F8', bottom: '#F2F7FF' },
   { id: 'teal', accent: '#1F7F82', top: '#BDE2E2', bottom: '#F1FAFA' },
   { id: 'pine', accent: '#2F7A5E', top: '#C4E7D7', bottom: '#F2FBF6' },
@@ -48,6 +73,9 @@ export const THEMES: Theme[] = [
   { id: 'cocoa', accent: '#8A5A3A', top: '#E8D9C7', bottom: '#FBF7F2' },
   { id: 'steel', accent: '#3F587E', top: '#CAD5E3', bottom: '#F4F7FA' }
 ];
+
+/** The web app keeps only the mesh themes; the iOS app keeps its own. A theme saved from elsewhere falls back to the first. */
+export const THEMES: Theme[] = __NATIVE_BUILD__ ? APP_THEMES : WEB_THEMES;
 
 export function currentTheme(): Theme {
   const id = getPrefs().theme || config.theme;
@@ -71,9 +99,11 @@ export function applyTheme() {
   // The iOS app on an iPad uses plain system-style glyphs, like Mail.
   root.dataset.icons = ipadNative() ? 'outline' : getPrefs().icons;
   root.style.setProperty('--ts', String(textScale()));
-  root.style.setProperty('--accent', th.accent);
+  root.style.setProperty('--accent', dark && th.accentDark ? th.accentDark : th.accent);
   root.style.setProperty('--bg-top', th.top);
   root.style.setProperty('--bg-bottom', th.bottom);
+  if (th.mesh) root.style.setProperty('--bg', th.mesh[dark ? 1 : 0]);
+  else root.style.removeProperty('--bg');
   root.style.colorScheme = dark ? 'dark' : 'light';
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#111827' : th.top);
   setFavicon(dark);

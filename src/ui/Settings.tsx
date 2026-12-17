@@ -36,6 +36,8 @@ declare const __BUILD_TIME__: string;
 /** Sections about the server or installing the web app, hidden in the iOS app. */
 const NOT_IN_APP: SettingsSection[] = ['app', 'updates'];
 
+declare const __NATIVE_BUILD__: boolean;
+
 const ICONS: Record<SettingsSection, [string, string]> = {
   general: ['gear', 'var(--c-scheduled)'],
   appearance: ['sun', 'var(--c-important)'],
@@ -82,7 +84,7 @@ export function Settings({ s, section, index }: { s: AppState; section: Settings
               {g.filter(shown).map((id) => (
                 <a class={`nav ${id === section ? 'on' : ''}`} href={`#/settings/${id}`} aria-current={id === section && !index ? 'page' : undefined}>
                   <span class="snav-ic" style={{ '--ic': ICONS[id][1] }}><Icon name={ICONS[id][0]} style={{ color: ICONS[id][1] }} /></span>
-                  <span class="nav-t">{t(`settings.${id}` as StringKey)}</span>
+                  <span class="nav-t">{t(id === 'reading' && !__NATIVE_BUILD__ ? 'nav.newsletters' : (`settings.${id}` as StringKey))}</span>
                   <Icon name="chevRight" class="snav-chev" />
                 </a>
               ))}
@@ -1206,7 +1208,7 @@ function Appearance() {
                   onClick={() => setPrefs({ theme: th.id })}
                   style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '8px', borderRadius: '14px', border: on ? `2px solid ${th.accent}` : '2px solid var(--line-soft)', background: 'var(--surface)', textAlign: 'left' }}
                 >
-                  <span aria-hidden="true" style={{ height: '46px', borderRadius: '9px', background: `linear-gradient(180deg, ${th.top}, ${th.bottom})`, position: 'relative', display: 'block' }}>
+                  <span aria-hidden="true" style={{ height: '46px', borderRadius: '9px', background: th.mesh ? th.mesh[0] : `linear-gradient(180deg, ${th.top}, ${th.bottom})`, position: 'relative', display: 'block' }}>
                     <span style={{ position: 'absolute', left: '8px', bottom: '8px', width: '28px', height: '12px', borderRadius: '6px', background: th.accent }} />
                   </span>
                   <span style={{ fontSize: 'calc(13px * var(--ts, 1))', fontWeight: on ? 700 : 500, color: 'var(--ink)' }}>{t(`theme.${th.id}` as StringKey)}</span>

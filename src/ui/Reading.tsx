@@ -24,6 +24,8 @@ interface Feed {
 /** Kept between visits for the same filter, so coming back shows the feed at once. */
 let kept: { from: string; feed: Feed } | null = null;
 
+declare const __NATIVE_BUILD__: boolean;
+
 /** The Reading feed: issues from the newsletters you chose, unread first, each shown as its top part until expanded. */
 export function ReadingFeed({ s }: { s: AppState }) {
   const { loaded, senders } = useReading();
@@ -91,7 +93,7 @@ export function ReadingFeed({ s }: { s: AppState }) {
         <div class="reading-feed">
           <header class="reading-head">
             <div style={{ flex: 1, minWidth: 0 }}>
-              <h1 id="reading-title">{t('nav.reading')}</h1>
+              <h1 id="reading-title">{t(__NATIVE_BUILD__ ? 'nav.reading' : 'nav.newsletters')}</h1>
               <p class="home-since">{t('reading.sub')}</p>
             </div>
             <a class="btn sm" href="#/settings/reading">

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { useNarrow } from '../mobile';
+import { useNarrow, wsMode } from '../mobile';
 import { LargeTitle, openSearch, useLargeTitle } from './LargeTitle';
 import type { ListFilter } from '../model';
 import { t, type StringKey } from '../i18n';
@@ -271,7 +271,8 @@ interface RowProps {
 
 function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom }: RowProps) {
   const checked = s.selected.has(r.id);
-  const open = s.open?.id === r.id && split;
+  // The open conversation stays marked: beside the list, or (desktop web) in the panel floating over it.
+  const open = s.open?.id === r.id && (split || wsMode());
   const focus = s.focusId === r.id;
   const labels = s.labels.filter((l) => r.labelIds.includes(l.id) && !SYSTEM_LABELS.has(l.id) && l.id !== route.label && l.type === 'user');
   const sentView = route.folder === 'sent' || route.folder === 'scheduled' || (route.folder === 'drafts' && r.count <= 1);
