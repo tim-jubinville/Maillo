@@ -4,10 +4,14 @@ import type { PersonHit } from '../gmail/types';
 import { t, type StringKey } from '../i18n';
 import { labelColor, labelDisplayName, listDate } from '../model';
 import { go, type Folder } from '../route';
-import { api, fetchRows, pileLabelIds, type AppState } from '../store';
+import { api, fetchRows, pileLabelIds, setState, type AppState } from '../store';
+import { config } from '../config';
+import { useNarrow } from '../mobile';
 import { Avatar, Photo } from './common';
 import { Icon } from './Icon';
 import { SEARCH_KEY } from './Keys';
+
+declare const __NATIVE_BUILD__: boolean;
 
 const RECENT_KEY = 'maillo.recentSearches';
 const FOLDERS: Folder[] = ['inbox', 'starred', 'snoozed', 'important', 'sent', 'scheduled', 'drafts', 'all', 'spam', 'trash'];
@@ -73,6 +77,16 @@ function localPeople(s: AppState, q: string): Address[] {
 /** Search field with suggestions: recent searches, folders and labels, people, and matching conversations. */
 export function SearchBox({ s }: { s: AppState }) {
   const r = s.route;
+  // The iOS app on phones (with its native bars and header), like Mail: searching is a page of its own, the field
+  // sits just above the keyboard with a close button beside it, and the recent searches fill the screen
+  // (styles.css, :root.searching). It stays until a search runs or the close button is pressed.
+  const narrow = useNarrow();
+  const page = __NATIVE_BUILD__ && config.nativeBars && config.nativeHeader && narrow;
+  const searching = page && s.searching;
+  useEffect(() => {
+    document.documentElement.classList.toggle('searching', searching);
+    return () => document.documentElement.classList.remove('searching');
+  }, [searching]);
   const [q, setQ] = useState(r.view === 'mail' && r.q !== undefined ? r.q : '');
   const [open, setOpen] = useState(false);
   // Suggestions wait for the field to finish widening, so the menu doesn't stretch along with it.
@@ -147,15 +161,23 @@ export function SearchBox({ s }: { s: AppState }) {
     if (messages.length) sections.push({ title: t('search.messages'), items: messages });
   }
   const flat = sections.flatMap((x) => x.items);
-  const show = open && wide && flat.length > 0;
+  const show = (open || searching) && (wide || searching) && flat.length > 0;
 
   const close = () => {
     setOpen(false);
     setActive(-1);
+    if (s.searching) setState({ searching: false });
+  };
+  // The close button: back to the list it came from, keyboard down.
+  const cancel = () => {
+    close();
+    input.current?.blur();
+    if (r.view === 'mail' && r.q === undefined) setQ('');
   };
 
   const focus = () => {
     setOpen(true);
+    if (page && !s.searching) setState({ searching: true });
     clearTimeout(wideTimer.current);
     const el = form.current;
     const dur = el ? parseFloat(getComputedStyle(el).transitionDuration) || 0 : 0;
@@ -167,6 +189,8 @@ export function SearchBox({ s }: { s: AppState }) {
   const blur = () => {
     clearTimeout(wideTimer.current);
     setTimeout(() => {
+      // The search page stays when the keyboard goes down, as in Mail; only the close button or a search ends it.
+      if (searching) return setOpen(false);
       close();
       if (document.activeElement !== input.current) setWide(false);
     }, 120);
@@ -211,6 +235,8 @@ export function SearchBox({ s }: { s: AppState }) {
   let i = -1;
 
   return (
+    <>
+    {searching && <div class="search-page" aria-hidden="true" />}
     <form
       class="search"
       role="search"
@@ -268,6 +294,11 @@ export function SearchBox({ s }: { s: AppState }) {
         </button>
       )}
       <span class="kbd" aria-hidden="true">{SEARCH_KEY}</span>
+      {searching && (
+        <button type="button" class="search-x" aria-label={t('search.close')} onMouseDown={(e) => e.preventDefault()} onClick={cancel}>
+          <Icon name="x" size={20} />
+        </button>
+      )}
       {show && (
         <div class="sugg" id="mm-suggestions" role="listbox" aria-label={t('search.suggestions')} onMouseDown={(e) => e.preventDefault()}>
           {sections.map((sec) => (
@@ -336,5 +367,6 @@ export function SearchBox({ s }: { s: AppState }) {
         </div>
       )}
     </form>
+    </>
   );
 }
