@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getPrefs } from './prefs';
 import { isStandalone } from './pwa';
-import { config, isNative } from './config';
+import { isNative } from './config';
 
 export type Layout = 'phone' | 'tablet' | 'desktop';
 
@@ -67,7 +67,7 @@ export function sidebarInPlace(): boolean {
  * sidebar, the list and the conversation edge to edge, and a plain bar over them.
  */
 export function ipadNative(): boolean {
-  return isNative && config.nativeHeader && layout() !== 'phone';
+  return isNative && layout() !== 'phone';
 }
 
 function markLayout() {

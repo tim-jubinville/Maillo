@@ -2295,10 +2295,6 @@ a.hline:hover b { text-decoration: underline; }
 :root.ipad-native .ribbon .sep { background: var(--ios-sep); }
 :root.ipad-native .list-ribbon.joined::after, :root.ipad-native .list-ribbon[data-hold]::after { display: none; }
 :root.ipad-native .readcol.drop-ok::after { border-radius: 0; inset: 0; }
-/* With a conversation open beside the list, the piles sit under the list, not across the conversation's reply box. */
-:root.ipad-native .app:has(.card.reading:not(.no-sidebar) .listcol.split) .pile-wrap { left: calc(var(--ipad-side) + env(safe-area-inset-left)); right: auto; width: var(--w-list, 460px); gap: 10px; padding: 0 10px; }
-:root.ipad-native .app:has(.card.reading.no-sidebar .listcol.split) .pile-wrap { left: env(safe-area-inset-left); right: auto; width: var(--w-list, 460px); gap: 10px; padding: 0 10px; }
-:root.ipad-native .app:has(.card.reading .listcol.split) .pile { flex: 0 1 272px; min-width: 0; }
 /*
  * The iOS app on phones, searching (SearchBox.tsx, :root.searching), like Mail: a page of its own. The field sits at
  * the bottom, just above the keyboard (mobile.ts keeps the visible area in --vvt / --vvh), with a round close button
@@ -2346,3 +2342,35 @@ a.hline:hover b { text-decoration: underline; }
 @media (max-width: 700px) and (prefers-reduced-motion: reduce) {
   :root.searching .app > .header .search, :root.searching .search-x { transition: none; }
 }
+/*
+ * The iOS app on an iPad, in the mail view: three columns like Mail on iPadOS. The sidebar runs the full height on the
+ * left; the list column carries its own bar (sidebar button and account at the top, the list's name in large type,
+ * the search field under it); the conversation runs from the top of the screen with its toolbar and Compose at the
+ * top right. No app header across the screen, no logo, no app icons on the right (they're in the account menu).
+ */
+:root.ipad-native .app { --ipad-left: 0px; --ipad-list: clamp(320px, var(--w-list, 380px), 42vw); }
+:root.ipad-native:is([data-layout='desktop'], [data-dock]) .app:has(.card:not(.no-sidebar) > .sidebar) { --ipad-left: calc(var(--ipad-side) + env(safe-area-inset-left)); }
+:root.ipad-native .side-icons { display: none !important; }
+:root.ipad-native .listcol.split { flex: 0 0 var(--ipad-list); min-width: 0; }
+:root.ipad-native .app:has(.listcol.split) { padding-top: 0; }
+:root.ipad-native .app:has(.listcol.split) > .header.ipad-bar {
+  position: fixed; z-index: 30; top: 0; left: var(--ipad-left); width: var(--ipad-list); box-sizing: border-box; transform: none;
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'btn . acct' 'title title title' 'search search search';
+  align-items: center; row-gap: 4px; column-gap: 8px; min-height: 0;
+  padding: calc(env(safe-area-inset-top) + 6px) 16px 10px 10px; border-bottom: 0; border-right: 0.5px solid var(--ios-sep);
+}
+:root.ipad-native .app:has(.listcol.split) > .header.ipad-bar .brandbox { display: contents; }
+:root.ipad-native .app:has(.listcol.split) > .header.ipad-bar .brandbox > .ib:first-child { grid-area: btn; }
+:root.ipad-native .app:has(.listcol.split) > .header.ipad-bar .header-right { grid-area: acct; }
+:root.ipad-native .app:has(.listcol.split) > .header.ipad-bar .ipad-title { grid-area: title; padding: 0 0 0 6px; font-size: calc(34px * var(--ts, 1)); line-height: 1.15; letter-spacing: 0.01em; }
+:root.ipad-native .app:has(.listcol.split) > .header.ipad-bar .search,
+:root.ipad-native .app:has(.listcol.split) > .header.ipad-bar .search:focus-within { grid-area: search; width: auto; margin-left: 6px; }
+:root.ipad-native .app:has(.listcol.split) .listcol.split { padding-top: var(--hh, 150px); }
+:root.ipad-native .app:has(.listcol.split) .readcol .read-ribbon.ribbon { top: env(safe-area-inset-top); }
+:root.ipad-native .app:has(.listcol.split) .readscroll { padding-top: calc(env(safe-area-inset-top) + var(--rh, 52px) + 18px); -webkit-mask-image: none; mask-image: none; }
+:root.ipad-native .app:has(.listcol.split) .readcol > .empty, :root.ipad-native .app:has(.listcol.split) .readcol { padding-top: 0; }
+:root.ipad-native .app:has(.listcol.split) .pile-wrap { left: var(--ipad-left); width: var(--ipad-list); right: auto; padding: 0 10px; gap: 10px; box-sizing: border-box; }
+:root.ipad-native .app:has(.listcol.split) .pile { flex: 0 1 272px; min-width: 0; }
+:root.ipad-native .app:has(.listcol.split) > .header.ipad-bar .search { justify-self: stretch; max-width: none; margin: 0 0 0 6px; }
+:root.ipad-native .app:has(.listcol.split) > .header.ipad-bar .avatar-btn { width: 32px; height: 32px; }
+:root.ipad-native .ribbon .ib { color: var(--accent); }

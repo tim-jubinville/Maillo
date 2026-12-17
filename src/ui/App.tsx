@@ -69,7 +69,7 @@ export function App() {
   if (s.phase === 'boot') return <div class="center"><p>{t('app.loading')}</p></div>;
   if (s.phase === 'signin' || s.phase === 'denied') return <SignIn s={s} />;
   return (
-    <div class={`app ${inInbox(s) && (s.piles.aside.rows.length || s.piles.action.rows.length) ? 'has-pile' : ''} ${s.sidebarOpen ? 'mbx-open' : ''} ${mbxAnim ? 'mbx-anim' : ''}`}>
+    <div style={ipadNative() ? layoutVars() : undefined} class={`app ${inInbox(s) && (s.piles.aside.rows.length || s.piles.action.rows.length) ? 'has-pile' : ''} ${s.sidebarOpen ? 'mbx-open' : ''} ${mbxAnim ? 'mbx-anim' : ''}`}>
       <ColorSprite />
       <Header s={s} />
       {s.sessionExpired && (

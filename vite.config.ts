@@ -74,6 +74,7 @@ export default defineConfig({
   ],
   define: {
     __APP_VERSION__: JSON.stringify(pkg.version),
+    __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
     __DEMO_BUILD__: JSON.stringify(process.env.MAILLO_DEMO === '1'),
     __NATIVE_BUILD__: JSON.stringify(native)
   },
