@@ -18,6 +18,7 @@ import { AppButtons, panelApps } from './AppButtons';
 import { CallBadge } from './CallBadge';
 import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
+import { Palette } from './Palette';
 import { ReadingPane } from './ReadingPane';
 import { inInbox, PileBar } from './Piles';
 import { bindMailboxReveal, ipadNative, layout, ownsEdge, paneMode, sidebarDocked, useLayout, wsMode } from '../mobile';
@@ -122,6 +123,7 @@ export function App() {
       {s.sheet && <SidePanel s={s} p={s.sheet} sheet />}
       <Toasts s={s} />
       {s.showKeys && <KeyHelp />}
+      {s.showPalette && <Palette s={s} />}
     </div>
   );
 }
