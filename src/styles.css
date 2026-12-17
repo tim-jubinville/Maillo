@@ -2230,37 +2230,75 @@ a.hline:hover b { text-decoration: underline; }
  * The iOS app on an iPad (a drawer, or docked beside the list): the look of an iPadOS sidebar. Grey, large rows,
  * section titles in bold, the selected mailbox filled with the accent colour.
  */
-:root.native-font[data-layout='tablet'] .sidebar { background: var(--ios-side); border-right-color: var(--ios-sep); gap: 1px; }
-:root.native-font[data-layout='tablet'] .sidebar .nav {
+:root.ipad-native .sidebar { background: var(--ios-side); border-right-color: var(--ios-sep); gap: 1px; }
+:root.ipad-native .sidebar .nav {
   height: 44px; padding: 0 12px; gap: 12px; border-radius: 10px; box-shadow: none; font-size: calc(17px * var(--ts, 1)); font-weight: 400; color: var(--ink);
 }
-:root.native-font[data-layout='tablet'] .sidebar .nav[style*='--depth'] { padding-left: calc(12px + var(--depth, 0) * 18px); }
-:root.native-font[data-layout='tablet'] .sidebar .nav:hover { background: rgba(120, 120, 128, 0.12); }
-:root.native-font[data-layout='tablet'] .sidebar .nav.on { background: var(--accent); color: #fff; font-weight: 600; }
-:root.native-font[data-layout='tablet'] .sidebar .nav.on .cic-o, :root.native-font[data-layout='tablet'] .sidebar .nav.on .nav-c { color: #fff; stroke: #fff; }
-:root.native-font[data-layout='tablet'] .sidebar .nav-c, :root.native-font[data-layout='tablet'] .sidebar .nav-c.quiet { font-size: calc(15px * var(--ts, 1)); font-weight: 400; color: var(--muted); }
-:root.native-font[data-layout='tablet'] .sidebar .nav-head { padding: 20px 4px 4px 12px; min-height: 0; }
-:root.native-font[data-layout='tablet'] .sidebar .nav-head .caps { font-size: calc(20px * var(--ts, 1)); font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); }
-:root.native-font[data-layout='tablet'] .sidebar .nav-head .ib { color: var(--accent); }
-:root.native-font[data-layout='tablet'] .sidebar .compose-btn { border-radius: 12px; height: 44px; margin-bottom: 12px; }
+:root.ipad-native .sidebar .nav[style*='--depth'] { padding-left: calc(12px + var(--depth, 0) * 18px); }
+:root.ipad-native .sidebar .nav:hover { background: rgba(120, 120, 128, 0.12); }
+:root.ipad-native .sidebar .nav.on { background: var(--accent); color: #fff; font-weight: 600; }
+:root.ipad-native .sidebar .nav.on .cic-o, :root.ipad-native .sidebar .nav.on .nav-c { color: #fff; stroke: #fff; }
+:root.ipad-native .sidebar .nav-c, :root.ipad-native .sidebar .nav-c.quiet { font-size: calc(15px * var(--ts, 1)); font-weight: 400; color: var(--muted); }
+:root.ipad-native .sidebar .nav-head { padding: 20px 4px 4px 12px; min-height: 0; }
+:root.ipad-native .sidebar .nav-head .caps { font-size: calc(20px * var(--ts, 1)); font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); }
+:root.ipad-native .sidebar .nav-head .ib { color: var(--accent); }
+:root.ipad-native .sidebar .compose-btn { border-radius: 12px; height: 44px; margin-bottom: 12px; }
 
 /* Both: SF Symbols-like outline icons in the accent colour, as in Mail, in place of the coloured ones. */
-.sidebar.mbx .cic-c, :root.native-font[data-layout='tablet'] .sidebar .cic-c { display: none; }
-.sidebar.mbx .cic-o, :root.native-font[data-layout='tablet'] .sidebar .cic-o { display: inline; stroke: var(--accent); stroke-width: 1.8; }
-.sidebar.mbx .nav > .ic, :root.native-font[data-layout='tablet'] .sidebar .nav > .ic { color: var(--accent); }
+.sidebar.mbx .cic-c, :root.ipad-native .sidebar .cic-c { display: none; }
+.sidebar.mbx .cic-o, :root.ipad-native .sidebar .cic-o { display: inline; stroke: var(--accent); stroke-width: 1.8; }
+.sidebar.mbx .nav > .ic, :root.ipad-native .sidebar .nav > .ic { color: var(--accent); }
 .mbx-head { display: none; }
 @media (max-width: 700px) { .sidebar.mbx .mbx-head { display: contents; } }
-:root.native-font[data-layout='tablet'] .sidebar .mbx-head { display: block; padding: 4px 12px 10px; }
-:root.native-font[data-layout='tablet'] .sidebar .mbx-bar { display: none; }
-:root.native-font[data-layout='tablet'] .sidebar .mbx-large { margin: 0; font-size: calc(30px * var(--ts, 1)); font-weight: 700; color: var(--ink); }
+:root.ipad-native .sidebar .mbx-head { display: block; padding: 4px 12px 10px; }
+:root.ipad-native .sidebar .mbx-bar { display: none; }
+:root.ipad-native .sidebar .mbx-large { margin: 0; font-size: calc(30px * var(--ts, 1)); font-weight: 700; color: var(--ink); }
 /* Label tags take an icon's width, so their names line up with the mailboxes'. */
-.sidebar.mbx .nav .ldot, :root.native-font[data-layout='tablet'] .sidebar .nav .ldot { width: 24px; height: 18px; margin: 0; }
+.sidebar.mbx .nav .ldot, :root.ipad-native .sidebar .nav .ldot { width: 24px; height: 18px; margin: 0; }
 /* The list's filter, when one is on (the iOS app's list bar): what it shows, and the way back to everything. */
 @media (max-width: 700px) {
   .lt-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; color: var(--muted); font-size: calc(14px * var(--ts, 1)); font-weight: 600; }
   .lt-filter .chip { height: 30px; }
 }
 
+/*
+ * The iOS app on an iPad (mobile.ts, ipadNative; :root.ipad-native), laid out like Mail on iPadOS: no app rail (Chat
+ * and Meet are in the account menu), the sidebar runs the full height of the screen on the left, and the bar, the list
+ * and the conversation sit beside it, edge to edge on one plain surface with hairlines between them. With the
+ * sidebar hidden (the bar's sidebar button) the two columns take the whole width; on a narrow iPad it is a drawer.
+ */
+:root.ipad-native { --ipad-side: 300px; }
+:root.ipad-native .rail { display: none; }
+:root.ipad-native .app { background: var(--surface); }
+:root.ipad-native .main > .card { border: 0; border-radius: 0; box-shadow: none; background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+:root.ipad-native .phone-hub { display: block; }
+:root.ipad-native .header-right .pop { width: 340px; max-width: none; max-height: calc(100dvh - var(--hh, 64px) - 24px); padding: 8px; }
+:root.ipad-native .compose-fab, :root.ipad-native .sidebar .compose-btn { display: none !important; }
+:root.ipad-native .ipad-compose { color: var(--accent); }
+:root.ipad-native .side-icons { background: var(--surface); border-left: 0.5px solid var(--ios-sep); }
+:root.ipad-native .listcol { border-right: 0.5px solid var(--ios-sep); }
+:root.ipad-native:is([data-layout='desktop'], [data-dock]) .app:has(.card:not(.no-sidebar) > .sidebar) { padding-left: calc(var(--ipad-side) + env(safe-area-inset-left)); }
+:root.ipad-native:is([data-layout='desktop'], [data-dock]) .card:not(.no-sidebar) > .sidebar {
+  position: fixed; z-index: 40; top: 0; bottom: 0; left: 0; width: calc(var(--ipad-side) + env(safe-area-inset-left)); flex: none;
+  transform: none; box-shadow: none; transition: none; animation: none; border-right: 0.5px solid var(--ios-sep);
+  padding: calc(env(safe-area-inset-top) + 14px) 12px calc(env(safe-area-inset-bottom) + 16px) calc(12px + env(safe-area-inset-left));
+}
+:root.ipad-native .sidebar .mbx-head { padding: 6px 12px 12px; }
+/* The selected row: filled, rounded, like the iPadOS sidebar. */
+:root.ipad-native .sidebar .nav { margin: 0; }
+:root.ipad-native .sidebar .nav-head:first-of-type { padding-top: 22px; }
+/* Bars on the iPad: flat toolbars across the top of each pane with a hairline under them, not floating ribbons. */
+:root.ipad-native .ribbon { border: 0; border-radius: 0; box-shadow: none; background: var(--surface); border-bottom: 0.5px solid var(--ios-sep); }
+:root.ipad-native .ribbon.inline { margin: 0; }
+:root.ipad-native .ribbon:not(.inline):not(.bottom) { top: 0; left: 0; right: 0; }
+:root.ipad-native .ribbon.bottom { left: 0; right: 0; bottom: 0; border-bottom: 0; border-top: 0.5px solid var(--ios-sep); }
+:root.ipad-native .ribbon .sep { background: var(--ios-sep); }
+:root.ipad-native .list-ribbon.joined::after, :root.ipad-native .list-ribbon[data-hold]::after { display: none; }
+:root.ipad-native .readcol.drop-ok::after { border-radius: 0; inset: 0; }
+/* With a conversation open beside the list, the piles sit under the list, not across the conversation's reply box. */
+:root.ipad-native .app:has(.card.reading:not(.no-sidebar) .listcol.split) .pile-wrap { left: calc(var(--ipad-side) + env(safe-area-inset-left)); right: auto; width: var(--w-list, 460px); gap: 10px; padding: 0 10px; }
+:root.ipad-native .app:has(.card.reading.no-sidebar .listcol.split) .pile-wrap { left: env(safe-area-inset-left); right: auto; width: var(--w-list, 460px); gap: 10px; padding: 0 10px; }
+:root.ipad-native .app:has(.card.reading .listcol.split) .pile { flex: 0 1 272px; min-width: 0; }
 /*
  * The iOS app on phones, searching (SearchBox.tsx, :root.searching), like Mail: a page of its own. The field sits at
  * the bottom, just above the keyboard (mobile.ts keeps the visible area in --vvt / --vvh), with a round close button

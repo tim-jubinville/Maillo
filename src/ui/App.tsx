@@ -19,7 +19,7 @@ import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
 import { ReadingPane } from './ReadingPane';
 import { inInbox, PileBar } from './Piles';
-import { bindMailboxReveal, layout, ownsEdge, paneMode, sidebarDocked, useLayout } from '../mobile';
+import { bindMailboxReveal, ipadNative, layout, ownsEdge, paneMode, sidebarDocked, useLayout } from '../mobile';
 
 declare const __NATIVE_BUILD__: boolean;
 
@@ -210,7 +210,7 @@ function Header({ s }: { s: AppState }) {
   // iOS app with nativeHeader on an iPad: a plain bar like an iPadOS navigation bar in place of the web header: the
   // sidebar button, the name of what's showing, a search field and the account button. No logo, no gradient.
   const lay = useLayout();
-  const ipad = __NATIVE_BUILD__ && config.nativeHeader && lay === 'tablet';
+  const ipad = lay !== 'phone' && ipadNative();
   const ipadTitle = !ipad
     ? undefined
     : r.view === 'mail'
@@ -248,6 +248,11 @@ function Header({ s }: { s: AppState }) {
       <SearchBox s={s} />
       <div class="header-right">
         <CallBadge />
+        {ipad && (
+          <button class="ib ipad-compose" aria-label={t('nav.compose')} title={t('nav.compose')} onClick={() => openCompose()}>
+            <Icon name="compose" size={24} />
+          </button>
+        )}
         <Menu
           label={t('header.account', { email: s.me })}
           class={`avatar-btn ${online || config.demo ? '' : 'offline'} ${s.update ? 'has-update' : ''}`}
@@ -374,7 +379,7 @@ function Sidebar({ s }: { s: AppState }) {
   const page = useLargeTitle();
   // The iOS app on an iPad: an iPadOS sidebar, titled Mailboxes like Mail's (styles.css).
   const lay = useLayout();
-  const titled = page || (isNative && lay === 'tablet');
+  const titled = page || (lay !== 'phone' && ipadNative());
   const r = s.route;
   const active = (f: Folder) => r.view === 'mail' && r.q === undefined && !r.label && (r.folder ?? 'inbox') === f;
   const primary: Folder[] = ['inbox', 'starred', 'snoozed', 'important', 'sent', 'scheduled', 'drafts'];
@@ -536,7 +541,7 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
   return (
     <div class={`card glass ${reading ? 'reading' : ''} ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
       <Sidebar s={s} />
-      {!prefs.sidebarCollapsed && lay === 'desktop' && <Splitter col="sidebar" />}
+      {!prefs.sidebarCollapsed && lay === 'desktop' && !ipadNative() && <Splitter col="sidebar" />}
       {(showList || under) && <ThreadList s={s} route={route} split={pane === 'right'} under={!showList} />}
       {showList && showRead && pane === 'right' && <Splitter col="list" />}
       {showRead && <ReadingPane s={s} route={route} showBack={pane === 'off' || lay === 'phone'} />}
@@ -554,7 +559,7 @@ function HomeCard({ s, page = 'home' }: { s: AppState; page?: 'home' | 'attachme
   return (
     <div class={`card glass home-card ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
       <Sidebar s={s} />
-      {!prefs.sidebarCollapsed && lay === 'desktop' && <Splitter col="sidebar" />}
+      {!prefs.sidebarCollapsed && lay === 'desktop' && !ipadNative() && <Splitter col="sidebar" />}
       {page === 'home' ? <Home s={s} /> : page === 'reading' ? <ReadingFeed s={s} /> : <Attachments s={s} />}
       {s.panel && lay === 'desktop' && <Splitter col="panel" side="left" />}
       {s.panel && <SidePanel s={s} />}
