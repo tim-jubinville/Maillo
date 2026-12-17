@@ -4,6 +4,7 @@ import { CATEGORY_LABEL, labelColor, SYSTEM_LABELS } from '../model';
 import { getPrefs } from '../prefs';
 import { CATEGORIES, type Category } from '../route';
 import { actions, type AppState } from '../store';
+import { cachedSuggestions, senderOf, sharedLabels, suggestFolders } from '../suggest';
 import { Menu } from './common';
 import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
@@ -122,10 +123,21 @@ export function LabelList({ s, ids, current, onDone }: { s: AppState; ids: strin
 export function MoveList({ s, ids, current, onDone }: { s: AppState; ids: string[]; current?: string[]; onDone: () => void }) {
   const [q, setQ] = useState('');
   const [active, setActive] = useState(0);
-  const targets = [
+  // Suggested folders for this sender: whatever is known now at once, then Gmail's answer when it comes.
+  const sender = senderOf(ids);
+  const have = current ?? sharedLabels(ids);
+  const [sugg, setSugg] = useState(() => cachedSuggestions(sender, have));
+  useEffect(() => {
+    let live = true;
+    void suggestFolders(sender, have).then((x) => live && setSugg(x));
+    return () => { live = false; };
+  }, [sender]);
+  const all = [
     { id: 'INBOX', name: t('nav.inbox') },
     ...userLabels(s).filter((l) => !SYSTEM_LABELS.has(l.id)).map((l) => ({ id: l.id, name: l.name }))
-  ].filter((x) => matches(x.name, q));
+  ];
+  const suggested = q.trim() ? [] : sugg.map((id) => all.find((x) => x.id === id)).filter((x): x is { id: string; name: string } => !!x);
+  const targets = [...suggested, ...all.filter((x) => matches(x.name, q) && !suggested.includes(x))];
   const cats = categoryTargets(s, ids, current);
   const move = (id: string) => {
     if (id === 'INBOX') actions.moveToInbox(ids);
@@ -135,9 +147,12 @@ export function MoveList({ s, ids, current, onDone }: { s: AppState; ids: string
   return (
     <>
       <FilterInput label={t('act.searchFolders')} value={q} onInput={setQ} count={targets.length} active={active} setActive={setActive} onPick={(i) => move(targets[i].id)} />
+      {suggested.length > 0 && <div class="pop-h">{t('act.suggested')}</div>}
       {targets.map((x, i) => {
         const l = s.labels.find((y) => y.id === x.id);
         return (
+          <>
+          {suggested.length > 0 && i === suggested.length && <hr />}
           <button class={`mi ${i === active ? 'active' : ''}`} onMouseEnter={() => setActive(i)} onClick={() => move(x.id)}>
             {l ? (
               <span aria-hidden="true" style={{ width: '10px', height: '10px', borderRadius: '3px', background: labelColor(l), margin: '0 3px' }} />
@@ -146,6 +161,7 @@ export function MoveList({ s, ids, current, onDone }: { s: AppState; ids: string
             )}
             <span class="ell">{x.name}</span>
           </button>
+          </>
         );
       })}
       {!q.trim() && (
