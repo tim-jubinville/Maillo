@@ -29,6 +29,7 @@ import { PanelBody, SidePanel } from './SidePanel';
 import { listTitle, ThreadList } from './ThreadList';
 import { useLargeTitle } from './LargeTitle';
 import { syncNativeBar } from '../nativeBar';
+import { around, Glass, glassOn } from '../nativeGlass';
 import { Home } from './Home';
 import { ReadingFeed } from './Reading';
 import { readingLabelId } from '../reading';
@@ -241,6 +242,10 @@ function Header({ s }: { s: AppState }) {
     return () => ro.disconnect();
   }, []);
   return (
+    <>
+    {/* iOS app on an iPad: the sidebar button and Compose as Liquid Glass buttons (src/nativeGlass.ts). */}
+    <Glass id="side" align="center" measure={() => around(ref.current?.querySelector('.brandbox > .ib'))} items={ipad && glassOn() && !s.compose && !s.sheet && !s.sidebarOpen ? [{ id: 'side', title: t('nav.menu'), symbol: 'sidebar.left', run: toggleSidebar }] : null} />
+    <Glass id="compose" align="center" measure={() => around(ref.current?.querySelector('.ipad-compose'))} items={ipad && glassOn() && !s.compose && !s.sheet && !s.sidebarOpen ? [{ id: 'compose', title: t('nav.compose'), symbol: 'square.and.pencil', run: () => openCompose() }] : null} />
     <header class={`header ${large ? 'has-lt' : ''} ${native && !large ? 'no-bar' : ''} ${ipad ? 'ipad-bar' : ''}`} ref={ref}>
       <div class="brandbox">
         <button
@@ -267,6 +272,7 @@ function Header({ s }: { s: AppState }) {
         <AccountMenu s={s} align="right" />
       </div>
     </header>
+    </>
   );
 }
 

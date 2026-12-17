@@ -38,6 +38,9 @@ interface MailloNativePlugin {
   /** Shows a native toolbar (Liquid Glass) at the bottom of the screen, or replaces its items. */
   setBar(o: { id: string; items: NativeBarItem[]; align?: BarAlign }): Promise<void>;
   clearBar(): Promise<void>;
+  /** iPad: a toolbar laid over the page at rect (CSS pixels), with a clear background so its buttons are Liquid Glass. */
+  setGlass(o: { id: string; rect: NativeRect; items: NativeBarItem[]; align: GlassAlign; itemsChanged: boolean }): Promise<void>;
+  clearGlass(o: { id: string }): Promise<void>;
   /** A tap on a bar button or a pick in one of its menus. */
   addListener(event: 'barPick', fn: (d: { bar: string; item: string }) => void): Promise<PluginListenerHandle>;
   /** How much of the bottom of the screen the bar covers, in CSS pixels (0 when it's hidden). */
@@ -80,11 +83,13 @@ export interface NativeBarItem {
   disabled?: boolean;
   menu?: NativeMenuItem[];
   /** "search": a wide capsule that looks like a search field (the list's bar, as in Mail). */
-  kind?: 'search';
+  kind?: 'search' | 'space';
 }
 
 /** Where the bar's buttons sit: grouped in the middle, at the right end, or spread out with space between each. */
 export type BarAlign = 'center' | 'trailing' | 'spread';
+/** A glass toolbar's buttons: from the leading edge, at the trailing end, or in the middle ("space" items split them). */
+export type GlassAlign = 'leading' | 'trailing' | 'center';
 
 export type HapticKind = 'light' | 'medium' | 'soft' | 'selection' | 'success' | 'warning';
 
@@ -221,6 +226,18 @@ export function onNativeMenuPick(fn: (menu: string, item: string) => void): void
 
 export function nativeSetBar(id: string, items: NativeBarItem[], align: BarAlign = 'center'): void {
   Native.setBar({ id, items, align }).catch(() => undefined);
+}
+
+export function nativeSetGlass(id: string, rect: NativeRect, items: NativeBarItem[], align: GlassAlign, itemsChanged: boolean): Promise<void> {
+  return Native.setGlass({ id, rect, items, align, itemsChanged });
+}
+
+export function nativeClearGlass(id: string): void {
+  Native.clearGlass({ id }).catch(() => undefined);
+}
+
+export function onNativeBarPick(pick: (bar: string, item: string) => void): void {
+  Native.addListener('barPick', (d) => pick(d.bar, d.item)).catch(() => undefined);
 }
 
 export function nativeClearBar(): void {

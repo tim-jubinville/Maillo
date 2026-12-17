@@ -17,7 +17,7 @@ declare const __NATIVE_BUILD__: boolean;
 export interface Item extends Omit<NativeMenuItem, 'children'> {
   run?: () => void;
   /** Native bars only: see NativeBarItem.kind. */
-  kind?: 'search';
+  kind?: 'search' | 'space';
   children?: Item[];
 }
 

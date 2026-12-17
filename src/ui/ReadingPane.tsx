@@ -25,6 +25,8 @@ import { PILE_ICON, pileKey } from './Piles';
 import { keyProps } from '../tooltip';
 import { addToReading, inReading, removeFromReading, useReading } from '../reading';
 import { nativeBarsOn, nativeBarItems, syncNativeBar } from '../nativeBar';
+import { Glass, glassOn } from '../nativeGlass';
+import type { Item } from '../nativeMenu';
 import { betternoteOn, saveToBetternote } from '../betternote';
 
 async function showOriginal(id: string) {
@@ -153,17 +155,24 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
   // iOS app with nativeBars, phones: the ribbon becomes a native toolbar (src/nativeBar.ts).
   // Shown while the conversation is still loading too, so the list's bar turns straight into this one as it opens.
   const nativeBar = nativeBarsOn() && narrow && !o.error && !s.compose && !s.sheet;
-  syncNativeBar(
-    'reading',
-    nativeBar
-      ? nativeBarItems(barItems, id, o.labelIds, [
-          { id: 'important', title: important ? t('act.markNotImportant') : t('act.markImportant'), symbol: 'bookmark', run: () => actions.important(id, !important) },
-          { id: 'filter', title: t('act.filterLike'), symbol: 'line.3.horizontal.decrease', run: () => go('#/settings/filters') },
-          ...(last ? [{ id: 'original', title: t('act.original'), symbol: 'doc.plaintext', run: () => showOriginal(last.id) }] : []),
-          ...(last && betternoteOn() ? [{ id: 'betternote', title: t('bn.save'), symbol: 'note.text.badge.plus', run: () => saveToBetternote(last.id, o.id) }] : [])
-        ])
-      : null
-  );
+  const extras: Item[] = [
+    { id: 'important', title: important ? t('act.markNotImportant') : t('act.markImportant'), symbol: 'bookmark', run: () => actions.important(id, !important) },
+    { id: 'filter', title: t('act.filterLike'), symbol: 'line.3.horizontal.decrease', run: () => go('#/settings/filters') },
+    ...(last ? [{ id: 'original', title: t('act.original'), symbol: 'doc.plaintext', run: () => showOriginal(last.id) }] : []),
+    ...(last && betternoteOn() ? [{ id: 'betternote', title: t('bn.save'), symbol: 'note.text.badge.plus', run: () => saveToBetternote(last.id, o.id) }] : [])
+  ];
+  syncNativeBar('reading', nativeBar ? nativeBarItems(barItems, id, o.labelIds, extras) : null);
+  // iOS app on an iPad: the ribbon becomes a toolbar of Liquid Glass buttons laid over it (src/nativeGlass.ts),
+  // newer and older at the leading end, the actions grouped at the trailing end, like Mail.
+  const glass =
+    glassOn() && !o.error && !s.compose && !s.sheet && !s.showKeys && !s.sidebarOpen
+      ? [
+          { id: 'newer', title: t('list.newer'), symbol: 'chevron.up', disabled: !(idx > 0), run: () => go(threadHash(route, ids[idx - 1])) },
+          { id: 'older', title: t('list.older'), symbol: 'chevron.down', disabled: !(idx >= 0 && idx < ids.length - 1), run: () => go(threadHash(route, ids[idx + 1])) },
+          { id: 'sp', title: '', kind: 'space' as const },
+          ...nativeBarItems(barItems, id, o.labelIds, [...extras, { id: 'print', title: t('act.print'), symbol: 'printer', run: () => window.print() }], Math.max(3, Math.min(7, Math.floor(((document.querySelector('.readcol')?.clientWidth ?? 420) - 190) / 46))))
+        ]
+      : null;
 
   return (
     <section
@@ -171,6 +180,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
       aria-label={t('read.label')}
       {...dropZone('label', ([labelId]) => actions.label([o.id], [labelId], []))}
     >
+      <Glass id="read" measure={() => document.querySelector('.readcol .read-ribbon')?.getBoundingClientRect() ?? null} items={glass} />
       <Ribbon label={t('read.label')} class="read-ribbon">
       <RibbonBar
         showBack={showBack}
