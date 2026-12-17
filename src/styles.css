@@ -2112,6 +2112,12 @@ a.hline:hover b { text-decoration: underline; }
   font-family: -apple-system, system-ui, sans-serif;
 }
 
+/* The reading view's back swipe: a thin strip along the left edge, under the top bar, above the messages (ReadingPane). */
+.edge-catch {
+  position: fixed; z-index: 8; left: 0; width: 22px; bottom: 0;
+  top: calc(env(safe-area-inset-top, 0px) + var(--head-h, 52px)); touch-action: pan-y;
+}
+
 /*
  * iOS app with nativeHeader on an iPad (App.tsx, Header, .ipad-bar): a plain bar like an iPadOS navigation bar in place
  * of the web header. The sidebar button in the accent colour, the name of what's showing in bold, an iOS search field
