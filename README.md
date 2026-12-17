@@ -81,7 +81,7 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 - Vacation responder
 - Read-only status for forwarding, IMAP and POP
 - Display options: density, reading pane (none by default, like Gmail: a one-line list that opens conversations in its place; or beside the list), inbox categories, default reply (sender or everyone), images, page size, language, keyboard shortcuts
-- Appearance: light, dark or system mode, three colour themes on the web (Sky, Aurora, Dusk: a soft colour mesh behind frosted glass; the iOS app keeps its ten), interface text size, two-tone or outline icons (Phosphor on the web), hover tooltips on icon buttons, and a custom logo upload
+- Appearance: light, dark or system mode, four colour themes on the web (Sky, Daybreak, Aurora, Dusk: a soft colour mesh behind frosted glass; the iOS app keeps its ten), interface text size, two-tone or outline icons (Phosphor on the web), hover tooltips on icon buttons, and a custom logo upload
 - On a desktop, the web app uses the Workspace layout: search, mailboxes, Views (Newsletters, Attachments), labels and the side apps in one sidebar; the list in a glass panel; conversations in a panel that floats over the list
 - Updates: notices when a new release is out and one-click install from GitHub, or upload a release zip; automatic backup and one-click restore (PHP hosts)
 

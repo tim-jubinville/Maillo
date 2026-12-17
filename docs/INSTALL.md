@@ -106,7 +106,7 @@ Every setting is explained in the file itself, in plain language. Text goes betw
 | `allowedDomains` | Domains allowed to use this install, such as `'example.com'`. |
 | `adminAccounts` | Optional. Who may install updates, roll back, change the logo, and store or remove the client secret and AI key. Empty: the addresses in `allowedAccounts`; with only `allowedDomains`, everyone allowed. |
 | `language` | `'auto'`, `'en'` or `'fr'`. People can also change it in Settings. |
-| `theme` | Default colour theme. Web: `sky`, `aurora` or `dusk`. iOS app (`config.native.js`): `sky`, `teal`, `pine`, `iris`, `plum`, `coral`, `tangerine`, `sunflower`, `cocoa` or `steel`. Another value falls back to `sky`. Each person can pick their own in Settings → Appearance, along with light, dark or system mode. |
+| `theme` | Default colour theme. Web: `sky`, `daybreak`, `aurora` or `dusk`. iOS app (`config.native.js`): `sky`, `teal`, `pine`, `iris`, `plum`, `coral`, `tangerine`, `sunflower`, `cocoa` or `steel`. Another value falls back to `sky`. Each person can pick their own in Settings → Appearance, along with light, dark or system mode. |
 | `accentColor` | Optional hex colour that replaces the default theme's accent. |
 | `features.calendar` | Shows today's events in the side panel, in their Google Calendar colours, with a Join button for video calls (Meet, Zoom, Teams, Webex). A toggle switches between a list of events and a day view on an hour grid. Adds three read-only Calendar permissions at sign-in. |
 | `features.tasks` | Shows Google Tasks in the side panel and an "Add to Tasks" button. Adds the Tasks permission. |

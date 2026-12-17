@@ -1,7 +1,7 @@
 import { header, parseAddress, displayName, decodeEntities, repairMojibake, type Address } from './gmail/mime';
 import type { GLabel, GThread, ListThreadsParams } from './gmail/types';
 import { t, locale, type StringKey } from './i18n';
-import type { Category, Folder, MailRoute } from './route';
+import type { Category, Folder, MailRoute, SmartView } from './route';
 
 export interface ThreadRow {
   id: string;
@@ -51,11 +51,44 @@ const FOLDER_QUERY: Record<Folder, ListThreadsParams> = {
   trash: { labelIds: ['TRASH'], includeSpamTrash: true }
 };
 
+/** Sender addresses that are almost always machines. */
+const AUTOMATED = /^(no-?reply|do-?not-?reply|notifications?|notify|mailer-daemon|postmaster|bounces?|alerts?|news(letter)?|digest|billing|invoices?|receipts?|orders?|shipping|rewards|marketing|promo|offers?|deals|updates?|info|hello|team|support|accounts?|security|calendar-notification)[+.@-]/i;
+const AUTO_CATEGORIES = ['CATEGORY_PROMOTIONS', 'CATEGORY_SOCIAL', 'CATEGORY_UPDATES', 'CATEGORY_FORUMS'];
+
+/** A conversation whose last message came from a person rather than a newsletter, a shop or a service. */
+export function fromPerson(row: ThreadRow): boolean {
+  return !row.lastFromMe && !row.labelIds.some((l) => AUTO_CATEGORIES.includes(l)) && !AUTOMATED.test(row.lastFrom.email);
+}
+
+/** How long a question you sent waits before "Waiting on others" lists it. */
+const WAIT_MS = 2 * 24 * 3600_000;
+
+/**
+ * The Views: Needs reply (Inbox conversations where a person wrote last), From people (every Inbox conversation
+ * from a person, answered or not) and Waiting on others (questions you sent, unanswered for two days).
+ * Gmail's search can't tell who wrote last, so Maillo lists the Inbox (or recent Sent mail) and keeps these.
+ */
+const SMART_QUERY: Record<SmartView, ListThreadsParams> = {
+  reply: { labelIds: ['INBOX'] },
+  people: { labelIds: ['INBOX'] },
+  waiting: { q: 'in:sent newer_than:60d' }
+};
+
+function inSmartView(v: SmartView, row: ThreadRow): boolean {
+  if (row.labelIds.includes('TRASH') || row.labelIds.includes('SPAM')) return false;
+  if (v === 'waiting') return row.lastFromMe && row.snippet.includes('?') && Date.now() - row.date.getTime() > WAIT_MS;
+  if (!row.labelIds.includes('INBOX')) return false;
+  if (v === 'reply') return fromPerson(row) && !row.hasDraft;
+  // From people: the conversation started with, or last heard from, a person.
+  return fromPerson(row) || (row.lastFromMe && !AUTOMATED.test(row.firstFrom.email) && !row.labelIds.some((l) => AUTO_CATEGORIES.includes(l)));
+}
+
 /**
  * Whether a listed conversation still belongs in the list being shown. Gmail's search can be out of step with
  * the labels themselves, so the Inbox keeps only conversations that really carry INBOX.
  */
 export function belongsInList(r: MailRoute, row: ThreadRow): boolean {
+  if (r.smart) return inSmartView(r.smart, row);
   if (r.q !== undefined || r.label || (r.folder ?? 'inbox') !== 'inbox') return true;
   return row.labelIds.includes('INBOX');
 }
@@ -68,6 +101,7 @@ export function listParams(r: MailRoute, tabs: boolean, filter: ListFilter = 'al
 }
 
 function baseParams(r: MailRoute, tabs: boolean): ListThreadsParams {
+  if (r.smart) return SMART_QUERY[r.smart];
   if (r.q !== undefined) return { q: r.q };
   if (r.label) return { labelIds: [r.label] };
   const f = r.folder ?? 'inbox';

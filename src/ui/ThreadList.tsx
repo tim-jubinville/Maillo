@@ -38,7 +38,9 @@ export function listTitle(s: AppState, route: MailRoute): string {
     ? t('search.results')
     : route.label
       ? s.labels.find((l) => l.id === route.label)?.name ?? ''
-      : t(`nav.${route.folder ?? 'inbox'}` as StringKey);
+      : route.smart
+        ? t(`view.${route.smart}` as StringKey)
+        : t(`nav.${route.folder ?? 'inbox'}` as StringKey);
 }
 
 const FILTER_SYMBOL: Record<ListFilter, string> = { all: 'tray', unread: 'envelope.badge', starred: 'star' };
@@ -252,7 +254,29 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
           </div>
         )}
       </div>
+      {wsMode() && <KeyHints />}
     </section>
+  );
+}
+
+/** Desktop web: the main shortcuts, quietly along the foot of the list. */
+function KeyHints() {
+  const hints: [string[], StringKey][] = [
+    [['J', 'K'], 'hint.move'],
+    [['E'], 'hint.archive'],
+    [['R'], 'hint.reply'],
+    [['T'], 'hint.action'],
+    [['P'], 'hint.aside'],
+    [['?'], 'hint.all']
+  ];
+  return (
+    <div class="key-hints" aria-hidden="true">
+      {hints.map(([keys, label]) => (
+        <span>
+          {keys.map((k) => <span class="kbd">{k}</span>)} {t(label)}
+        </span>
+      ))}
+    </div>
   );
 }
 
