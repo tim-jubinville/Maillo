@@ -148,7 +148,7 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
   const filterItem = (f: ListFilter) => ({ id: `filter:${f}`, title: t(`filter.${f}`), symbol: FILTER_SYMBOL[f], checked: filter === f, run: () => setListFilter(f) });
   syncNativeBar(
     'list',
-    nativeBarsOn() && narrow && !sel.length && !route.thread && !s.compose && !s.sheet
+    nativeBarsOn() && narrow && !sel.length && !route.thread && !s.compose && !s.sheet && !s.searching
       ? [
           {
             id: 'filter',

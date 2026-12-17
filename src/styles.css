@@ -2023,8 +2023,12 @@ a.hline:hover b { text-decoration: underline; }
 :root.native-bar .app .rows { padding-bottom: calc(var(--native-bar-h, 90px) + 12px); }
 :root.native-bar .compose-fab, :root.native-bar .pile-wrap { display: none; }
 /* Under the list the bar only holds Compose, at the right (ThreadList.tsx): the piles stay, just above it. */
-:root.native-bar.native-bar-trailing .pile-wrap { display: flex; bottom: calc(var(--native-bar-h, 90px) + 4px); }
-:root.native-bar.native-bar-trailing .app.has-pile .rows { padding-bottom: calc(var(--native-bar-h, 90px) + 84px); }
+:root.native-bar.native-bar-trailing .pile-wrap { display: flex; bottom: calc(var(--native-bar-h, 90px) + 16px); }
+/* The fan opens just above the piles (they're over the native bar here). */
+:root.native-bar.native-bar-trailing .fan { bottom: calc(var(--native-bar-h, 90px) + 16px + 104px); }
+/* While a pile's conversations fan out above it, the pile itself steps away (they came out of it). */
+:root.native-bar .pile-wrap.is-open .pile.on .pile-card { opacity: 0; transform: translateY(6px) scale(0.96); }
+:root.native-bar.native-bar-trailing .app.has-pile .rows { padding-bottom: calc(var(--native-bar-h, 90px) + 96px); }
 
 /* With nativeBars, phones also get one full-width bar at the top that never moves: the list's ribbon (Inbox, select,
    refresh, pages) on the list, and Back plus newer/older in a conversation. The header stays put too. */
@@ -2173,7 +2177,8 @@ a.hline:hover b { text-decoration: underline; }
   :root.native-header .app { --mbx-p: 0; transition: --mbx-p 0.44s cubic-bezier(0.25, 0.9, 0.3, 1); }
   :root.native-header .app.mbx-open { --mbx-p: 1; }
   :root.native-header .app.mbx-drag { transition: none; }
-  :root.native-header .app > .header, :root.native-header .card > :not(.sidebar), :root.native-header .app > .pile-wrap {
+  /* Only while the page is open, dragged or on its way: a transform pins fixed things inside to the moving box. */
+  :root.native-header .app:is(.mbx-open, .mbx-drag, .mbx-anim) > .header, :root.native-header .app:is(.mbx-open, .mbx-drag, .mbx-anim) .card > :not(.sidebar), :root.native-header .app:is(.mbx-open, .mbx-drag, .mbx-anim) > .pile-wrap {
     transform: translate3d(calc(var(--mbx-p) * 100vw), 0, 0);
     box-shadow: -6px 0 24px rgba(0, 0, 0, calc(min(var(--mbx-p) * 4, 1) * 0.12));
   }
@@ -2254,4 +2259,52 @@ a.hline:hover b { text-decoration: underline; }
 @media (max-width: 700px) {
   .lt-filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; color: var(--muted); font-size: calc(14px * var(--ts, 1)); font-weight: 600; }
   .lt-filter .chip { height: 30px; }
+}
+
+/*
+ * The iOS app on phones, searching (SearchBox.tsx, :root.searching), like Mail: a page of its own. The field sits at
+ * the bottom, just above the keyboard (mobile.ts keeps the visible area in --vvt / --vvh), with a round close button
+ * beside it; the recent searches and suggestions fill the screen above it as plain rows. The list, its bars and the
+ * piles step aside.
+ */
+.search-page, .search-x { display: none; }
+@media (max-width: 700px) {
+  :root.searching .app > .header { visibility: hidden; }
+  :root.searching .pile-wrap, :root.searching .toasts, :root.searching .compose-fab { visibility: hidden; }
+  :root.searching .search-page { display: block; visibility: visible; position: fixed; inset: 0; z-index: 64; background: var(--surface); }
+  :root.searching .app > .header .search, :root.searching .app > .header .search:focus-within {
+    --sb: calc(var(--vvt, 0px) + var(--vvh, 100dvh) - 56px);
+    visibility: visible; opacity: 1; pointer-events: auto; overflow: visible; margin: 0; cursor: auto; transform: none;
+    position: fixed; z-index: 66; top: var(--sb); left: calc(12px + env(safe-area-inset-left)); right: calc(66px + env(safe-area-inset-right));
+    width: auto; height: 46px; padding: 0 12px; gap: 8px; justify-content: flex-start; border-radius: 23px;
+    background: var(--surface); border: 1px solid var(--edge); color: var(--muted);
+    box-shadow: 0 1px 2px rgba(20, 33, 61, 0.06), 0 8px 24px rgba(20, 33, 61, 0.12);
+    transition: top 0.25s cubic-bezier(0.25, 0.9, 0.3, 1);
+  }
+  /* Without the keyboard, the field rests above the home indicator. */
+  :root.searching .app:not(.kb-open) > .header .search { --sb: calc(var(--vvt, 0px) + var(--vvh, 100dvh) - 56px - env(safe-area-inset-bottom)); }
+  :root.searching .header .search input { position: static; opacity: 1; cursor: text; font-size: max(16px, calc(17px * var(--ts, 1))); }
+  :root.searching .search-x {
+    display: inline-flex; visibility: visible; position: fixed; z-index: 66; top: var(--sb); right: calc(12px + env(safe-area-inset-right));
+    width: 46px; height: 46px; border-radius: 50%; align-items: center; justify-content: center; padding: 0; cursor: pointer;
+    background: var(--surface); border: 1px solid var(--edge); color: var(--ink);
+    box-shadow: 0 1px 2px rgba(20, 33, 61, 0.06), 0 8px 24px rgba(20, 33, 61, 0.12);
+    transition: top 0.25s cubic-bezier(0.25, 0.9, 0.3, 1);
+  }
+  /* The rows fill the page above the field, plain like a system list. */
+  :root.searching .search .sugg {
+    position: fixed; z-index: 65; top: 0; left: 0; right: 0; bottom: calc(100dvh - var(--sb) + 8px); max-height: none;
+    padding: calc(env(safe-area-inset-top) + 12px) calc(8px + env(safe-area-inset-right)) 8px calc(8px + env(safe-area-inset-left));
+    border: 0; border-radius: 0; box-shadow: none; background: transparent; overscroll-behavior: contain;
+    font-family: -apple-system, system-ui, sans-serif;
+  }
+  :root.searching .sugg-h { padding: 14px 12px 6px; font-size: calc(20px * var(--ts, 1)); font-weight: 700; letter-spacing: 0; text-transform: none; color: var(--ink); }
+  :root.searching .sugg-i { min-height: 48px; padding: 4px 12px; gap: 14px; font-size: calc(17px * var(--ts, 1)); border-radius: 10px; }
+  :root.searching .sugg-i.on { background: none; }
+  :root.searching .sugg-i:active { background: rgba(120, 120, 128, 0.16); }
+  :root.searching .sugg-ic { width: 24px; color: var(--accent); }
+  :root.searching .sugg-sub, :root.searching .sugg-d { font-size: calc(15px * var(--ts, 1)); }
+}
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+  :root.searching .app > .header .search, :root.searching .search-x { transition: none; }
 }

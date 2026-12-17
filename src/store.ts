@@ -142,6 +142,8 @@ export interface AppState {
   /** A newer release the server can install, from update.php's daily check. */
   update?: { version: string; url: string; canInstall: boolean };
   sidebarOpen: boolean;
+  /** iOS app on phones: the search page is open (SearchBox.tsx), like Mail's, with the field above the keyboard. */
+  searching: boolean;
   /** The list's filter (the iOS app's list bar). Back to 'all' when another list opens. */
   listFilter: ListFilter;
   recent: Address[];
@@ -184,6 +186,7 @@ let state: AppState = {
   sendAs: [],
   showKeys: false,
   sidebarOpen: false,
+  searching: false,
   listFilter: 'all',
   recent: [],
   piles: { action: { rows: [] }, aside: { rows: [] } },
