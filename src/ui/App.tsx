@@ -92,6 +92,7 @@ export function App() {
           ws ? (
             <div class="card ws-card" style={layoutVars()}>
               <Sidebar s={s} />
+              <Splitter col="sidebar" />
               <div class="ws-main glass settings-card">
                 <Settings s={s} section={s.route.section} index={!!s.route.index} />
               </div>
@@ -628,6 +629,7 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
     return (
       <div class={`card ws-card ${reading ? 'reading' : ''}`} style={layoutVars()}>
         <Sidebar s={s} />
+        <Splitter col="sidebar" />
         <div class={`ws-main glass ${reading ? 'peeking' : ''}`}>
           <ThreadList s={s} route={route} split={false} />
           {reading && <ReadingPane s={s} route={route} showBack />}
@@ -660,6 +662,7 @@ function PageCard({ s, page }: { s: AppState; page: 'attachments' | 'reading' })
     return (
       <div class="card ws-card page-card" style={layoutVars()}>
         <Sidebar s={s} />
+        <Splitter col="sidebar" />
         <div class="ws-main glass">
           {content}
           <span class="ws-appfloat glass"><AppButtons s={s} /></span>
