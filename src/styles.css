@@ -2304,3 +2304,52 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
 
 /* The Dynamic theme's next sky, over the page's background and under everything else (theme.ts, applyDrift). */
 .bg-drift { position: fixed; inset: 0; z-index: -1; pointer-events: none; }
+/*
+ * The iOS app (iPhone and iPad): compose is a sheet like Mail's (Compose.tsx, .compose.sheet). On a phone it rises
+ * from the bottom to just under the status bar, with rounded top corners; on an iPad it's a form sheet in the middle.
+ * Its bar has a grabber, Cancel (✕) and Send (↑) either side of the title; dragging the bar down puts it away.
+ * The fields read like Mail's (To:, Cc/Bcc:, Subject: on plain rows with hairlines), in the system font.
+ */
+.sheet-scrim { position: fixed; inset: 0; z-index: 49; background: rgba(0, 0, 0, 0.3); animation: fadein 0.25s ease-out; }
+@keyframes sheet-up { from { transform: translateY(105vh); } }
+:root .compose.sheet {
+  position: fixed; z-index: 50; left: 0; right: 0; bottom: auto; width: auto; max-width: none; transform: none;
+  top: calc(var(--vvt, 0px) + env(safe-area-inset-top) + 10px); height: calc(var(--vvh, 100dvh) - env(safe-area-inset-top) - 10px);
+  padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); border: 0; border-radius: 14px 14px 0 0;
+  background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: 0 -6px 30px rgba(0, 0, 0, 0.16);
+  font-family: -apple-system, system-ui, sans-serif; animation: sheet-up 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); overflow: hidden;
+}
+@media (min-width: 701px) {
+  :root .compose.sheet {
+    left: 50%; top: 50%; width: min(720px, 92vw); height: min(820px, 88vh, calc(var(--vvh, 100dvh) - 24px)); padding: 0;
+    translate: -50% -50%; border-radius: 18px; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.28);
+  }
+  :root .compose.sheet:has(:focus) { top: calc(var(--vvt, 0px) + 12px); translate: -50% 0; }
+}
+@media (prefers-reduced-motion: reduce) { :root .compose.sheet, .sheet-scrim { animation: none; } }
+.sheet-head { position: relative; display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 10px; padding: 16px 14px 10px; touch-action: none; flex: none; }
+.sheet-grab { position: absolute; top: 6px; left: 50%; width: 36px; height: 5px; margin-left: -18px; border-radius: 3px; background: rgba(120, 120, 128, 0.35); }
+.sheet-title { display: flex; flex-direction: column; align-items: center; min-width: 0; line-height: 1.2; }
+.sheet-title b { max-width: 100%; font-size: calc(17px * var(--ts, 1)); font-weight: 600; color: var(--ink); }
+.sheet-title .st { font-size: calc(12px * var(--ts, 1)); color: var(--muted); }
+.sheet-title .st:empty { display: none; }
+.sheet-btn { width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; }
+.sheet-cancel { background: rgba(120, 120, 128, 0.14); color: var(--ink); }
+[data-mode='dark'] .sheet-cancel { background: rgba(120, 120, 128, 0.28); }
+.sheet-send { background: var(--accent); color: #fff; box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 30%, transparent); }
+.sheet-btn:active { transform: scale(0.92); }
+.compose.sheet .field { min-height: 48px; padding: 4px 16px; border-bottom: 0.5px solid var(--ios-sep, var(--row-line)); }
+.compose.sheet .field > label, .compose.sheet .field > .flabel { width: auto; min-width: 0; font-size: calc(17px * var(--ts, 1)); color: var(--muted); }
+.compose.sheet .field input.bare, .compose.sheet .field select.bare { font-size: max(16px, calc(17px * var(--ts, 1))); font-family: inherit; }
+.compose.sheet .field button { color: var(--accent); font-size: calc(15px * var(--ts, 1)); }
+.compose.sheet .rchip { height: 30px; font-size: calc(15px * var(--ts, 1)); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+.compose.sheet .editor { padding: 14px 16px; font-size: max(16px, calc(17px * var(--ts, 1))); line-height: 1.45; font-family: inherit; }
+.compose.sheet .sendbtn { display: none; }
+.compose.sheet .compose-foot { flex: none; padding: 6px 10px calc(6px + env(safe-area-inset-bottom)); gap: 4px; border-top: 0.5px solid var(--ios-sep, var(--row-line)); }
+.compose.sheet .compose-foot .ib { width: 40px; height: 40px; }
+.compose.sheet .fmtbar { margin: 0 10px 6px; border: 0; background: rgba(120, 120, 128, 0.12); }
+.compose.sheet .suggest { left: 12px; right: 12px; width: auto; }
+/* While the sheet is up, the app behind it stays put (no floating buttons, piles or toasts over the sheet's edge). */
+.app:has(.compose.sheet) .compose-fab, .app:has(.compose.sheet) .pile-wrap { display: none; }
+.compose.sheet .compose-foot { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.compose.sheet .compose-foot > * { flex: none; }

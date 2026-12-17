@@ -23,7 +23,7 @@ const REGULAR = {
   signature: 'signature', minimize: 'minus', maximize: 'arrows-out-simple', globe: 'globe-simple', filter: 'funnel-simple', sun: 'sun',
   keyboard: 'keyboard', bell: 'bell', bellOff: 'bell-slash', device: 'desktop', play: 'play', info: 'info', image: 'image',
   logout: 'sign-out', code: 'code', bold: 'text-b', italic: 'text-italic', copy: 'copy', phone: 'phone', pin: 'push-pin',
-  underline: 'text-underline', snippet: 'chat-centered-text'
+  underline: 'text-underline', snippet: 'chat-centered-text', textFormat: 'text-aa', arrowUp: 'arrow-up'
 };
 
 // Maillo's colour icon names (ColorIcons.tsx) → Phosphor names, drawn in the duotone weight. The AI icons keep their own.

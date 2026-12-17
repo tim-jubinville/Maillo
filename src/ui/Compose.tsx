@@ -141,9 +141,19 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
   const status = c.status === 'saving' ? t('compose.saving') : c.status === 'saved' ? t('compose.saved') : '';
   const fromOptions = s.sendAs.filter((x) => !x.verificationStatus || x.verificationStatus === 'accepted');
 
+  // The iOS app (iPhone and iPad): a sheet like Mail's, sliding up over the app, with Cancel and Send in its own
+  // bar; swiping its bar down puts it away (keeping the draft). No minimize, maximize or pop-out there.
+  const sheet = isNative && !c.popout;
+  const min = c.minimized && !c.popout && !sheet;
+  const close = () => { syncHtml(true); closeCompose(); };
+  const drag = useSheetDrag(close);
+
   return (
+    <>
+    {sheet && <div class="sheet-scrim" aria-hidden="true" />}
     <div
-      class={`compose ${c.popout ? 'popped' : ''} ${c.maximized && !c.popout ? 'max' : ''} ${c.minimized && !c.popout ? 'min' : ''}`}
+      ref={drag.ref}
+      class={`compose ${sheet ? 'sheet' : ''} ${c.popout ? 'popped' : ''} ${c.maximized && !c.popout && !sheet ? 'max' : ''} ${min ? 'min' : ''}`}
       role="dialog"
       aria-label={title}
       onKeyDown={onKey}
@@ -153,7 +163,18 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
         if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files);
       }}
     >
-      <div class="compose-head" onDblClick={() => !c.popout && updateCompose({ minimized: !c.minimized })}>
+      {sheet && (
+        <div class="sheet-head" {...drag.handle}>
+          <span class="sheet-grab" aria-hidden="true" />
+          <button class="sheet-btn sheet-cancel" aria-label={t('compose.close')} title={t('compose.close')} onClick={close}><Icon name="x" size={20} /></button>
+          <div class="sheet-title">
+            <b class="ell">{title}</b>
+            <span class="st" aria-live="polite">{status}</span>
+          </div>
+          <button class="sheet-btn sheet-send" aria-label={t('compose.send')} title={t('compose.send')} onClick={send}><Icon name="arrowUp" size={20} /></button>
+        </div>
+      )}
+      {!sheet && <div class="compose-head" onDblClick={() => !c.popout && updateCompose({ minimized: !c.minimized })}>
         <b class="ell">{title}</b>
         {(!c.minimized || c.popout) && <span class="st" aria-live="polite">{status}</span>}
         {c.popout ? (
@@ -177,9 +198,9 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
         <button class="ib sm" aria-label={t('compose.close')} title={t('compose.close')} onClick={() => { syncHtml(true); closeCompose(); }}>
           <Icon name="x" />
         </button>
-      </div>
+      </div>}
 
-      <div style={{ display: c.minimized ? 'none' : 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+      <div class="compose-body" style={{ display: min ? 'none' : 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
         {fromOptions.length > 1 && (
           <div class="field">
             <label for={`from-${c.key}`}>{t('compose.from')}</label>
@@ -289,7 +310,8 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
         <div class="compose-foot">
           <button class="sendbtn" onClick={send} title="Ctrl/⌘ + Enter">{t('compose.send')}</button>
           <button class="ib" aria-pressed={fmt} aria-label="Formatting" title="Formatting" onClick={() => setFmt(!fmt)} style={fmt ? { background: 'var(--hover)', color: 'var(--ink)' } : undefined}>
-            <Icon name="italic" />
+            {/* "Aa", like Mail's format button: an italic I read as a second italic button. */}
+            <Icon name="textFormat" />
           </button>
           <button class="ib" style={{ color: 'var(--c-scheduled)' }} aria-label={t('compose.attach')} title={t('compose.attach')} onClick={() => fileInput.current?.click()}>
             <Icon name="clip" />
@@ -353,7 +375,52 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
         </div>
       </div>
     </div>
+    </>
   );
+}
+
+/**
+ * The compose sheet's bar can be dragged down, like an iOS sheet: it follows the finger, and let go far enough (or
+ * flicked) it slides away and `close` runs; otherwise it springs back.
+ */
+function useSheetDrag(close: () => void) {
+  const ref = useRef<HTMLDivElement>(null);
+  const st = useRef<{ y: number; t: number; dy: number } | null>(null);
+  const set = (dy: number, anim: boolean) => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.transition = anim ? 'transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1)' : 'none';
+    el.style.transform = dy ? `translateY(${dy}px)` : '';
+    el.previousElementSibling?.setAttribute('style', `opacity: ${Math.max(0, 1 - dy / 500)}`);
+  };
+  const handle = {
+    onPointerDown: (e: PointerEvent) => {
+      if ((e.target as HTMLElement).closest('button')) return;
+      st.current = { y: e.clientY, t: e.timeStamp, dy: 0 };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    },
+    onPointerMove: (e: PointerEvent) => {
+      const g = st.current;
+      if (!g) return;
+      g.dy = Math.max(0, e.clientY - g.y);
+      set(g.dy, false);
+    },
+    onPointerUp: (e: PointerEvent) => {
+      const g = st.current;
+      st.current = null;
+      if (!g) return;
+      const speed = g.dy / Math.max(1, e.timeStamp - g.t);
+      if (g.dy > 140 || (g.dy > 30 && speed > 0.6)) {
+        set(window.innerHeight, true);
+        window.setTimeout(close, 220);
+      } else set(0, true);
+    },
+    onPointerCancel: () => {
+      st.current = null;
+      set(0, true);
+    }
+  };
+  return { ref, handle };
 }
 
 function RecipientField({
