@@ -7,7 +7,7 @@ import { t, type StringKey } from './i18n';
 import { CATEGORY_LABEL, labelColor, SYSTEM_LABELS, type ThreadRow } from './model';
 import type { NativeMenuItem } from './native';
 import { getPrefs } from './prefs';
-import { dismissNudgeUndo, rowNudge } from './home';
+import { dismissNudgeUndo, rowNudge } from './catchup';
 import { CATEGORIES } from './route';
 import { actions, getState, inTrash as trashed, pileOf, PILES, toggleSelect } from './store';
 import { openLabelSheet, openMoveSheet } from './nativeSheet';

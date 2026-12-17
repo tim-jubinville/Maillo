@@ -9,11 +9,10 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 
 ## Features
 
-**Home**
-- An optional start page (**Settings → General → Start on**) with what came in since your last visit, on any device: what needs a reply, a decision or a review, today's calendar and tasks, questions you sent that are still unanswered, and newsletters, updates and promotions rolled up with Mark read and Archive all
-- Verification codes that just came in (sign-in codes, one-time passcodes) show at the top of Home, large, with a one-tap Copy button. They're found on your device without AI, and leave Home after 20 minutes
-- Without AI, Home sorts mail by sender and category on its own. With AI on, a "Catch me up" button (or, if you choose, the moment Home opens) writes a short recap, labels each conversation from people (reply, decide, review, deadline), spots dates to add to Google Calendar, and offers a drafted reply or a nudge
-- Easy on the AI budget: one AI call for the whole page, only for conversations from people (subject and Gmail's short preview, never whole messages), and each conversation is read once, with the result shared between devices through Drive's app folder
+**Top of the Inbox**
+- Verification codes that just came in (sign-in codes, one-time passcodes) are pinned at the top of the Inbox, large, with a one-tap Copy button. They're found on your device without AI, and go away after 20 minutes
+- With AI on, **Catch me up** writes a short recap of what came in since your last visit, on any device, and lists what needs a reply, a decision, a review or has a deadline. Nothing loads until you press it
+- Easy on the AI budget: one AI call per press, only for conversations from people (subject and Gmail's short preview, never whole messages), and each conversation is read once, with the result shared between devices through Drive's app folder
 
 **Reading**
 - A feed of only the newsletters you pick: choose **Add to Reading** in a message's ⋯ menu (or add an address in **Settings → Reading**)
@@ -81,7 +80,7 @@ A self-hosted web interface for Gmail. Your mail stays in your Google account; M
 - Vacation responder
 - Read-only status for forwarding, IMAP and POP
 - Display options: density, reading pane (none by default, like Gmail: a one-line list that opens conversations in its place; or beside the list), inbox categories, default reply (sender or everyone), images, page size, language, keyboard shortcuts
-- Appearance: light, dark or system mode, three colour themes on the web (Sky, Aurora, Dusk: a soft colour mesh behind frosted glass; the iOS app keeps its ten), interface text size, two-tone or outline icons (Phosphor on the web), hover tooltips on icon buttons, and a custom logo upload
+- Appearance: light, dark or system mode, four colour themes on the web (Sky, Daybreak, Aurora, Dusk: a soft colour mesh behind frosted glass; the iOS app keeps its ten), interface text size, two-tone or outline icons (Phosphor on the web), hover tooltips on icon buttons, and a custom logo upload
 - On a desktop, the web app uses the Workspace layout: search, mailboxes, Views (Newsletters, Attachments), labels and the side apps in one sidebar; the list in a glass panel; conversations in a panel that floats over the list
 - Updates: notices when a new release is out and one-click install from GitHub, or upload a release zip; automatic backup and one-click restore (PHP hosts)
 
@@ -125,7 +124,7 @@ Installs made before 0.6.9 use `config.js`, which Maillo no longer reads: move y
 
 ### iPhone app (experimental)
 
-An iOS build wrapped with Capacitor, for installing on your own iPhone through TestFlight. It signs in through the iOS sign-in sheet and keeps the refresh token in the Keychain. Home, haptics, Stickies, snippets, AI through your install's `ai.php`, and notifications with an unread badge through your install's `push.php` and Apple (APNs). See [docs/IOS.md](docs/IOS.md).
+An iOS build wrapped with Capacitor, for installing on your own iPhone through TestFlight. It signs in through the iOS sign-in sheet and keeps the refresh token in the Keychain. Pinned verification codes, haptics, Stickies, snippets, AI through your install's `ai.php`, and notifications with an unread badge through your install's `push.php` and Apple (APNs). See [docs/IOS.md](docs/IOS.md).
 
 ## Try it without Google
 
@@ -176,7 +175,7 @@ src/gmail/demo.ts     sample data for demo mode
 src/gmail/mime.ts     message parsing and MIME building
 src/store.ts          app state and actions
 src/reading.ts        Reading: the senders (Gmail filters adding the Reading label) and the feed's pages
-src/home.ts           Home: last visit (synced), what's new, the AI catch-up and its per-conversation cache
+src/catchup.ts        Last visit (synced), Catch me up and its per-conversation cache, pinned codes, reply reminders
 src/attachments.ts    Attachments page: Gmail query for the filters, files of each message, image previews
 src/ui/               interface components
 src/i18n.ts           English and French strings

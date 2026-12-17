@@ -6,14 +6,14 @@ import { htmlToText, parseMessage } from './gmail/mime';
 import { lang, t, type StringKey } from './i18n';
 import { nudgeDays, type ThreadRow } from './model';
 import { findCode, mentionsCode, type FoundCode } from './otp';
-import { getPrefs } from './prefs';
 import type { Folder } from './route';
 import { api, fetchRows, getState, toast } from './store';
 
-// Home: what came in since the last visit. Everything here is worked out from Gmail's own data (labels,
-// senders, dates) without AI. The one AI call (catchUp) is optional, runs only when asked or when the user
-// chose to have it written on opening, and never reads the same conversation twice: what it said about each
-// one is kept per conversation (here and, with Drive, on every device).
+// What came in since the last visit, for the Inbox's Catch me up button, plus the verification codes pinned at
+// the top of the Inbox and the Inbox's reply reminders. Counting is worked out from Gmail's own data (labels,
+// senders, dates) without AI. The one AI call (catchUp) runs only when Catch me up is pressed, and never reads
+// the same conversation twice: what it said about each one is kept per conversation (here and, with Drive, on
+// every device). The shared copy keeps its old name (maillo-home.json, maillo.home) so nothing synced is lost.
 
 const DAY = 86_400_000;
 const LOCAL_KEY = 'maillo.home';
@@ -56,7 +56,7 @@ function emit(why: Why) {
 }
 
 /** 'visit': a new visit began, so "since" moved. 'ai': the catch-up changed. 'nudge': an Inbox reminder was dismissed or brought back. */
-export function onHome(fn: (why: Why) => void) {
+export function onVisits(fn: (why: Why) => void) {
   listeners.add(fn);
   return () => {
     listeners.delete(fn);
@@ -67,7 +67,7 @@ function saveLocal() {
   try {
     localStorage.setItem(LOCAL_KEY, JSON.stringify(file));
   } catch {
-    /* storage full or blocked: Home still works for this session */
+    /* storage full or blocked: this still works for this session */
   }
 }
 
@@ -108,7 +108,7 @@ async function push(force = false) {
     await api.saveHome(file);
   } catch (e) {
     dirty = true;
-    if (!(e instanceof AuthRequired)) console.warn('Home sync', e);
+    if (!(e instanceof AuthRequired)) console.warn('Visit sync', e);
   }
 }
 
@@ -146,7 +146,7 @@ export function startVisits() {
   started = true;
   const begin = Date.now();
   since = boundary(file.seen);
-  // Wait briefly for the shared copy, so Home doesn't count mail already seen on another device.
+  // Wait briefly for the shared copy, so Catch me up doesn't count mail already seen on another device.
   ready = Promise.race([pull(begin, file.seen), new Promise<void>((r) => setTimeout(r, 2500))]).then(() => {
     markSeen();
     emit('visit');
@@ -176,27 +176,21 @@ export function homeSince(): number {
   return since || boundary(file.seen);
 }
 
-export const homeReady = () => ready;
-
 // ---------- What's new ----------
 
 export type SkimKind = 'promotions' | 'social' | 'updates' | 'forums' | 'other';
 export const SKIM_KINDS: SkimKind[] = ['updates', 'promotions', 'social', 'forums', 'other'];
 
-export interface HomeData {
+export interface CatchUpData {
   since: number;
   /** Every conversation in the Inbox with a message since the last visit. */
   fresh: ThreadRow[];
   /** Those from people (not automated mail), newest first. */
   people: ThreadRow[];
   skim: Record<SkimKind, ThreadRow[]>;
-  /** Questions you sent that nobody has answered yet. */
-  waiting: ThreadRow[];
-  /** Verification codes that came in the last few minutes, newest first. */
-  codes: HomeCode[];
 }
 
-export interface HomeCode extends FoundCode {
+export interface PinnedCode extends FoundCode {
   row: ThreadRow;
 }
 
@@ -215,57 +209,24 @@ function skimKind(r: ThreadRow): SkimKind | null {
 
 const fromPerson = (r: ThreadRow) => !r.lastFromMe && !skimKind(r);
 
-const ownAddresses = () => {
-  const s = getState();
-  return new Set([s.me.toLowerCase(), ...s.sendAs.map((x) => x.sendAsEmail.toLowerCase())]);
-};
-
-export async function loadHomeData(): Promise<HomeData> {
+/** What's new in the Inbox since the last visit: one search, only when Catch me up is pressed. */
+export async function loadCatchUpData(): Promise<CatchUpData> {
   await ready;
   const from = homeSince();
-  const waitDays = getPrefs().waitDays;
-  // Only what's new is needed for Home to show: "Waiting on others" and codes are extras, and a failure
-  // there leaves them empty instead of holding up (or failing) the whole page.
-  const extra = <T,>(p: Promise<T>, empty: T): Promise<T> =>
-    p.catch((e) => {
-      if (e instanceof AuthRequired) throw e;
-      console.warn('Home', e);
-      return empty;
-    });
-  const [fresh, sent, recent] = await Promise.all([
-    api.listThreads({ q: `in:inbox after:${Math.floor(from / 1000)}`, maxResults: 100 }),
-    waitDays > 0 ? extra(api.listThreads({ q: `in:sent newer_than:${Math.max(waitDays + 14, 21)}d`, maxResults: 25 }), { threads: [] }) : Promise.resolve({ threads: [] }),
-    // Codes can skip the Inbox (filters), and are only useful for a few minutes: look everywhere, but only recently.
-    extra(api.listThreads({ q: `after:${Math.floor((Date.now() - CODE_FRESH) / 1000)} -in:sent -in:drafts -in:chats`, maxResults: 10 }), { threads: [] })
-  ]);
+  const fresh = await api.listThreads({ q: `in:inbox after:${Math.floor(from / 1000)}`, maxResults: 100 });
   const rows = (await fetchRows(fresh.threads ?? [])).filter((r) => r.date.getTime() >= from && r.labelIds.includes('INBOX'));
   const people = rows.filter(fromPerson).sort((a, b) => b.date.getTime() - a.date.getTime());
-  const skim: HomeData['skim'] = { promotions: [], social: [], updates: [], forums: [], other: [] };
+  const skim: CatchUpData['skim'] = { promotions: [], social: [], updates: [], forums: [], other: [] };
   for (const r of rows) {
     const k = skimKind(r);
     if (k) skim[k].push(r);
   }
-  const own = ownAddresses();
-  const cutoff = Date.now() - waitDays * DAY;
-  const waiting = (await extra(fetchRows(sent.threads ?? []), []))
-    .filter(
-      (r) =>
-        r.lastFromMe &&
-        r.date.getTime() < cutoff &&
-        // Only messages that asked something: a "thanks!" doesn't wait for an answer.
-        r.snippet.includes('?') &&
-        r.recipients.some((a) => !own.has(a.email.toLowerCase())) &&
-        !r.labelIds.includes('TRASH') &&
-        !((file.dismissed?.[triageKey(r)] ?? 0) > 0)
-    )
-    .slice(0, 5);
-  const codes = await extra(fetchRows(recent.threads ?? []).then(findCodes), []);
-  return { since: from, fresh: rows, people, skim, waiting, codes };
+  return { since: from, fresh: rows, people, skim };
 }
 
 // ---------- Verification codes ----------
 
-/** How long a code stays on Home after it arrives. Most expire within 10 to 15 minutes. */
+/** How long a code stays pinned at the top of the Inbox after it arrives. Most expire within 10 to 15 minutes. */
 export const CODE_FRESH = 20 * 60_000;
 /** At most this many messages a load have their body read, when the snippet mentions a code without showing it. */
 const CODE_BODIES = 3;
@@ -276,8 +237,8 @@ const codeHidden = new Set<string>();
 
 const codeKey = (r: ThreadRow) => `${r.id}:${r.count}`;
 
-async function findCodes(rows: ThreadRow[]): Promise<HomeCode[]> {
-  const out: HomeCode[] = [];
+async function findCodes(rows: ThreadRow[]): Promise<PinnedCode[]> {
+  const out: PinnedCode[] = [];
   let bodies = 0;
   const recent = rows
     .filter((r) => !r.lastFromMe && !r.labelIds.includes('CATEGORY_PROMOTIONS') && !r.labelIds.includes('SPAM') && !r.labelIds.includes('TRASH'))
@@ -308,27 +269,19 @@ async function findCodes(rows: ThreadRow[]): Promise<HomeCode[]> {
   return out.slice(0, 3);
 }
 
-/** Takes a code off Home (it was used, or isn't a code), for this session. */
-export function hideCode(c: HomeCode) {
+/** Unpins a code (it was used, or isn't a code), for this session. */
+export function hideCode(c: PinnedCode) {
   codeHidden.add(codeKey(c.row));
 }
 
 /**
- * Takes a conversation off "Waiting on others" (they answered by phone, in person…), on every device.
- * A new message in it, such as a follow-up, brings it back. Returns an undo.
+ * Verification codes that came in the last few minutes, newest first. Codes can skip the Inbox (filters),
+ * and only work for a few minutes: this looks everywhere, but only recently (one small search).
  */
-export function dismissWaiting(r: ThreadRow): () => void {
-  const key = triageKey(r);
-  file.dismissed = { ...(file.dismissed ?? {}), [key]: Date.now() };
-  dirty = true;
-  saveLocal();
-  push(true);
-  return () => {
-    file.dismissed = { ...(file.dismissed ?? {}), [key]: -Date.now() };
-    dirty = true;
-    saveLocal();
-    push(true);
-  };
+export async function loadCodes(): Promise<PinnedCode[]> {
+  const recent = await api.listThreads({ q: `after:${Math.floor((Date.now() - CODE_FRESH) / 1000)} -in:sent -in:drafts -in:chats`, maxResults: 10 });
+  if (!recent.threads?.length) return [];
+  return findCodes(await fetchRows(recent.threads));
 }
 
 // ---------- Inbox reminders ----------
@@ -395,31 +348,31 @@ function setCatch(s: CatchUpState) {
 }
 
 /** Conversations the AI looks at: the newest from people. */
-const candidates = (d: HomeData) => d.people.slice(0, AI_MAX);
+const candidates = (d: CatchUpData) => d.people.slice(0, AI_MAX);
 
 /** People's conversations the AI hasn't read yet. */
-export function unreadByAi(d: HomeData): number {
+export function unreadByAi(d: CatchUpData): number {
   return candidates(d).filter((r) => !triageOf(r)).length;
 }
 
-/** The recap to show, when one covers what's on Home now (or covered more, before some of it was dealt with). */
-export function currentRecap(d: HomeData): { text: string; at: number } | null {
+/** The recap to show, when one covers what's new now (or covered more, before some of it was dealt with). */
+export function currentRecap(d: CatchUpData): { text: string; at: number } | null {
   const r = file.recap;
   if (!r || r.lang !== lang) return null;
   const keys = new Set(r.keys);
   return candidates(d).every((x) => keys.has(triageKey(x))) ? { text: r.text, at: r.at } : null;
 }
 
-export const homeAiOn = () => aiEnabled() || config.demo;
+export const catchUpAiOn = () => aiEnabled() || config.demo;
 
-const skimLabel = (k: SkimKind, n: number) => t(`home.skim.${k}` as StringKey, { n });
+const skimLabel = (k: SkimKind, n: number) => t(`catchup.skim.${k}` as StringKey, { n });
 
 /**
  * Writes the catch-up, reading only what's new. With nothing from people there is nothing worth a call.
  * `force` rewrites the recap even when the current one still covers everything.
  */
-export async function runCatchUp(d: HomeData, force = false): Promise<void> {
-  if (!homeAiOn() || catchState.status === 'loading') return;
+export async function runCatchUp(d: CatchUpData, force = false): Promise<void> {
+  if (!catchUpAiOn() || catchState.status === 'loading') return;
   const list = candidates(d);
   if (!list.length) return;
   if (!force && currentRecap(d) && !unreadByAi(d)) return;
@@ -435,7 +388,7 @@ export async function runCatchUp(d: HomeData, force = false): Promise<void> {
         return { id: r.id, from: r.lastFrom, subject: r.subject, snippet: r.snippet, date: r.date, known: k ? { kind: k.kind, ask: k.ask } : undefined };
       }),
       others: SKIM_KINDS.filter((k) => d.skim[k].length).map((k) => ({ label: skimLabel(k, d.skim[k].length), n: d.skim[k].length })),
-      waiting: d.waiting.map((r) => `${r.recipients[0]?.name || r.recipients[0]?.email || ''} — ${r.subject} (${Math.round((now - r.date.getTime()) / DAY)}d)`)
+      waiting: []
     });
     const byId = new Map(list.map((r) => [r.id, r]));
     for (const it of res.items) {
@@ -454,9 +407,9 @@ export async function runCatchUp(d: HomeData, force = false): Promise<void> {
 }
 
 /** The recap without AI: counts only. */
-export function plainRecap(d: HomeData): string {
+export function plainRecap(d: CatchUpData): string {
   const parts = SKIM_KINDS.filter((k) => d.skim[k].length).map((k) => skimLabel(k, d.skim[k].length));
-  if (!d.fresh.length) return t('home.plain.nothing');
-  const people = d.people.length ? t('home.plain.people', { n: d.people.length }) : t('home.plain.noPeople');
-  return parts.length ? `${people} ${t('home.plain.rest', { list: parts.join(', ') })}` : people;
+  if (!d.fresh.length) return t('catchup.plain.nothing');
+  const people = d.people.length ? t('catchup.plain.people', { n: d.people.length }) : t('catchup.plain.noPeople');
+  return parts.length ? `${people} ${t('catchup.plain.rest', { list: parts.join(', ') })}` : people;
 }

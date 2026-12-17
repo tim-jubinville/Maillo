@@ -213,7 +213,7 @@ export interface ThreadNote {
 
 export type NotesMap = Record<string, ThreadNote>;
 
-/** What Home's AI pass made of one conversation. */
+/** What Catch me up's AI pass made of one conversation. */
 export interface HomeTriage {
   kind: 'reply' | 'decide' | 'review' | 'deadline' | 'fyi';
   /** What the mailbox owner is asked to do, in a short line. */
@@ -226,8 +226,8 @@ export interface HomeTriage {
 }
 
 /**
- * Home's state shared between devices (a hidden file in Drive's app folder): when Maillo was last used,
- * and the AI's reading of recent conversations, so another device doesn't pay for it again.
+ * Catch me up's state shared between devices, a hidden file in Drive's app folder (named for the Home page it
+ * began on): when Maillo was last used, Inbox reminders dismissed, and the AI's reading of recent conversations, so another device doesn't pay for it again.
  */
 export interface HomeFile {
   version: 1;
@@ -236,7 +236,7 @@ export interface HomeFile {
   /** Keyed by conversation id, message count and newest message time: a new message makes a new key. */
   triage: Record<string, HomeTriage>;
   recap?: { text: string; at: number; keys: string[]; lang: string };
-  /** "Waiting on others" entries the user took off (answered elsewhere), by the same kind of key, with when. */
+  /** "Waiting on others" entries taken off on the old Home page. Nothing writes it now; kept so older copies still merge. */
   dismissed?: Record<string, number>;
   /**
    * Inbox reminders ("Received 3 days ago. Reply?") the user dismissed, keyed by conversation id and newest

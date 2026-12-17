@@ -98,8 +98,8 @@ export function Attachments(_: { s: AppState }) {
   const fromLabel = filters.from === '' ? t('files.from.any') : filters.from === 'me' ? t('files.from.me') : nameFor(filters.from, senders);
 
   return (
-    <main class="homecol" aria-labelledby="files-title">
-      <div class="home-scroll">
+    <main class="pagecol" aria-labelledby="files-title">
+      <div class="page-scroll">
         <div class="files">
           <header class="files-hero">
             <div class="files-head">
@@ -177,7 +177,7 @@ export function Attachments(_: { s: AppState }) {
           </header>
 
           {error && !items.length && (
-            <div class="home-error" role="alert">
+            <div class="page-error" role="alert">
               <span>{t('files.error')}</span>
               <button class="btn sm" onClick={refresh}>{t('files.retry')}</button>
             </div>

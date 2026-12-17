@@ -51,6 +51,11 @@ const WEB_THEMES: Theme[] = [
     mesh: [mesh('#9DBBFF', '#C7D7FF', '#D9CCFF', '100% 100%', '#E8EEFB'), mesh('#22356F', '#1B2550', '#2C1F55', '100% 100%', '#0D1120')]
   },
   {
+    // Sky with a touch of morning sun in the top corner.
+    id: 'daybreak', accent: '#2B59E8', accentDark: '#5B82FF', top: '#A8C4FF', bottom: '#EEF2FA',
+    mesh: [mesh('#A8C4FF', '#C9DBFF', '#FFE49A', '100% 0%', '#EEF2FA'), mesh('#22356F', '#1B2A55', '#4D3D14', '100% 0%', '#0D1120')]
+  },
+  {
     id: 'aurora', accent: '#16797A', accentDark: '#3FB8B0', top: '#8FE3D6', bottom: '#EAF1F7',
     mesh: [mesh('#8FE3D6', '#A9B8FF', '#F3C6F0', '100% 0%', '#EAF1F7'), mesh('#0F4B4A', '#1E2A66', '#4A1F4F', '100% 0%', '#0B1118')]
   },

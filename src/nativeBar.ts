@@ -54,7 +54,6 @@ export const SF_SYMBOL: Record<ColorIconName, string> = {
   'cat-social': 'person.2',
   'cat-updates': 'bell',
   'cat-forums': 'bubble.left.and.bubble.right',
-  home: 'house',
   reading: 'book',
   inbox: 'tray',
   starred: 'star',

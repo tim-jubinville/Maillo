@@ -138,7 +138,7 @@ async function request<T>(url: string, init: Init = {}, attempt = 0, renewed = f
   else if (attempt === 0 && !renewed) spent.push({ at: Date.now(), units: init.units ?? unitsFor(url, init.method ?? 'GET') });
   const { urgent: priority, timeout: _t, ...fetchInit } = init;
   // Safari sometimes leaves a request pending forever (a stale connection after sleep or a network change):
-  // without a limit, whatever waits on it (Home, a list) waits forever too. Reads get a deadline that covers
+  // without a limit, whatever waits on it (a list, a page) waits forever too. Reads get a deadline that covers
   // the body as well, and go again once; writes have none, so a slow send isn't cut off and done twice.
   const limit = init.timeout ?? ((init.method ?? 'GET') === 'GET' || url === BATCH ? READ_TIMEOUT : 0);
   const ctrl = limit && !init.signal ? new AbortController() : null;
