@@ -105,8 +105,8 @@ export function applyTheme() {
   const root = document.documentElement;
   const dark = isDark();
   root.dataset.mode = dark ? 'dark' : 'light';
-  // The iOS app on an iPad uses plain system-style glyphs, like Mail.
-  root.dataset.icons = ipadNative() ? 'outline' : getPrefs().icons;
+  // The iOS app on an iPad uses plain system-style glyphs, like Mail. The web always draws Phosphor's two-tone icons.
+  root.dataset.icons = ipadNative() ? 'outline' : __NATIVE_BUILD__ ? getPrefs().icons : 'color';
   root.style.setProperty('--ts', String(textScale()));
   root.style.setProperty('--accent', dark && th.accentDark ? th.accentDark : th.accent);
   root.style.setProperty('--bg-top', th.top);
