@@ -5,6 +5,7 @@ import { aiErrorText, aiGenerate, aiProviderName, aiRemoveKey, aiSetKey, aiStatu
 import { hasServerSession, sessionCall, setServerReady, staySignedIn, type SessionReply } from '../auth';
 import { changeLanguage, onSyncStatus, pull, syncEnabled, syncStatus } from '../sync';
 import { config, isNative } from '../config';
+import { ipadNative } from '../mobile';
 import type { GFilter, GSendAs, GVacation } from '../gmail/types';
 import { t, type StringKey, locale } from '../i18n';
 import { labelColor, sizeLabel } from '../model';
@@ -30,6 +31,7 @@ import { addSnippet, flushSnippets, onSnippets, pullSnippets, removeSnippet, res
 import type { Snippet } from '../gmail/types';
 
 declare const __APP_VERSION__: string;
+declare const __BUILD_TIME__: string;
 
 /** Sections about the server or installing the web app, hidden in the iOS app. */
 const NOT_IN_APP: SettingsSection[] = ['app', 'updates'];
@@ -118,7 +120,7 @@ export function Settings({ s, section, index }: { s: AppState; section: Settings
           {section === 'ai' && <AiSettings />}
           {section === 'about' && (
             <Section title={t('settings.about')} note={t('settings.syncNote')}>
-              <div class="srow"><div class="slbl"><b>{config.appName}</b><span>{t('settings.version', { v: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '' })}</span></div></div>
+              <div class="srow"><div class="slbl"><b>{config.appName}</b><span>{t('settings.version', { v: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '' })}{isNative && typeof __BUILD_TIME__ === 'string' ? ` · ${new Date(__BUILD_TIME__).toLocaleString()}` : ''}</span></div></div>
               <div class="srow"><div class="slbl"><b>{t('settings.account', { email: s.me })}</b></div></div>
               <DiagnosticsRow />
             </Section>
@@ -1185,9 +1187,9 @@ function Appearance() {
         <Row title={t('app.textSize')} help={t('app.textSizeHelp')}>
           <Seg label={t('app.textSize')} value={p.textScale} onChange={(v) => setPrefs({ textScale: v })} options={TEXT_SCALES.map((n, i) => ({ value: n, label: t(`app.textSize${i}` as StringKey) }))} />
         </Row>
-        <Row title={t('app.icons')} help={t('app.iconsHelp')}>
+        {!ipadNative() && <Row title={t('app.icons')} help={t('app.iconsHelp')}>
           <Seg label={t('app.icons')} value={p.icons} onChange={(v) => setPrefs({ icons: v })} options={[{ value: 'color', label: t('app.iconsColor') }, { value: 'outline', label: t('app.iconsOutline') }]} />
-        </Row>
+        </Row>}
         <Row title={t('app.tooltips')} help={t('app.tooltipsHelp')}>
           <Switch label={t('app.tooltips')} on={p.tooltips} onChange={(v) => setPrefs({ tooltips: v })} />
         </Row>
