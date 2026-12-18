@@ -15,6 +15,7 @@ import { layoutVars, Splitter } from './Splitter';
 import { CIcon, ColorSprite, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
 import { AppButtons, panelApps } from './AppButtons';
+import { AppPeekPopover, useAppPeek } from './AppPeek';
 import { CallBadge } from './CallBadge';
 import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
@@ -27,7 +28,7 @@ declare const __NATIVE_BUILD__: boolean;
 
 const SetupWizard = lazy(() => import('./SetupWizard').then((m) => m.SetupWizard));
 const Settings = lazy(() => import('./Settings').then((m) => m.Settings));
-import { PanelBody, SidePanel } from './SidePanel';
+import { SidePanel } from './SidePanel';
 import { listTitle, ThreadList } from './ThreadList';
 import { useLargeTitle } from './LargeTitle';
 import { syncNativeBar } from '../nativeBar';
@@ -684,35 +685,10 @@ function PageCard({ s, page }: { s: AppState; page: 'attachments' | 'reading' })
   );
 }
 
-type PanelId = NonNullable<AppState['panel']>;
-
 function SideIcons({ s }: { s: AppState }) {
   const items = panelApps();
   // Hover previews: resting on an icon while the side panel is closed shows that app in a popover.
-  const [peek, setPeek] = useState<{ id: PanelId; top: number } | null>(null);
-  const timer = useRef<number | undefined>(undefined);
-  const enabled = getPrefs().sidePeek && !s.panel;
-  const show = (id: PanelId, el: HTMLElement) => {
-    clearTimeout(timer.current);
-    if (!enabled) return;
-    const top = el.getBoundingClientRect().top;
-    timer.current = window.setTimeout(() => setPeek({ id, top }), peek ? 120 : 450);
-  };
-  const hide = () => {
-    clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setPeek(null), 220);
-  };
-  const stay = () => clearTimeout(timer.current);
-  useEffect(() => {
-    if (!enabled) setPeek(null);
-  }, [enabled]);
-  useEffect(() => () => clearTimeout(timer.current), []);
-  useEffect(() => {
-    if (!peek) return;
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setPeek(null);
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [!!peek]);
+  const { peek, enabled, buttonProps, stay, hide, close } = useAppPeek(s);
   const name = peek ? items.find((i) => i.id === peek.id)?.label ?? '' : '';
   return (
     <div class="side-icons">
@@ -721,48 +697,18 @@ function SideIcons({ s }: { s: AppState }) {
           class={`sp ${s.panel === i.id ? 'on' : ''} ${peek?.id === i.id ? 'peeking' : ''}`}
           aria-label={i.label}
           title={enabled ? undefined : i.label}
+          data-no-tip={enabled ? '' : undefined}
           aria-pressed={s.panel === i.id}
-          // A mouse, trackpad or pen only: a finger's tap on a touch screen also "enters" the button.
-          onPointerEnter={(e) => e.pointerType !== 'touch' && show(i.id, e.currentTarget)}
-          onPointerLeave={(e) => e.pointerType !== 'touch' && hide()}
+          {...buttonProps(i.id)}
           onClick={() => {
-            clearTimeout(timer.current);
-            setPeek(null);
+            close();
             setState({ panel: s.panel === i.id ? undefined : i.id });
           }}
         >
           <CIcon name={i.icon} size={20} />
         </button>
       ))}
-      {peek && (
-        <div
-          class="peek"
-          key={peek.id}
-          role="dialog"
-          aria-label={name}
-          style={{ '--peek-top': `${peek.top}px` }}
-          onMouseEnter={stay}
-          onMouseLeave={hide}
-        >
-          <div class="peek-head">
-            <span>{name}</span>
-            <button
-              class="ib sm"
-              aria-label={t('panel.pin', { name })}
-              title={t('panel.pin', { name })}
-              onClick={() => {
-                setPeek(null);
-                setState({ panel: peek.id });
-              }}
-            >
-              <Icon name="pin" size={16} />
-            </button>
-          </div>
-          <div class="panel-body peek-body">
-            <PanelBody s={s} p={peek.id} />
-          </div>
-        </div>
-      )}
+      {peek && <AppPeekPopover s={s} p={peek} name={name} place="side" stay={stay} hide={hide} close={close} />}
     </div>
   );
 }
