@@ -199,6 +199,39 @@ export function listDate(d: Date): string {
   return fmt('dayYear', { year: 'numeric', month: 'short', day: 'numeric' }).format(d);
 }
 
+/** The first day of the week for the current locale: 0 Sunday … 6 Saturday (Monday where the browser can't say). */
+function weekStart(): number {
+  try {
+    const l = new Intl.Locale(locale()) as Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } };
+    const first = (l.getWeekInfo?.() ?? l.weekInfo)?.firstDay;
+    if (first) return first % 7;
+  } catch {
+    // Older browsers: no week info.
+  }
+  return 1;
+}
+
+const upperFirst = (s: string) => s.charAt(0).toLocaleUpperCase(locale()) + s.slice(1);
+
+/**
+ * Which date heading a conversation goes under in the list: Today, Yesterday, Earlier this week, Last week,
+ * Earlier this month, then the month ("November"), with the year once it's not this year.
+ */
+export function dayGroup(d: Date, now = new Date()): { key: string; label: string } {
+  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const today = day(now);
+  const that = day(d);
+  const back = Math.round((today - that) / 86_400_000);
+  if (back <= 0) return { key: 'today', label: t('list.day.today') };
+  if (back === 1) return { key: 'yesterday', label: t('list.day.yesterday') };
+  const sinceWeekStart = (now.getDay() - weekStart() + 7) % 7;
+  if (back <= sinceWeekStart) return { key: 'week', label: t('list.day.week') };
+  if (back <= sinceWeekStart + 7) return { key: 'lastweek', label: t('list.day.lastWeek') };
+  if (d.getFullYear() === now.getFullYear() && d.getMonth() === now.getMonth()) return { key: 'month', label: t('list.day.month') };
+  if (d.getFullYear() === now.getFullYear()) return { key: `m${d.getMonth()}`, label: upperFirst(fmt('monthName', { month: 'long' }).format(d)) };
+  return { key: `y${d.getFullYear()}m${d.getMonth()}`, label: upperFirst(fmt('monthYear', { month: 'long', year: 'numeric' }).format(d)) };
+}
+
 export function fullDate(d: Date): string {
   const loc = locale();
   const ago = Date.now() - d.getTime();
