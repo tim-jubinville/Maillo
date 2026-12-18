@@ -11,7 +11,7 @@ import { CATEGORIES, go, listHash, type MailRoute } from '../route';
 import { setState, actions, closeThread, inTrash, loadList, openCompose, setListFilter, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
-import { InboxZero } from './InboxZero';
+import { InboxZero, type EmptyArt } from './InboxZero';
 import { CatchUpIcon, InboxTop } from './InboxTop';
 import { CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
@@ -253,20 +253,7 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
             <button class="btn sm" onClick={() => loadList(true)}>{t('list.retry')}</button>
           </div>
         )}
-        {!s.list.loading && !s.list.error && !rows.length && folder === 'inbox' && route.q === undefined && !route.label && (
-          <InboxZero
-            title={!showTabs || route.category === 'primary' ? t('zero.title') : t('zero.cat', { name: t(`cat.${route.category}` as StringKey) })}
-            sub={t('zero.sub')}
-            celebrate={s.celebrate === s.list.key}
-          />
-        )}
-        {!s.list.loading && !s.list.error && !rows.length && !(folder === 'inbox' && route.q === undefined && !route.label) && (
-          <div class="empty">
-            <Icon name="inbox" size={32} style={{ strokeWidth: '1.4' }} />
-            <b>{t('list.empty')}</b>
-            <span>{route.q !== undefined ? t('list.emptySearch') : t('list.emptyFolder', { name: title })}</span>
-          </div>
-        )}
+        {!s.list.loading && !s.list.error && !rows.length && <EmptyList s={s} route={route} title={title} showTabs={showTabs} />}
         {rows.length > 0 && (
           <div class="vspace" role="none" style={{ height: `${v.total}px` }}>
             {v.indexes.map((i) => {
@@ -299,6 +286,54 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
       </div>
       {wsMode() && <KeyHints />}
     </section>
+  );
+}
+
+/**
+ * An empty list, said for what it is: the Inbox emptied, nothing unread or starred (a filter, or the Starred folder),
+ * no search results, or an empty folder, each with its own picture. A filter that hides everything offers Show all.
+ */
+function EmptyList({ s, route, title, showTabs }: { s: AppState; route: MailRoute; title: string; showTabs: boolean }) {
+  const filter = s.listFilter;
+  const search = route.q !== undefined;
+  const inbox = route.folder === 'inbox' && !search && !route.label && !route.smart;
+  const cat = inbox && showTabs && route.category !== 'primary' ? t(`cat.${route.category}` as StringKey) : '';
+  // Where the list is, for "Nothing unread in Updates": the category tab or the folder or label (the Inbox needs no name).
+  const where = cat || (inbox ? '' : title);
+  const starred = filter === 'starred' || (route.folder === 'starred' && !search && !route.label && !route.smart);
+  let art: EmptyArt;
+  let head: string;
+  let sub: string;
+  if (search) {
+    art = 'search';
+    head = t('list.emptySearchTitle');
+    sub = t('list.emptySearch');
+  } else if (filter === 'unread') {
+    art = 'unread';
+    head = where ? t('empty.unreadIn', { name: where }) : t('empty.unread');
+    sub = where ? t('empty.unreadSubIn', { name: where }) : t('empty.unreadSub');
+  } else if (starred) {
+    art = 'starred';
+    head = where && route.folder !== 'starred' ? t('empty.starredIn', { name: where }) : t('empty.starred');
+    sub = t('empty.starredSub');
+  } else if (inbox) {
+    art = 'inbox';
+    head = cat ? t('zero.cat', { name: cat }) : t('zero.title');
+    sub = t('zero.sub');
+  } else {
+    art = 'folder';
+    head = t('list.empty');
+    sub = t('list.emptyFolder', { name: title });
+  }
+  return (
+    <InboxZero
+      art={art}
+      title={head}
+      sub={sub}
+      // Confetti only for the Inbox itself emptied by the user's own action.
+      celebrate={art === 'inbox' && s.celebrate === s.list.key}
+      action={filter !== 'all' ? { label: t('filter.clear'), run: () => setListFilter('all') } : undefined}
+    />
   );
 }
 
@@ -474,13 +509,16 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
                 <span class="tag lbl" style={{ '--lc': labelColor(l) }}><span class="dot" /><span class="ell">{labelDisplayName(l)}</span></span>
               ))}
               <span class="row-subject">{r.subject || t('list.noSubject')}</span>
-              {r.snippet && <span class="row-snippet"> — {r.snippet}</span>}
+              {/* Phones: the subject on its own line, the snippet on two lines under it (styles.css), without the dash. */}
+              {r.snippet && <span class="row-snippet"><span class="row-dash"> — </span>{r.snippet}</span>}
             </span>
             {nudge > 0 && <Nudge r={r} days={nudge} />}
             {hasNote && (
               <span class="row-note" role="img" aria-label={t('note.has')} title={s.notes[r.id].text}><CIcon name="note" size={15} /></span>
             )}
             {r.attachment && <span class="row-att" role="img" aria-label={t('read.attachments', { n: 1 })}><Icon name="clip" size={14} /></span>}
+            {/* Phones: a small star by the time in place of the star button (starring is in the open conversation's bar). */}
+            {r.starred && <span class="row-starred" role="img" aria-label={t('nav.starred')}><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M12 2.8l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3L12 17.3l-5.7 3 1.1-6.3-4.6-4.5 6.4-.9z" fill="#FFD84D" stroke="#E0A800" stroke-width="1.2" stroke-linejoin="round" /></svg></span>}
             <span class="row-time">{listDate(r.date)}</span>
           </span>
         ) : (<>

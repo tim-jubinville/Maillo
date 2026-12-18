@@ -103,6 +103,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
   const inSpam = o.labelIds.includes('SPAM');
   const inTrash = trashed(o.labelIds);
   const important = o.labelIds.includes('IMPORTANT');
+  const starred = o.labelIds.includes('STARRED');
   const msgs = o.messages.filter((m) => !m.labelIds.includes('DRAFT'));
   const draft = o.messages.find((m) => m.labelIds.includes('DRAFT'));
   const last = msgs[msgs.length - 1] ?? o.messages[o.messages.length - 1];
@@ -136,6 +137,8 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
               : [{ id: 'inbox', group: 1, prio: 10, w: 38, label: t('act.moveInbox'), icon: 'inbox' as const, run: () => actions.moveToInbox(id) }]),
       ...(!inSpam ? [{ id: 'spam', group: 1, prio: 6, w: 38, label: t('act.spam'), icon: 'spam' as const, key: '!', run: () => actions.spam(id) }] : []),
       ...(!inTrash ? [{ id: 'trash', group: 1, prio: 9, w: 38, label: t('act.delete'), icon: 'trash' as const, key: '#', run: () => actions.trash(id) }] : []),
+      // A toggle: shown pressed (a filled star in the iOS toolbar) while the conversation is starred.
+      { id: 'star', group: 2, prio: 8.6, w: 38, label: starred ? t('list.unstar') : t('list.star'), icon: 'starred' as const, key: 's', pressed: starred, run: () => actions.star(id, !starred) },
       ...(!inSpam && !inTrash
         ? PILES.map((p, i) =>
             pile === p
@@ -161,7 +164,8 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
     ...(last ? [{ id: 'original', title: t('act.original'), symbol: 'doc.plaintext', run: () => showOriginal(last.id) }] : []),
     ...(last && betternoteOn() ? [{ id: 'betternote', title: t('bn.save'), symbol: 'note.text.badge.plus', run: () => saveToBetternote(last.id, o.id) }] : [])
   ];
-  syncNativeBar('reading', nativeBar ? nativeBarItems(barItems, id, o.labelIds, extras) : null);
+  // Five buttons rather than four, so the star stays out of "…" beside archive, reply, delete and the Action pile.
+  syncNativeBar('reading', nativeBar ? nativeBarItems(barItems, id, o.labelIds, extras, 5) : null);
   // iOS app on an iPad: the ribbon becomes a toolbar of Liquid Glass buttons laid over it (src/nativeGlass.ts),
   // newer and older at the leading end, the actions grouped at the trailing end, like Mail.
   const glass =
