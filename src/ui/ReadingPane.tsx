@@ -83,6 +83,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
   const catchEdge = narrow && ownsEdge();
   useEffect(() => (edge.current ? bindSwipe(edge.current) : undefined), [catchEdge, o?.id]);
   useEffect(() => () => syncNativeBar('reading', null), []);
+  const reading = useReading();
   if (o && enter.current.id !== o.id) {
     const d = takeSwipeDir();
     enter.current = { id: o.id, cls: d ? (d > 0 ? 'enter-next' : 'enter-prev') : '' };
@@ -114,6 +115,10 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
   const meSendAs = s.sendAs.find((x) => x.isDefault) ?? s.sendAs.find((x) => x.sendAsEmail === s.me);
   const owner = { name: meSendAs?.displayName ?? '', email: s.me };
   const ai = aiActionsOn() && !o.loading && !o.error && msgs.length > 0;
+  // Add to Reading in the ribbon's ⋯ menu acts on the newest message someone else sent.
+  const meLc = s.me.toLowerCase();
+  const readingMsg = [...msgs].reverse().find((m) => m.from.email && m.from.email.toLowerCase() !== meLc);
+  const readingOn = !!readingMsg && inReading(readingMsg.from.email);
 
   const barItems: BarItem[] = [
       // Phones: the ribbon sits at the bottom, so replying is in thumb reach.
@@ -158,6 +163,9 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
   const extras: Item[] = [
     { id: 'important', title: important ? t('act.markNotImportant') : t('act.markImportant'), symbol: 'bookmark', run: () => actions.important(id, !important) },
     { id: 'filter', title: t('act.filterLike'), symbol: 'line.3.horizontal.decrease', run: () => go('#/settings/filters') },
+    ...(readingMsg && reading.loaded
+      ? [{ id: 'reading', title: readingOn ? t('reading.inReading') : t('reading.add'), symbol: 'book', checked: readingOn, run: () => (readingOn ? removeFromReading : addToReading)(readingMsg.from.email, personName(readingMsg.from)) }]
+      : []),
     ...(last ? [{ id: 'original', title: t('act.original'), symbol: 'doc.plaintext', run: () => showOriginal(last.id) }] : []),
     ...(last && betternoteOn() ? [{ id: 'betternote', title: t('bn.save'), symbol: 'note.text.badge.plus', run: () => saveToBetternote(last.id, o.id) }] : [])
   ];
@@ -200,6 +208,7 @@ export function ReadingPane({ s, route, showBack }: { s: AppState; route: MailRo
               <Icon name="filter" size={16} style={{ color: 'var(--c-sent)' }} />
               {t('act.filterLike')}
             </a>
+            {readingMsg && <ReadingItem m={readingMsg} close={close} />}
             <hr />
             <button class="mi" onClick={() => { close(); window.print(); }}>
               <Icon name="printer" size={16} />
