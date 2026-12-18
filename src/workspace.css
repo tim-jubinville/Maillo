@@ -100,6 +100,15 @@
 :root.ws .ws-side .search .kbd { background: var(--ws-fill); }
 :root.ws .ws-side .sugg { right: auto; width: min(540px, calc(100vw - 40px)); z-index: 70; }
 .ws-scroll { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -6px; padding: 0 6px 8px; display: flex; flex-direction: column; gap: 1px; scrollbar-width: thin; }
+/* The mailboxes run all the way down and scroll underneath the floating account pill (see .ws-apps below):
+   they fade out softly as they reach it instead of stopping at a hard edge, and the last label can still
+   scroll clear of the pill. */
+:root.ws .ws-side .ws-scroll {
+  --acct-room: 72px;
+  margin-bottom: -14px; padding-bottom: var(--acct-room); scroll-padding-bottom: var(--acct-room);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--acct-room) - 28px), rgba(0, 0, 0, 0.55) calc(100% - var(--acct-room) + 10px), rgba(0, 0, 0, 0.12) calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--acct-room) - 28px), rgba(0, 0, 0, 0.55) calc(100% - var(--acct-room) + 10px), rgba(0, 0, 0, 0.12) calc(100% - 18px), transparent);
+}
 .ws-scroll > * { flex-shrink: 0; }
 :root.ws .ws-side .nav-group { display: flex; flex-direction: column; gap: 2px; }
 :root.ws .ws-side .nav { height: 34px; gap: 11px; padding: 0 10px; border-radius: 9px; font-size: calc(13.5px * var(--ts, 1)); color: var(--ws-sub); }
@@ -287,6 +296,8 @@
 
 /* The account at the foot of the sidebar. */
 :root.ws .ws-apps { gap: 10px; padding: 6px 10px 6px 6px; }
+/* It floats over the foot of the mailbox list, which scrolls underneath its frosted glass. */
+:root.ws .ws-side > .ws-apps { position: absolute; left: 16px; right: 14px; bottom: 14px; margin: 0; z-index: 2; }
 /* The whole account block (photo, name, address) is the menu's button. */
 :root.ws .ws-apps .menu-wrap { flex: 1; min-width: 0; display: flex; }
 .ws-acct { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; padding: 3px 6px 3px 3px; margin: -3px 0; border: 0; border-radius: 9px; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
