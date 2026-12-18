@@ -3,7 +3,7 @@ import { useNarrow, wsMode } from '../mobile';
 import { LargeTitle, openSearch, useLargeTitle } from './LargeTitle';
 import type { ListFilter } from '../model';
 import { t, type StringKey } from '../i18n';
-import { labelColor, labelDisplayName, listDate, SYSTEM_LABELS, type ThreadRow } from '../model';
+import { dayGroup, labelColor, labelDisplayName, listDate, SYSTEM_LABELS, type ThreadRow } from '../model';
 import { dismissNudgeUndo, onVisits, rowNudge } from '../catchup';
 import { getPrefs } from '../prefs';
 import { dropZone, endDrag, startThreadDrag } from '../dnd';
@@ -34,6 +34,28 @@ export function revealRow(id: string) {
 
 // First guesses at row heights (line or card layout, by density), corrected as rows are measured.
 const ROW_ESTIMATE = { line: { compact: 33, normal: 45 }, card: { compact: 39, normal: 92 } };
+
+/** A date heading in the list ("Today", "Yesterday"…), and how many conversations sit under it. */
+interface DaySep { sep: string; label: string; n: number }
+
+/**
+ * Desktop web: the list's rows with a date heading before each day group, as long as the rows are newest first
+ * (a list in another order would repeat headings).
+ */
+function withDaySeps(rows: ThreadRow[]): (ThreadRow | DaySep)[] {
+  if (!wsMode() || rows.length < 2) return rows;
+  for (let i = 1; i < rows.length; i++) if (rows[i].date.getTime() > rows[i - 1].date.getTime() + 60_000) return rows;
+  const now = new Date();
+  const out: (ThreadRow | DaySep)[] = [];
+  let head: DaySep | undefined;
+  for (const r of rows) {
+    const g = dayGroup(r.date, now);
+    if (!head || head.sep !== `sep:${g.key}`) out.push((head = { sep: `sep:${g.key}`, label: g.label, n: 0 }));
+    head.n++;
+    out.push(r);
+  }
+  return out;
+}
 
 /** The list's name: the folder, the label or "Search results". */
 export function listTitle(s: AppState, route: MailRoute): string {
@@ -83,9 +105,17 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
   const keep = new Set([s.focusId, s.open?.id, focusWithin.current, s.dragging ? dragFrom.current : undefined].filter((x): x is string => !!x));
   const ptr = useRef<HTMLDivElement>(null);
   useListTouch(scroller, ptr, rowsKey);
-  const v = useVirtualRows(ids, ROW_ESTIMATE[split ? 'card' : 'line'][compact ? 'compact' : 'normal'], scroller, keep);
+  // What the list shows, in order: the rows, with date headings between them on desktop web.
+  const items = withDaySeps(rows);
+  const itemIds = items.map((x) => ('sep' in x ? x.sep : x.id));
+  const v = useVirtualRows(itemIds, ROW_ESTIMATE[split ? 'card' : 'line'][compact ? 'compact' : 'normal'], scroller, keep);
   useEffect(() => {
-    revealer = (id) => v.reveal(ids.indexOf(id));
+    revealer = (id) => {
+      const i = itemIds.indexOf(id);
+      // The first conversation of a day: bring its heading into view with it.
+      v.reveal(i);
+      if (i > 0 && 'sep' in items[i - 1]) v.reveal(i - 1);
+    };
     return () => {
       revealer = null;
     };
@@ -239,21 +269,31 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
         )}
         {rows.length > 0 && (
           <div class="vspace" role="none" style={{ height: `${v.total}px` }}>
-            {v.indexes.map((i) => (
+            {v.indexes.map((i) => {
+              const x = items[i];
+              if ('sep' in x)
+                return (
+                  <div key={x.sep} class="day-sep" role="presentation" data-id={x.sep} ref={v.measure} style={{ transform: `translateY(${v.top(i)}px)` }}>
+                    <span>{x.label}</span>
+                    <span class="day-sep-n">{x.n}</span>
+                  </div>
+                );
+              return (
               <Row
-                key={rows[i].id}
+                key={x.id}
                 s={s}
-                r={rows[i]}
+                r={x}
                 route={route}
                 compact={compact}
                 split={split}
-                pos={i + 1}
+                pos={rows.indexOf(x) + 1}
                 size={rows.length}
                 top={v.top(i)}
                 measure={v.measure}
                 onDragFrom={(id) => (dragFrom.current = id)}
               />
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

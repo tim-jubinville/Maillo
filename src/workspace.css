@@ -160,6 +160,14 @@
 :root.ws .tab.on::after { display: none; }
 :root.ws .listhead .chips { padding: 0 16px 8px; }
 :root.ws .vspace > .row { left: 10px; right: 10px; }
+/* Date headings between day groups: Today, Yesterday, Earlier this week… with a hairline to the edge. */
+.vspace > .day-sep { position: absolute; top: 0; left: 10px; right: 10px; }
+:root.ws .day-sep {
+  height: 32px; display: flex; align-items: center; gap: 8px; padding: 6px 14px 0; box-sizing: border-box;
+  font-size: calc(12px * var(--ts, 1)); font-weight: 600; color: var(--ws-mute); user-select: none;
+}
+:root.ws .day-sep .day-sep-n { font-weight: 400; }
+:root.ws .day-sep::after { content: ''; flex: 1; height: 1px; margin-left: 6px; background: var(--ws-line); }
 :root.ws .row { border-bottom: 0; border-radius: 10px; }
 :root.ws .row.line { padding: 8px 14px 8px 8px; }
 :root.ws .row.line .avc { width: 28px; height: 28px; }
