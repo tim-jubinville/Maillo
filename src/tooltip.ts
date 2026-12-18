@@ -78,7 +78,8 @@ export function initTooltips() {
     const el = (e.target as Element | null)?.closest?.<HTMLElement>('button, a, [role="button"]');
     if (el === target) return;
     hide();
-    if (!el || !iconOnly(el)) return;
+    // data-no-tip: the button shows something richer on hover (the side apps' previews).
+    if (!el || el.hasAttribute('data-no-tip') || !iconOnly(el)) return;
     holdTitle(el);
     target = el;
     if (getPrefs().tooltips) timer = window.setTimeout(() => show(el), DELAY);

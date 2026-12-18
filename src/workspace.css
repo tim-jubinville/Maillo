@@ -303,6 +303,7 @@
 :root.ws .ws-appbtn { width: 32px; height: 32px; border-radius: 9px; color: var(--ws-sub); }
 :root.ws .ws-appbtn .cic { width: 17px; height: 17px; }
 :root.ws .ws-appbtn .ph-tint { display: none; }
+:root.ws .ws-appbtn.peeking:not(.on) { background: var(--ws-seg-on); }
 :root.ws .ws-appbtn.on { background: var(--ws-seg-on); color: var(--accent); box-shadow: 0 1px 3px rgba(20, 30, 60, 0.15); }
 .ws-appfloat { display: none; }
 :root.ws .ws-appfloat { display: flex; position: absolute; top: 14px; right: 14px; z-index: 5; padding: 3px; border: 0; border-radius: 12px; background: var(--ws-glass-strong); box-shadow: 0 0 0 1px var(--ws-rim), var(--ws-lift); }
