@@ -1,10 +1,20 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
+import type { JSX } from 'preact';
 import { setState } from '../store';
 
 const COLORS = ['var(--accent)', '#FFD24D', '#FF8A70', '#4FD1C2', '#9C85FF', '#6FD898', '#FFA45E', '#D08AEB'];
 
-/** `celebrate` drops confetti, only when the user's own action just emptied the list. */
-export function InboxZero({ title, sub, celebrate }: { title: string; sub: string; celebrate?: boolean }) {
+/**
+ * What an empty list shows: the Inbox emptied (a tray under a rising sun), nothing unread (an opened envelope),
+ * nothing starred (an empty star), no search results (a magnifier) or any other empty folder (an empty tray).
+ */
+export type EmptyArt = 'inbox' | 'unread' | 'starred' | 'search' | 'folder';
+
+/**
+ * An empty list. `celebrate` drops confetti, only when the user's own action just emptied the list. `action` is a
+ * button under the text (Show all, when a filter hides everything).
+ */
+export function InboxZero({ title, sub, celebrate, art = 'inbox', action }: { title: string; sub: string; celebrate?: boolean; art?: EmptyArt; action?: { label: string; run: () => void } }) {
   // Play once: keep it for this showing, and clear the flag so a reload or revisit stays calm.
   const [play] = useState(!!celebrate);
   useEffect(() => {
@@ -37,7 +47,7 @@ export function InboxZero({ title, sub, celebrate }: { title: string; sub: strin
     []
   );
   return (
-    <div class="zero" role="status">
+    <div class={`zero zero-${art}`} role="status">
       {play && (
         <div class="confetti" aria-hidden="true">
           {pieces.map((p) => (
@@ -65,23 +75,108 @@ export function InboxZero({ title, sub, celebrate }: { title: string; sub: strin
           </linearGradient>
         </defs>
         <ellipse cx="120" cy="164" rx="78" ry="8" fill="currentColor" opacity=".08" />
-        <g class="zero-sun">
-          <circle cx="120" cy="44" r="28" fill="url(#zz-sun)" />
-          <circle cx="120" cy="44" r="28" fill="url(#zz-sheen)" />
-          <path d="M107 44l9 9L134 34" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
-        </g>
-        <path d="M44 104 60 76a8 8 0 0 1 7-4h106a8 8 0 0 1 7 4l16 28v42a10 10 0 0 1-10 10H54a10 10 0 0 1-10-10z" fill="url(#zz-back)" />
-        <path d="M44 104h44l10 16h44l10-16h44v42a10 10 0 0 1-10 10H54a10 10 0 0 1-10-10z" fill="url(#zz-tray)" />
-        <path d="M44 104h44l10 16h44l10-16h44v42a10 10 0 0 1-10 10H54a10 10 0 0 1-10-10z" fill="url(#zz-sheen)" />
-        <g fill="#FFD24D">
-          <path d="M40 40l2.4 6 6 2.4-6 2.4-2.4 6-2.4-6-6-2.4 6-2.4z" />
-          <path d="M200 30l1.8 4.4 4.4 1.8-4.4 1.8-1.8 4.4-1.8-4.4-4.4-1.8 4.4-1.8z" />
-        </g>
-        <circle cx="186" cy="76" r="4" style={{ fill: 'color-mix(in srgb, var(--accent) 60%, #ffffff)' }} />
-        <circle cx="56" cy="70" r="3" fill="#FF8A70" />
+        {ART[art]}
       </svg>
       <b class="zero-title">{title}</b>
       <span class="zero-sub">{sub}</span>
+      {action && <button type="button" class="btn sm zero-act" onClick={action.run}>{action.label}</button>}
     </div>
   );
 }
+
+// The tray, its back and its front, shared by the Inbox and empty folder pictures.
+const TRAY = (
+  <>
+    <path d="M44 104 60 76a8 8 0 0 1 7-4h106a8 8 0 0 1 7 4l16 28v42a10 10 0 0 1-10 10H54a10 10 0 0 1-10-10z" fill="url(#zz-back)" />
+    <path d="M44 104h44l10 16h44l10-16h44v42a10 10 0 0 1-10 10H54a10 10 0 0 1-10-10z" fill="url(#zz-tray)" />
+    <path d="M44 104h44l10 16h44l10-16h44v42a10 10 0 0 1-10 10H54a10 10 0 0 1-10-10z" fill="url(#zz-sheen)" />
+  </>
+);
+
+const SPARKS = (
+  <>
+    <g fill="#FFD24D">
+      <path d="M40 40l2.4 6 6 2.4-6 2.4-2.4 6-2.4-6-6-2.4 6-2.4z" />
+      <path d="M200 30l1.8 4.4 4.4 1.8-4.4 1.8-1.8 4.4-1.8-4.4-4.4-1.8 4.4-1.8z" />
+    </g>
+    <circle cx="186" cy="76" r="4" style={{ fill: 'color-mix(in srgb, var(--accent) 60%, #ffffff)' }} />
+    <circle cx="56" cy="70" r="3" fill="#FF8A70" />
+  </>
+);
+
+/** A round yellow badge with a white check, like the Inbox's sun, at (x, y). */
+const check = (x: number, y: number, r: number) => (
+  <g class="zero-sun" style={{ transformOrigin: `${x}px ${y}px` }}>
+    <circle cx={x} cy={y} r={r} fill="url(#zz-sun)" />
+    <circle cx={x} cy={y} r={r} fill="url(#zz-sheen)" />
+    <path d={`M${x - r * 0.46} ${y}l${r * 0.32} ${r * 0.32}L${x + r * 0.5} ${y - r * 0.36}`} fill="none" stroke="#ffffff" stroke-width={r / 4} stroke-linecap="round" stroke-linejoin="round" />
+  </g>
+);
+
+const ART: Record<EmptyArt, JSX.Element> = {
+  inbox: (
+    <>
+      {check(120, 44, 28)}
+      {TRAY}
+      {SPARKS}
+    </>
+  ),
+  // Everything read: an opened envelope, its letter out, and a check.
+  unread: (
+    <>
+      <path d="M56 98 120 58l64 40v50a8 8 0 0 1-8 8H64a8 8 0 0 1-8-8z" fill="url(#zz-back)" />
+      <g class="zero-lift">
+        <rect x="76" y="50" width="88" height="74" rx="6" fill="#ffffff" />
+        <rect x="76" y="50" width="88" height="74" rx="6" fill="none" stroke="currentColor" stroke-opacity=".08" />
+        <rect x="88" y="64" width="52" height="6" rx="3" style={{ fill: 'color-mix(in srgb, var(--accent) 45%, #ffffff)' }} />
+        <rect x="88" y="78" width="64" height="5" rx="2.5" fill="currentColor" opacity=".1" />
+        <rect x="88" y="90" width="58" height="5" rx="2.5" fill="currentColor" opacity=".1" />
+      </g>
+      <path d="M56 98l64 36 64-36v50a8 8 0 0 1-8 8H64a8 8 0 0 1-8-8z" fill="url(#zz-tray)" />
+      <path d="M56 98l64 36 64-36v50a8 8 0 0 1-8 8H64a8 8 0 0 1-8-8z" fill="url(#zz-sheen)" />
+      {check(178, 54, 20)}
+      <path d="M40 40l2.4 6 6 2.4-6 2.4-2.4 6-2.4-6-6-2.4 6-2.4z" fill="#FFD24D" />
+      <circle cx="56" cy="76" r="3" fill="#FF8A70" />
+      <circle cx="204" cy="100" r="4" style={{ fill: 'color-mix(in srgb, var(--accent) 60%, #ffffff)' }} />
+    </>
+  ),
+  // Nothing starred yet: an empty star, waiting, with a little sparkle.
+  starred: (
+    <>
+      <g class="zero-sun" style={{ transformOrigin: '120px 82px' }}>
+        <path d="M120 28L133.5 63.4L171.4 65.3L141.9 89.1L151.7 125.7L120 105L88.3 125.7L98.1 89.1L68.6 65.3L106.5 63.4z" fill="url(#zz-back)" stroke="url(#zz-tray)" stroke-width="7" stroke-linejoin="round" />
+        <path d="M120 28L133.5 63.4L171.4 65.3L141.9 89.1L151.7 125.7L120 105L88.3 125.7L98.1 89.1L68.6 65.3L106.5 63.4z" fill="url(#zz-sheen)" />
+      </g>
+      <path d="M182 36l2.4 6 6 2.4-6 2.4-2.4 6-2.4-6-6-2.4 6-2.4z" fill="#FFD24D" />
+      <path d="M52 112l1.8 4.4 4.4 1.8-4.4 1.8-1.8 4.4-1.8-4.4-4.4-1.8 4.4-1.8z" fill="#FFD24D" />
+      <circle cx="58" cy="50" r="3" fill="#FF8A70" />
+      <circle cx="190" cy="118" r="4" style={{ fill: 'color-mix(in srgb, var(--accent) 60%, #ffffff)' }} />
+    </>
+  ),
+  // No results: a magnifier over faint lines of text.
+  search: (
+    <>
+      <rect x="58" y="62" width="124" height="84" rx="10" fill="url(#zz-back)" />
+      <rect x="72" y="80" width="60" height="6" rx="3" fill="#ffffff" opacity=".8" />
+      <rect x="72" y="96" width="92" height="6" rx="3" fill="#ffffff" opacity=".6" />
+      <rect x="72" y="112" width="76" height="6" rx="3" fill="#ffffff" opacity=".6" />
+      <g class="zero-sun" style={{ transformOrigin: '138px 84px' }}>
+        <path d="M159 108l26 26" stroke="url(#zz-tray)" stroke-width="13" stroke-linecap="round" />
+        <circle cx="138" cy="84" r="30" fill="#ffffff" fill-opacity=".55" stroke="url(#zz-tray)" stroke-width="9" />
+        <circle cx="138" cy="84" r="30" fill="url(#zz-sheen)" />
+      </g>
+      <path d="M44 44l2.4 6 6 2.4-6 2.4-2.4 6-2.4-6-6-2.4 6-2.4z" fill="#FFD24D" />
+      <circle cx="198" cy="56" r="4" style={{ fill: 'color-mix(in srgb, var(--accent) 60%, #ffffff)' }} />
+      <circle cx="52" cy="136" r="3" fill="#FF8A70" />
+    </>
+  ),
+  // Any other empty folder: the tray on its own, calm, without the sun.
+  folder: (
+    <>
+      {TRAY}
+      <circle cx="120" cy="50" r="4" style={{ fill: 'color-mix(in srgb, var(--accent) 45%, #ffffff)' }} />
+      <circle cx="98" cy="38" r="2.5" fill="currentColor" opacity=".15" />
+      <circle cx="144" cy="34" r="3" fill="currentColor" opacity=".12" />
+    </>
+  )
+};
