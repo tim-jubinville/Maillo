@@ -781,14 +781,32 @@ body.resizing iframe { pointer-events: none; }
   .snip-edit { padding: 12px 16px 16px; }
 }
 
-/* Toasts */
-.toasts { position: fixed; left: 24px; bottom: 24px; z-index: 60; display: flex; flex-direction: column; gap: 8px; }
-.toast {
-  display: flex; align-items: center; gap: 16px; padding: 12px 10px 12px 18px; border-radius: 12px; color: #fff; font-size: calc(14px * var(--ts, 1));
-  background: linear-gradient(135deg, #22335c, var(--night) 70%); box-shadow: 0 12px 32px rgba(20, 33, 61, 0.25); max-width: min(520px, calc(100vw - 48px));
+/* Toasts: a small, quiet pill at the top centre, clear of the buttons at the bottom (FAB, piles, ribbons).
+   On desktop it sits in the gap above the list ribbon, over its top padding rather than its buttons. */
+.toasts {
+  position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); top: calc(env(safe-area-inset-top, 0px) + 4px);
+  display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; width: max-content; max-width: calc(100vw - 32px);
 }
-.toast button.act { font-weight: 600; color: var(--lilac); }
-.toast button.x { width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; color: #b8c1d4; border-radius: 8px; }
+.toast {
+  pointer-events: auto; display: flex; align-items: center; gap: 8px; padding: 3px 4px 3px 12px; min-height: 28px; box-sizing: border-box;
+  border-radius: 15px; color: var(--ink-2); font-size: calc(12.5px * var(--ts, 1)); line-height: 1.3; max-width: min(440px, calc(100vw - 32px));
+  background: color-mix(in srgb, var(--surface) 82%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
+  border: 0.5px solid color-mix(in srgb, var(--ink) 10%, transparent); box-shadow: 0 6px 18px rgba(20, 33, 61, 0.1);
+  animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.toast > span { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.toast button.act { font-weight: 600; color: var(--accent); padding: 2px 4px; border-radius: 999px; white-space: nowrap; }
+.toast button.x { width: 20px; height: 20px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--faint); border-radius: 999px; }
+.toast button.x:hover { color: var(--ink); background: var(--hover); }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-8px) scale(0.97); } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: fadein 160ms ease; } }
+/* Phones: straddling the bottom edge of the header (between its buttons and the list ribbon's);
+   at the very top once the header has slid away. */
+@media (max-width: 700px) {
+  .toasts { top: calc(env(safe-area-inset-top, 0px) + var(--hh, 60px) - 10px); }
+  .app.head-hidden .toasts { top: calc(env(safe-area-inset-top, 0px) + 8px); }
+  :root.native-ui .app.head-hidden .toasts, :root.native-header .app.head-hidden .toasts { top: calc(env(safe-area-inset-top, 0px) + var(--hh, 60px) - 10px); }
+}
 
 /* Overlays */
 .scrim { position: fixed; inset: 0; z-index: 70; background: rgba(15, 22, 38, 0.35); display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -1109,8 +1127,8 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
 [data-mode='dark'] .sw { background: #3a4664; }
 [data-mode='dark'] .sw[aria-checked='true'] { background: var(--accent-fill); }
 [data-mode='dark'] .compose-head, [data-mode='dark'] .panel-head { color: var(--ink); }
-[data-mode='dark'] .toast { background: linear-gradient(135deg, #2a3a66, #1a2442 70%); }
 [data-mode='dark'] input, [data-mode='dark'] select, [data-mode='dark'] textarea { color: var(--ink); }
+[data-mode='dark'] .toast { color: var(--ink); border-color: rgba(255, 255, 255, 0.1); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
 [data-mode='dark'] .scrim { background: rgba(0, 0, 0, 0.5); }
 
 /* Set aside pile */
@@ -1383,7 +1401,6 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
   .settings { padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
   .center { padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left)); }
   .compose.popped { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  .toasts { bottom: calc(24px + var(--lift)); }
   .pile-wrap { bottom: calc(14px + var(--lift)); }
   .fan { bottom: calc(96px + var(--lift)); }
   @media (max-width: 700px) {
@@ -1520,16 +1537,12 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
   .swipe-demo.none .sd-row, .swipe-demo.none .sd-finger { transform: none; }
 }
 @media (max-width: 700px) {
-  /* Toasts sit above the bottom ribbon or the piles. */
-  .toasts { bottom: calc(90px + var(--lift)); }
-  .app.head-hidden:not(:has(.card.reading)) .toasts { bottom: calc(24px + var(--lift)); }
 }
 
 .list-ribbon { transition: border-radius 260ms ease; }
 /* Inbox category tabs take conversations dragged onto them. */
 .tab.drop-ok { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent); }
 .tab.drop-on { background: var(--accent-tint); box-shadow: inset 0 0 0 2px var(--accent); transform: translateY(-1px); }
-@media (max-width: 700px) { .toasts { max-width: calc(100% - 112px); } }
 
 /* While a ribbon flows out, its body is cut back with a rounded leading edge, but its shadow keeps showing above, below and behind. */
 @property --flow-r { syntax: '<length>'; inherits: false; initial-value: 0px; }
@@ -1947,7 +1960,6 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
    which reports how much of the screen it covers as --native-bar-h. */
 :root.native-bar .read-ribbon { display: none; }
 :root.native-bar .app .readscroll { padding-bottom: calc(var(--native-bar-h, 90px) + 12px); }
-:root.native-bar .toasts { bottom: calc(var(--native-bar-h, 90px) + 10px); }
 :root.native-bar .app .rows { padding-bottom: calc(var(--native-bar-h, 90px) + 12px); }
 :root.native-bar .compose-fab, :root.native-bar .pile-wrap { display: none; }
 /* Under the list the bar only holds Compose, at the right (ThreadList.tsx): the piles stay, just above it. */
