@@ -1,4 +1,5 @@
 import { PH_DUOTONE } from './phosphor';
+import { isMac } from '../config';
 
 declare const __NATIVE_BUILD__: boolean;
 
@@ -42,7 +43,7 @@ export function ColorSprite() {
 
 export function CIcon({ name, size = 23 }: { name: ColorIconName; size?: number }) {
   // The web app draws Phosphor's duotone icons (phosphor.ts); the AI icons and the iOS app keep their own.
-  const ph = !__NATIVE_BUILD__ && PH_DUOTONE[name];
+  const ph = (!__NATIVE_BUILD__ || isMac) && PH_DUOTONE[name];
   if (ph) return <svg class="cic ph duo" data-ic={name} width={size} height={size} viewBox="0 0 256 256" aria-hidden="true" dangerouslySetInnerHTML={{ __html: ph }} />;
   return (
     <svg class="cic" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">

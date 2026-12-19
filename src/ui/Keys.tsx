@@ -5,7 +5,9 @@ import { openBarMenu } from './BarItems';
 import { getPrefs } from '../prefs';
 import { go, listHash, threadHash, type MailRoute } from '../route';
 import { wsMode } from '../mobile';
-import { actions, closeThread, defaultReplyMode, getState, notesEnabled, pileOf, openCompose, openRow, setState, targetIds, toggleSelect, toggleSidebar, type AppState } from '../store';
+import { isMac } from '../config';
+import { escapeHtml, parseAddressList } from '../gmail/mime';
+import { actions, closeThread, defaultReplyMode, getState, notesEnabled, pileOf, openCompose, openRow, setState, targetIds, toggleSelect, toggleSidebar, updateCompose, type AppState } from '../store';
 import { Icon } from './Icon';
 import { revealRow } from './ThreadList';
 
@@ -14,7 +16,8 @@ declare const __NATIVE_BUILD__: boolean;
 export const SEARCH_KEY = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? '⌘ K' : 'Ctrl + K';
 /** Desktop web: ⌘K opens the command palette; ⌥⌘F (Ctrl+Alt+F), as in Apple Mail, or / goes to the search field. */
 export const FIND_KEY = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? '⌥⌘F' : 'Ctrl+Alt+F';
-const wsKeys = () => wsMode() && !__NATIVE_BUILD__;
+// The desktop web's keys (⌘K opens the command palette), in the Mac app too.
+const wsKeys = () => wsMode() && (!__NATIVE_BUILD__ || isMac);
 
 const map = (): [string, StringKey][] => [
   ['c', 'keys.compose'],
@@ -112,7 +115,7 @@ function commandsNow(): NativeCommand[] {
   if (!(focus as HTMLElement | null)?.isContentEditable) on.push('search');
   if (composing) on.push('send');
   if (!composing && st.route.view !== 'settings') on.push('toggleSidebar');
-  if (!composing && !typing(focus)) on.push('goInbox');
+  if (!composing && !typing(focus)) on.push('goInbox', 'goStarred', 'goSent', 'goDrafts', 'settings');
   if (!composing && !typing(focus) && st.route.view === 'mail') {
     if (lastMessage(st)) on.push('reply', 'replyAll');
     if (targetIds().length) on.push('delete', 'archive', 'unread', 'star');
@@ -127,7 +130,10 @@ function runCommand(id: string) {
   const last = lastMessage(st);
   switch (id) {
     case 'compose': openCompose(); break;
-    case 'search': focusSearch(); break;
+    case 'search':
+      if (wsKeys()) setState({ showPalette: !st.showPalette, showKeys: false });
+      else focusSearch();
+      break;
     case 'reply': if (last) openCompose(defaultReplyMode(last), last); break;
     case 'replyAll': if (last) openCompose('replyAll', last); break;
     case 'delete': actions.trash(targetIds()); break;
@@ -139,7 +145,44 @@ function runCommand(id: string) {
     case 'prevThread': moveBy(-1); break;
     case 'toggleSidebar': toggleSidebar(); break;
     case 'goInbox': go('#/inbox'); break;
+    case 'goStarred': go('#/starred'); break;
+    case 'goSent': go('#/sent'); break;
+    case 'goDrafts': go('#/drafts'); break;
+    case 'settings': go('#/settings'); break;
   }
+}
+
+/**
+ * A mailto: link opened with the app (on a Mac, once Maillo is the default email app): a new message with its
+ * recipients, subject and body. Waits for sign-in when the link launched the app.
+ */
+function openMailto(raw: string, tries = 0) {
+  if (getState().phase !== 'ready') {
+    if (tries < 240) setTimeout(() => openMailto(raw, tries + 1), 500);
+    return;
+  }
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return;
+  }
+  if (u.protocol !== 'mailto:') return;
+  const q = u.searchParams;
+  const list = (s: string | null) => (s ? parseAddressList(s) : []);
+  const body = q.get('body');
+  const cc = list(q.get('cc'));
+  const bcc = list(q.get('bcc'));
+  openCompose('new', undefined, {
+    to: list(decodeURIComponent(u.pathname)),
+    cc,
+    bcc,
+    showCc: cc.length > 0 || bcc.length > 0,
+    subject: q.get('subject') ?? ''
+  });
+  // The body goes above the signature.
+  const c = getState().compose;
+  if (body && c) updateCompose({ html: body.split(/\r?\n/).map((l) => `<div>${l ? escapeHtml(l) : '<br>'}</div>`).join('') + c.html });
 }
 
 let sentCommands: string | undefined;
@@ -159,6 +202,7 @@ if (__NATIVE_BUILD__) {
     .then((m) => {
       sendCommands = m.nativeSetCommands;
       m.onNativeCommand(runCommand);
+      m.onMailto(openMailto);
       syncCommands();
     })
     .catch(() => undefined);

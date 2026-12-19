@@ -168,6 +168,12 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         notifyListeners("command", data: ["id": id])
     }
 
+    /// A mailto: link opened with the app (SceneDelegate.swift): a new message in the page (src/ui/Keys.tsx).
+    /// Kept until the page listens, for links that launch the app.
+    func openMailto(_ url: URL) {
+        notifyListeners("mailto", data: ["url": url.absoluteString], retainUntilConsumed: true)
+    }
+
     // MARK: Context menus (src/nativeMenu.ts)
 
     /// A menu the page got ready as a finger landed on a conversation: shown if the press inside `rect` lasts long
@@ -534,8 +540,8 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
     /// Keeps the open preview's file for Quick Look's data source. Main thread only.
     private var filePreview: FilePreview?
 
-    /// Writes an attachment to a temporary folder of its own and opens it in Quick Look ("preview"), or in the share
-    /// sheet ("share": Save to Files, AirDrop, other apps). `rect` (page coordinates) anchors the share sheet's popover on iPad.
+    /// Writes an attachment to a temporary folder of its own and opens it in Quick Look ("preview"), in the share
+    /// sheet ("share": Save to Files, AirDrop, other apps), or in the Save dialog ("save", the Mac's Download). `rect` (page coordinates) anchors the share sheet's popover on iPad.
     @objc func openFile(_ call: CAPPluginCall) {
         guard let b64 = call.getString("data"), let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else {
             call.reject("bad_data")
@@ -566,7 +572,10 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
                 call.reject("no_view")
                 return
             }
-            if action == "share" {
+            if action == "save" {
+                let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+                vc.present(picker, animated: true)
+            } else if action == "share" {
                 let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
                 if let pop = sheet.popoverPresentationController {
                     pop.sourceView = webView
@@ -589,6 +598,11 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
     /// A tap from the Taptic Engine (src/haptics.ts). iOS skips it by itself when System Haptics is off.
     @objc func haptic(_ call: CAPPluginCall) {
         let kind = call.getString("kind") ?? "light"
+        // Macs have nothing to tap with.
+        if MailloViewController.onMac {
+            call.resolve()
+            return
+        }
         DispatchQueue.main.async {
             switch kind {
             case "success": UINotificationFeedbackGenerator().notificationOccurred(.success)
