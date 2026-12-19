@@ -48,6 +48,8 @@ declare global {
   interface Window {
     MAILLO_CONFIG?: Partial<AppConfig>;
     MAILLO_SETUP?: SetupState;
+    /** Set by the app (MailloViewController.swift) before the page runs when it's running on a Mac. */
+    MAILLO_MAC?: boolean;
   }
 }
 
@@ -56,6 +58,12 @@ declare const __DEMO_BUILD__: boolean;
 /** True in the iOS app build (MAILLO_NATIVE=1, Capacitor). */
 declare const __NATIVE_BUILD__: boolean;
 export const isNative = __NATIVE_BUILD__;
+/**
+ * The app on a Mac (the iPad app, run on a Mac with Apple silicon). It keeps the desktop web app's look and
+ * keyboard (Workspace layout, command palette, Maillo's own icons and compose window), with the Mac's menu bar,
+ * Dock badge, notifications, Save dialog and windows from the native side. The iPhone/iPad-only pieces are off.
+ */
+export const isMac = __NATIVE_BUILD__ && typeof window !== 'undefined' && window.MAILLO_MAC === true;
 
 export const defaultAppName = 'Maillo';
 
@@ -165,9 +173,9 @@ function load(): AppConfig {
     links: { ...defaults.links, ...(raw.links ?? {}) },
     pushServer,
     aiServer,
-    nativeMenus: isNative && raw.nativeMenus === true,
-    nativeBars: isNative && raw.nativeBars === true,
-    nativeHeader: isNative && raw.nativeHeader === true,
+    nativeMenus: isNative && !isMac && raw.nativeMenus === true,
+    nativeBars: isNative && !isMac && raw.nativeBars === true,
+    nativeHeader: isNative && !isMac && raw.nativeHeader === true,
     demo: __DEMO_BUILD__ || !!raw.demo || params.has('demo'),
     accountCheck: !isNative && raw.accountCheck === true
   };

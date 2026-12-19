@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'preact';
 import { PH_REGULAR } from './phosphor';
+import { isMac } from '../config';
 
 declare const __NATIVE_BUILD__: boolean;
 
@@ -95,7 +96,7 @@ export type IconName = keyof typeof P;
 
 export function Icon({ name, size = 18, class: cls, style, fill }: { name: string; size?: number; class?: string; style?: CSSProperties; fill?: string }) {
   // The web app draws Phosphor's regular icons (phosphor.ts); the iOS app keeps its own outline set.
-  const ph = !__NATIVE_BUILD__ && PH_REGULAR[name];
+  const ph = (!__NATIVE_BUILD__ || isMac) && PH_REGULAR[name];
   return (
     <svg
       class={`ic${ph ? ' ph' : ''}${cls ? ' ' + cls : ''}`}
@@ -111,7 +112,7 @@ export function Icon({ name, size = 18, class: cls, style, fill }: { name: strin
 
 /** An outline icon as an image URL, for CSS backgrounds. */
 export function iconUrl(name: string, color = '#fff'): string {
-  const ph = !__NATIVE_BUILD__ && PH_REGULAR[name];
+  const ph = (!__NATIVE_BUILD__ || isMac) && PH_REGULAR[name];
   if (ph) return `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="${color}">${ph}</svg>`)}")`;
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[name] ?? ''}</svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;

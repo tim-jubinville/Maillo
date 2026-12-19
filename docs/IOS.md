@@ -111,6 +111,24 @@ The app has no PHP of its own, so AI (Catch me up, summaries, proofreading and d
 
 Catch me up's "since your last visit" and the AI's reading of each conversation are shared with your other devices through Drive's app folder when `syncSettings` or `stickies` is on (in both `maillo-config.php` and `config.native.js`), so reading something on the web isn't counted again on the iPhone, and the same conversation is never sent to Gemini twice.
 
+## 8. On a Mac
+
+The same app runs on Macs with Apple silicon, as an iPad app on the Mac. Nothing extra to set up:
+
+- **From Xcode:** pick **My Mac (Designed for iPad)** as the run destination and press Run.
+- **TestFlight:** builds you upload for iPhone and iPad also show up in TestFlight on the Mac, as long as
+  App Store Connect has **iPhone and iPad Apps on Apple Silicon Macs** turned on for the app (Pricing and Availability).
+
+On a Mac the app looks like the desktop web app (Workspace layout, ⌘K command palette, Maillo's icons and compose window),
+with the Mac's menu bar (File, Edit, View, Mailbox, Message, and **Settings…** with ⌘,), several windows (**File > New Window**
+⌥⌘N, **Message > Open in New Window** ⌥⌘O), the unread count on the Dock icon, notifications, and Download opening the Save
+dialog. Files dragged from the Finder onto a message being written are attached. Sign-in uses the same iOS OAuth client.
+
+To have email links open Maillo, choose it in **Mail > Settings > General > Default email reader**.
+
+It isn't a Mac Catalyst build: Capacitor's prebuilt framework has no Catalyst version, and an iPad app on the Mac needs none.
+Intel Macs can't run it.
+
 ## Troubleshooting
 
 - **"Your Maillo server isn't set up to send to the iPhone app yet"**: diagnostics on the web must say `iOS push (APNs) set: yes, key uploaded: yes` (section 6).

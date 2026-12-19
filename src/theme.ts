@@ -1,4 +1,4 @@
-import { config } from './config';
+import { config, isMac } from './config';
 import { getPrefs, onPrefs, setPrefs } from './prefs';
 import { ipadNative } from './mobile';
 
@@ -12,7 +12,8 @@ declare const __NATIVE_BUILD__: boolean;
  */
 let probe: HTMLElement | undefined;
 function systemTextScale(): number {
-  if (!__NATIVE_BUILD__ || typeof document === 'undefined' || !CSS.supports?.('font', '-apple-system-body')) return 1;
+  // The Mac app reads like the web app: Maillo's fonts at their own size.
+  if (!__NATIVE_BUILD__ || isMac || typeof document === 'undefined' || !CSS.supports?.('font', '-apple-system-body')) return 1;
   if (!probe) {
     probe = document.createElement('span');
     probe.setAttribute('aria-hidden', 'true');
@@ -208,7 +209,7 @@ export function initTheme() {
   applyTheme();
   onPrefs(applyTheme);
   media?.addEventListener?.('change', () => setPrefs({}));
-  if (__NATIVE_BUILD__) {
+  if (__NATIVE_BUILD__ && !isMac) {
     document.documentElement.classList.add('native-font');
     // The system's text size can change while the app is in the background: check again on the way back.
     let last = textScale();

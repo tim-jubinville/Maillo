@@ -1,5 +1,6 @@
 import Capacitor
 import UIKit
+import WebKit
 
 /// Maillo's web view, with Maillo's own plugin registered, and the commands of the iPad's menu bar and hardware
 /// keyboard (holding ⌘ lists them). A command goes to the page (src/ui/Keys.tsx), which runs the same action as its
@@ -7,12 +8,49 @@ import UIKit
 /// text while typing.
 class MailloViewController: CAPBridgeViewController {
     private(set) var native: MailloNativePlugin?
+    /// Where a new window starts (File > New Window, Message > Open in New Window): the page's address after #.
+    var startHash: String?
+
+    /// The iPad app running on a Mac with Apple silicon (or a Mac Catalyst build).
+    static var onMac: Bool {
+        ProcessInfo.processInfo.isiOSAppOnMac || ProcessInfo.processInfo.isMacCatalystApp
+    }
 
     override func capacitorDidLoad() {
         let plugin = MailloNativePlugin()
         bridge?.registerPluginInstance(plugin)
         native = plugin
         hideFormAccessoryBar()
+        addStartScripts()
+    }
+
+    /// Runs before the page's own scripts: tells it it's on a Mac (src/config.ts, isMac), and opens a new window
+    /// at its address. The address only applies when the page has none yet, so reloading keeps where it is.
+    private func addStartScripts() {
+        guard let content = webView?.configuration.userContentController else { return }
+        var js = ""
+        if Self.onMac { js += "window.MAILLO_MAC = true;\n" }
+        if let hash = startHash, hash.hasPrefix("/"), let json = try? JSONSerialization.data(withJSONObject: ["#" + hash]),
+           let literal = String(data: json, encoding: .utf8) {
+            js += "if (!location.hash) history.replaceState(null, '', \(literal)[0]);\n"
+        }
+        guard !js.isEmpty else { return }
+        content.addUserScript(WKUserScript(source: js, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+    }
+
+    /// The page's address after #, e.g. /inbox/t/18c2… when a conversation is open.
+    var currentHash: String? {
+        guard let fragment = webView?.url?.fragment, !fragment.isEmpty else { return nil }
+        return fragment
+    }
+
+    /// A new window of the app, at hash (or the Inbox). Each window is its own copy of the page, signed in with
+    /// the same Keychain session.
+    static func openWindow(hash: String?) {
+        guard UIApplication.shared.supportsMultipleScenes else { return }
+        let activity = NSUserActivity(activityType: SceneDelegate.windowActivity)
+        if let hash { activity.userInfo = ["hash": hash] }
+        UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil, errorHandler: nil)
     }
 
     /// The web view puts a bar with ‹ › and Done above the keyboard for every field. System apps such as Mail don't
@@ -37,13 +75,22 @@ class MailloViewController: CAPBridgeViewController {
 
     @objc func runMailloCommand(_ sender: UICommand) {
         guard let id = sender.propertyList as? String else { return }
-        native?.sendCommand(id)
+        switch id {
+        // The app's own commands: the page doesn't need to know.
+        case "newWindow": Self.openWindow(hash: nil)
+        case "openInWindow": Self.openWindow(hash: currentHash)
+        default: native?.sendCommand(id)
+        }
     }
 
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(runMailloCommand(_:)) {
             guard let id = (sender as? UICommand)?.propertyList as? String else { return false }
-            return native?.commandEnabled(id) ?? false
+            switch id {
+            case "newWindow": return UIApplication.shared.supportsMultipleScenes
+            case "openInWindow": return UIApplication.shared.supportsMultipleScenes && (currentHash?.contains("/t/") ?? false)
+            default: return native?.commandEnabled(id) ?? false
+            }
         }
         return super.canPerformAction(action, withSender: sender)
     }
@@ -72,7 +119,13 @@ enum MailloCommands {
         Item(id: "nextThread", en: "Next Conversation", fr: "Conversation suivante", input: UIKeyCommand.inputDownArrow, modifiers: [.command, .control]),
         Item(id: "prevThread", en: "Previous Conversation", fr: "Conversation précédente", input: UIKeyCommand.inputUpArrow, modifiers: [.command, .control]),
         Item(id: "toggleSidebar", en: "Show or Hide Sidebar", fr: "Afficher ou masquer la barre latérale", input: "s", modifiers: [.command, .control]),
-        Item(id: "goInbox", en: "Go to Inbox", fr: "Aller à la boîte de réception", input: "1", modifiers: .command)
+        Item(id: "goInbox", en: "Inbox", fr: "Boîte de réception", input: "1", modifiers: .command),
+        Item(id: "goStarred", en: "Starred", fr: "Suivis", input: "2", modifiers: .command),
+        Item(id: "goSent", en: "Sent", fr: "Envoyés", input: "3", modifiers: .command),
+        Item(id: "goDrafts", en: "Drafts", fr: "Brouillons", input: "4", modifiers: .command),
+        Item(id: "settings", en: "Settings…", fr: "Réglages…", input: ",", modifiers: .command),
+        Item(id: "newWindow", en: "New Window", fr: "Nouvelle fenêtre", input: "n", modifiers: [.command, .alternate]),
+        Item(id: "openInWindow", en: "Open in New Window", fr: "Ouvrir dans une nouvelle fenêtre", input: "o", modifiers: [.command, .alternate])
     ]
 
     private static var french: Bool {
@@ -96,45 +149,62 @@ enum MailloCommands {
         }
     }
 
-    /// File > New Message, Edit > Search Mail, View > Show or Hide Sidebar and Go to Inbox, and a Message menu
-    /// (Reply, Reply All, Archive, Delete, Mark as Unread, Star, Next and Previous Conversation, Send) after View.
+    /// File > New Message and New Window, Edit > Search Mail, View > Show or Hide Sidebar, the app menu's Settings…,
+    /// then a Mailbox menu (Inbox, Starred, Sent, Drafts) and a Message menu (Reply, Reply All, Archive, Delete,
+    /// Mark as Unread, Star, Next and Previous Conversation, Open in New Window, Send). On a Mac these are the
+    /// menu bar; on an iPad, the menu bar and the list shown while ⌘ is held.
     static func build(_ builder: UIMenuBuilder) {
         guard builder.system == .main else { return }
+        let windows = UIApplication.shared.supportsMultipleScenes
+        func inline(_ ids: [String]) -> UIMenu {
+            UIMenu(title: "", options: .displayInline, children: commands(ids))
+        }
         var message: [UIMenuElement] = [
-            UIMenu(title: "", options: .displayInline, children: commands(["reply", "replyAll"])),
-            UIMenu(title: "", options: .displayInline, children: commands(["archive", "delete", "unread", "star"])),
-            UIMenu(title: "", options: .displayInline, children: commands(["nextThread", "prevThread"])),
-            UIMenu(title: "", options: .displayInline, children: commands(["send"]))
+            inline(["reply", "replyAll"]),
+            inline(["archive", "delete", "unread", "star"]),
+            inline(["nextThread", "prevThread"])
         ]
+        if windows { message.append(inline(["openInWindow"])) }
+        message.append(inline(["send"]))
+        var mailbox: [UIMenuElement] = [inline(["goInbox", "goStarred", "goSent", "goDrafts"])]
+
         // The system's own sidebar command (also ⌃⌘S) is for split view controllers; the page has its own sidebar.
         builder.remove(menu: .sidebar)
-        let view = UIMenu(title: "", options: .displayInline, children: commands(["toggleSidebar", "goInbox"]))
-        // Without a View menu, those commands go in the Message menu.
+        // Without a View menu, the sidebar command goes in the Mailbox menu.
         if builder.menu(for: .view) != nil {
-            builder.insertChild(view, atStartOfMenu: .view)
+            builder.insertChild(inline(["toggleSidebar"]), atStartOfMenu: .view)
         } else {
-            message.insert(view, at: 0)
+            mailbox.append(inline(["toggleSidebar"]))
         }
-        let compose = UIMenu(title: "", options: .displayInline, children: commands(["compose"]))
-        let search = UIMenu(title: "", options: .displayInline, children: commands(["search"]))
-        // Without a File or Edit menu, those commands go in the Message menu.
-        if builder.menu(for: .file) != nil {
-            builder.insertChild(compose, atStartOfMenu: .file)
+        // Settings… (⌘,) in the app menu, where Macs keep it; otherwise at the end of the Mailbox menu.
+        if builder.menu(for: .preferences) != nil {
+            builder.replaceChildren(ofMenu: .preferences) { _ in commands(["settings"]) }
         } else {
-            message.insert(compose, at: 0)
+            mailbox.append(inline(["settings"]))
+        }
+        // The system's New Window would take ⌘N, which is New Message here: ours is ⌥⌘N, as in Mail.
+        builder.remove(menu: .newScene)
+        // Without a File or Edit menu, those commands go in the Message menu.
+        let file = inline(windows ? ["compose", "newWindow"] : ["compose"])
+        if builder.menu(for: .file) != nil {
+            builder.insertChild(file, atStartOfMenu: .file)
+        } else {
+            message.insert(file, at: 0)
         }
         if builder.menu(for: .edit) != nil {
-            builder.insertChild(search, atEndOfMenu: .edit)
+            builder.insertChild(inline(["search"]), atEndOfMenu: .edit)
         } else {
-            message.append(search)
+            message.append(inline(["search"]))
         }
-        let menu = UIMenu(title: "Message", identifier: UIMenu.Identifier(rawValue: "maillo.message"), children: message)
+        let mailboxMenu = UIMenu(title: french ? "Boîte aux lettres" : "Mailbox", identifier: UIMenu.Identifier(rawValue: "maillo.mailbox"), children: mailbox)
+        let messageMenu = UIMenu(title: "Message", identifier: UIMenu.Identifier(rawValue: "maillo.message"), children: message)
         if builder.menu(for: .view) != nil {
-            builder.insertSibling(menu, afterMenu: .view)
+            builder.insertSibling(mailboxMenu, afterMenu: .view)
         } else if builder.menu(for: .edit) != nil {
-            builder.insertSibling(menu, afterMenu: .edit)
+            builder.insertSibling(mailboxMenu, afterMenu: .edit)
         } else {
-            builder.insertChild(menu, atEndOfMenu: .root)
+            builder.insertChild(mailboxMenu, atEndOfMenu: .root)
         }
+        builder.insertSibling(messageMenu, afterMenu: mailboxMenu.identifier)
     }
 }

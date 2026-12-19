@@ -1,3 +1,4 @@
+import { isMac } from '../config';
 import { b64urlToBase64, type Attachment } from '../gmail/mime';
 import { t, type StringKey } from '../i18n';
 import { api, toast } from '../store';
@@ -37,8 +38,8 @@ if (__NATIVE_BUILD__ && typeof document !== 'undefined') {
   document.addEventListener('pointerdown', (e) => (lastPoint = { x: e.clientX, y: e.clientY }), { capture: true, passive: true });
 }
 
-/** The attachment's second button: Download on the web, Share in the iOS app (the share sheet has Save to Files). */
-export const saveAction: { label: StringKey; icon: string } = __NATIVE_BUILD__ ? { label: 'act.share', icon: 'share' } : { label: 'act.download', icon: 'download' };
+/** The attachment's second button: Download on the web and the Mac app, Share in the iPhone and iPad app (the share sheet has Save to Files). */
+export const saveAction: { label: StringKey; icon: string } = __NATIVE_BUILD__ && !isMac ? { label: 'act.share', icon: 'share' } : { label: 'act.download', icon: 'download' };
 
 export async function openAttachment(a: Attachment, download: boolean) {
   try {
@@ -47,7 +48,8 @@ export async function openAttachment(a: Attachment, download: boolean) {
     if (__NATIVE_BUILD__) {
       const { nativeOpenFile } = await import('../native');
       const p = lastPoint;
-      await nativeOpenFile(a.filename, b64, download ? 'share' : 'preview', p ? { x: p.x - 10, y: p.y - 10, width: 20, height: 20 } : undefined);
+      // On a Mac, Download opens the Save dialog instead.
+      await nativeOpenFile(a.filename, b64, download ? (isMac ? 'save' : 'share') : 'preview', p ? { x: p.x - 10, y: p.y - 10, width: 20, height: 20 } : undefined);
       return;
     }
     // Only types that can't carry scripts open in a tab (as this site's own page). SVG and the rest download.
