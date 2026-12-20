@@ -1,0 +1,55 @@
+name: Capacitor frameworks
+
+# Builds Capacitor's iOS frameworks from source with a Mac Catalyst slice (scripts/build-capacitor-xcframeworks.sh)
+# and publishes them as the release "capacitor-frameworks-VERSION", which ios/capacitor-swift-pm/Package.swift
+# downloads. Capacitor's own prebuilt ones have no Mac slice. Run it again after updating @capacitor/ios, then put
+# the new version and checksums in that Package.swift.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'scripts/build-capacitor-xcframeworks.sh'
+      - '.github/workflows/capacitor-frameworks.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: capacitor-frameworks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pick the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          echo "Using $xcode"
+          sudo xcode-select -s "$xcode"
+          xcodebuild -version
+      - name: Capacitor version (package-lock.json)
+        id: v
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@capacitor/ios'].version")" >> "$GITHUB_OUTPUT"
+      - name: Build
+        run: |
+          set -o pipefail
+          scripts/build-capacitor-xcframeworks.sh "${{ steps.v.outputs.version }}" build/capacitor-frameworks 2>&1 | tee build/capacitor-build.log || {
+            # Errors as annotations, readable from the check run.
+            grep -E 'error:|\*\* ARCHIVE FAILED' build/capacitor-build.log | head -n 40 | sed 's/^/::error::/'
+            exit 1
+          }
+      - name: Checksums
+        run: |
+          while read -r name sum; do echo "::notice title=$name::$sum"; done < build/capacitor-frameworks/checksums.txt
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="capacitor-frameworks-${{ steps.v.outputs.version }}"
+          gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --target "${{ github.sha }}" \
+            --title "Capacitor ${{ steps.v.outputs.version }} frameworks with Mac Catalyst" \
+            --notes "Capacitor's iOS frameworks built from source with an iPhone/iPad, Simulator and Mac Catalyst slice, for the Mac app. Made by .github/workflows/capacitor-frameworks.yml; used by ios/capacitor-swift-pm/Package.swift."
+          gh release upload "$tag" build/capacitor-frameworks/*.zip build/capacitor-frameworks/checksums.txt --clobber
