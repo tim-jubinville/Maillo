@@ -113,21 +113,24 @@ Catch me up's "since your last visit" and the AI's reading of each conversation 
 
 ## 8. On a Mac
 
-The same app runs on Macs with Apple silicon, as an iPad app on the Mac. Nothing extra to set up:
+The same app is also a Mac app (Mac Catalyst), with the same bundle ID and the same settings:
 
-- **From Xcode:** pick **My Mac (Designed for iPad)** as the run destination and press Run.
-- **TestFlight:** builds you upload for iPhone and iPad also show up in TestFlight on the Mac, as long as
-  App Store Connect has **iPhone and iPad Apps on Apple Silicon Macs** turned on for the app (Pricing and Availability).
+- **From Xcode:** pick **My Mac** as the run destination and press Run. Signing uses your team from `local.xcconfig`;
+  the first time, Xcode may ask to register the Mac and to add Push Notifications for macOS to the App ID.
+- **TestFlight / App Store:** archive with **Any Mac** as the destination and upload it like the iOS build.
 
 On a Mac the app looks like the desktop web app (Workspace layout, ⌘K command palette, Maillo's icons and compose window),
-with the Mac's menu bar (File, Edit, View, Mailbox, Message, and **Settings…** with ⌘,), several windows (**File > New Window**
-⌥⌘N, **Message > Open in New Window** ⌥⌘O), the unread count on the Dock icon, notifications, and Download opening the Save
-dialog. Files dragged from the Finder onto a message being written are attached. Sign-in uses the same iOS OAuth client.
+with no title bar (the window moves by its top edge), the Mac's menu bar (File, Edit, View, Mailbox, Message, and
+**Settings…** with ⌘,), several windows (**File > New Window** ⌥⌘N, **Message > Open in New Window** ⌥⌘O), the unread
+count on the Dock icon, notifications, and Download opening the Save dialog. Files dragged from the Finder onto a message
+being written are attached. Sign-in uses the same iOS OAuth client.
 
 To have email links open Maillo, choose it in **Mail > Settings > General > Default email reader**.
 
-It isn't a Mac Catalyst build: Capacitor's prebuilt framework has no Catalyst version, and an iPad app on the Mac needs none.
-Intel Macs can't run it.
+Capacitor's own prebuilt frameworks have no Mac version, so the app uses ones built from Capacitor's source with one
+(`ios/capacitor-swift-pm`, from the **Capacitor frameworks** workflow's release). `npm run ios` switches to them after
+`cap sync` (`scripts/capacitor-mac.mjs`). After updating `@capacitor/ios`, run that workflow and put the new version and
+checksums from its release in `ios/capacitor-swift-pm/Package.swift`; `npm run ios` stops until then.
 
 ## Troubleshooting
 

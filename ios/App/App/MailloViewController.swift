@@ -16,6 +16,27 @@ class MailloViewController: CAPBridgeViewController {
         ProcessInfo.processInfo.isiOSAppOnMac || ProcessInfo.processInfo.isMacCatalystApp
     }
 
+    #if targetEnvironment(macCatalyst)
+    /// The Mac app has no title bar (SceneDelegate.swift): a clear strip along the top of the window moves it when
+    /// dragged, as a title bar would. The page keeps that strip free of buttons.
+    static let dragStripHeight: CGFloat = 28
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        let strip = UIView()
+        strip.backgroundColor = .clear
+        strip.translatesAutoresizingMaskIntoConstraints = false
+        strip.addInteraction(UIWindowSceneDragInteraction())
+        view.addSubview(strip)
+        NSLayoutConstraint.activate([
+            strip.topAnchor.constraint(equalTo: view.topAnchor),
+            strip.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            strip.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            strip.heightAnchor.constraint(equalToConstant: Self.dragStripHeight)
+        ])
+    }
+    #endif
+
     override func capacitorDidLoad() {
         let plugin = MailloNativePlugin()
         bridge?.registerPluginInstance(plugin)
@@ -30,6 +51,10 @@ class MailloViewController: CAPBridgeViewController {
         guard let content = webView?.configuration.userContentController else { return }
         var js = ""
         if Self.onMac { js += "window.MAILLO_MAC = true;\n" }
+        #if targetEnvironment(macCatalyst)
+        // No title bar: the page leaves room for the window buttons (src/workspace.css, :root.mac-titlebar).
+        js += "window.MAILLO_MAC_TITLEBAR = true;\n"
+        #endif
         if let hash = startHash, hash.hasPrefix("/"), let json = try? JSONSerialization.data(withJSONObject: ["#" + hash]),
            let literal = String(data: json, encoding: .utf8) {
             js += "if (!location.hash) history.replaceState(null, '', \(literal)[0]);\n"

@@ -82,6 +82,8 @@
   --inset: 12px; width: var(--w-sidebar, 240px); flex: 0 0 var(--w-sidebar, 240px); overflow: visible; display: flex; flex-direction: column; position: relative; z-index: 30;
   gap: 0; padding: 18px 14px 14px 16px; border-right: 0; background: transparent;
 }
+/* The Mac app has no title bar: the window buttons sit at the top left, over the sidebar, so it starts lower. */
+:root.ws.mac-titlebar .ws-side { padding-top: 44px; }
 .ws-top { display: flex; align-items: center; gap: 8px; padding: 2px 2px 16px 6px; }
 .ws-top .brand { flex: 1; min-width: 0; }
 .ws-compose {

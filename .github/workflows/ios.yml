@@ -1,6 +1,6 @@
 name: iOS app
 
-# Builds the iOS app for the Simulator with sample data, opens it on an iPhone and an iPad, and attaches
+# Builds the iOS app for the Simulator with sample data, opens it on an iPhone and an iPad (and the Mac app), and attaches
 # light and dark screenshots to the run (Summary → Artifacts). Nothing is signed, so it needs no Apple account.
 # Only when something that goes into the app changes (not for docs, the website or the PHP server files).
 on:
@@ -17,6 +17,7 @@ on:
       - 'capacitor.config.json'
       - 'config.native.example.js'
       - 'scripts/ios-sim.sh'
+      - 'scripts/capacitor-mac.mjs'
       - '.github/workflows/ios.yml'
   pull_request:
     paths:
@@ -30,6 +31,7 @@ on:
       - 'capacitor.config.json'
       - 'config.native.example.js'
       - 'scripts/ios-sim.sh'
+      - 'scripts/capacitor-mac.mjs'
       - '.github/workflows/ios.yml'
 
 concurrency:
