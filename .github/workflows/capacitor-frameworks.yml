@@ -36,6 +36,7 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
+          mkdir -p build
           scripts/build-capacitor-xcframeworks.sh "${{ steps.v.outputs.version }}" build/capacitor-frameworks 2>&1 | tee build/capacitor-build.log || {
             # Errors as annotations, readable from the check run.
             grep -E 'error:|\*\* ARCHIVE FAILED' build/capacitor-build.log | head -n 40 | sed 's/^/::error::/'
