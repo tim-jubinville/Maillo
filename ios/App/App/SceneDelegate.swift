@@ -19,9 +19,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.makeKeyAndVisible()
 
         if MailloViewController.onMac {
-            windowScene.title = "Maillo"
-            // Narrower than this, the page switches to its phone layout.
-            windowScene.sizeRestrictions?.minimumSize = CGSize(width: 760, height: 520)
+            // No title text: the bar stays as quiet as an iPad app on the Mac allows (only Mac Catalyst apps can
+            // hide it).
+            windowScene.title = ""
+            // Narrower than about 760 by 520 on screen, the page would switch to its phone layout. In the iPad
+            // app's points, which macOS shows at 77%.
+            windowScene.sizeRestrictions?.minimumSize = CGSize(width: 760 * MailloViewController.macZoom, height: 520 * MailloViewController.macZoom)
         }
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)

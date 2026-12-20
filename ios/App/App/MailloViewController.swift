@@ -22,7 +22,13 @@ class MailloViewController: CAPBridgeViewController {
         native = plugin
         hideFormAccessoryBar()
         addStartScripts()
+        // macOS draws an iPad app at 77% of its size, so everything looked zoomed out: the page is zoomed back to
+        // the size the web app has in a Mac browser (its layouts follow, since CSS pixels get bigger).
+        if ProcessInfo.processInfo.isiOSAppOnMac { webView?.pageZoom = Self.macZoom }
     }
+
+    /// Undoes macOS's 77% scale for iPad apps.
+    static let macZoom: CGFloat = 1 / 0.77
 
     /// Runs before the page's own scripts: tells it it's on a Mac (src/config.ts, isMac), and opens a new window
     /// at its address. The address only applies when the page has none yet, so reloading keeps where it is.
