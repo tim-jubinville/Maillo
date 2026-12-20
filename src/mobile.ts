@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getPrefs } from './prefs';
 import { isStandalone } from './pwa';
-import { isMac, isNative } from './config';
+import { isMac, isNative, macNoTitlebar } from './config';
 
 export type Layout = 'phone' | 'tablet' | 'desktop';
 
@@ -85,6 +85,7 @@ function markLayout() {
   document.documentElement.dataset.layout = layout();
   document.documentElement.toggleAttribute('data-dock', sidebarDocked());
   document.documentElement.classList.toggle('ipad-native', ipadNative());
+  document.documentElement.classList.toggle('mac-titlebar', macNoTitlebar);
 }
 
 const listeners = new Set<() => void>();

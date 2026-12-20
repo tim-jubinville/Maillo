@@ -50,6 +50,8 @@ declare global {
     MAILLO_SETUP?: SetupState;
     /** Set by the app (MailloViewController.swift) before the page runs when it's running on a Mac. */
     MAILLO_MAC?: boolean;
+    /** Set with MAILLO_MAC when the Mac app's window has no title bar (Mac Catalyst build). */
+    MAILLO_MAC_TITLEBAR?: boolean;
   }
 }
 
@@ -64,6 +66,8 @@ export const isNative = __NATIVE_BUILD__;
  * Dock badge, notifications, Save dialog and windows from the native side. The iPhone/iPad-only pieces are off.
  */
 export const isMac = __NATIVE_BUILD__ && typeof window !== 'undefined' && window.MAILLO_MAC === true;
+/** The Mac app's window has no title bar: the page goes under the window buttons and leaves them room. */
+export const macNoTitlebar = isMac && window.MAILLO_MAC_TITLEBAR === true;
 
 export const defaultAppName = 'Maillo';
 

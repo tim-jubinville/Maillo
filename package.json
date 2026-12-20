@@ -10,7 +10,7 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "package": "npm run build && node scripts/package.mjs",
-    "ios": "tsc --noEmit && MAILLO_NATIVE=1 vite build && cap sync ios",
+    "ios": "tsc --noEmit && MAILLO_NATIVE=1 vite build && cap sync ios && node scripts/capacitor-mac.mjs",
     "ios:open": "cap open ios"
   },
   "dependencies": {

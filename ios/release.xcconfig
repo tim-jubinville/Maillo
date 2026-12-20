@@ -7,3 +7,11 @@ CODE_SIGN_ENTITLEMENTS = App/App.entitlements
 // The Mac app: this iPad app runs on Macs with Apple silicon (Xcode's "My Mac (Designed for iPad)" destination,
 // and TestFlight or the App Store for Mac). Not Mac Catalyst: Capacitor's prebuilt framework has no Catalyst slice.
 SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES
+
+// The Mac app: a Mac Catalyst build of this app, laid out for the Mac (TARGETED_DEVICE_FAMILY 6 in the project) and
+// with the same bundle ID, so sign-in (the iOS OAuth client) and push work as on iOS. Needs Capacitor's frameworks
+// with a Mac slice: ios/capacitor-swift-pm. Xcode: pick the "My Mac" run destination.
+SUPPORTS_MACCATALYST = YES
+DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER = NO
+SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = NO
+CODE_SIGN_ENTITLEMENTS[sdk=macosx*] = App/App-mac.entitlements

@@ -92,4 +92,26 @@ if [ "$DEMO" = 1 ]; then
   shoot iPhone reading
   shoot iPad reading
 fi
+# The Mac app (Mac Catalyst): built with the same web files, opened, and a screenshot of its window.
+MAC_SDK=$(xcrun --sdk macosx --show-sdk-version)
+echo "macOS SDK: $MAC_SDK"
+MAC_EXTRA=()
+# Mac Catalyst follows the iOS deployment target: no newer than the iOS SDK that comes with this Xcode.
+if [ "$(printf '%s\n%s\n' "$TARGET" "$SDK" | sort -V | head -n 1)" != "$TARGET" ]; then MAC_EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$SDK"); fi
+# Signed to run on this Mac only, without the push entitlement (it needs a real profile).
+xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+  -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$DERIVED" \
+  CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
+  CODE_SIGN_ENTITLEMENTS= ${MAC_EXTRA[@]+"${MAC_EXTRA[@]}"} build | tail -n 30
+MAC_APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name 'App.app' -path '*maccatalyst*' | head -n 1)
+[ -n "$MAC_APP" ] || { echo "The Mac build made no App.app"; exit 1; }
+for mode in light dark; do
+  if [ "$mode" = dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle 2>/dev/null || true; fi
+  open -n "$MAC_APP"
+  sleep 10
+  screencapture -x "$OUT/mac-$mode.png" || echo "No screenshot (screen recording not allowed here)"
+  osascript -e 'tell application id "'"$BUNDLE"'" to quit' 2>/dev/null || pkill -f "$MAC_APP/Contents/MacOS" || true
+  sleep 2
+done
+
 ls -l "$OUT"

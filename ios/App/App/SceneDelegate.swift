@@ -20,8 +20,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         if MailloViewController.onMac {
             windowScene.title = "Maillo"
-            // Narrower than this, the page switches to its phone layout.
-            windowScene.sizeRestrictions?.minimumSize = CGSize(width: 760, height: 520)
+            // Narrower than this, the page switches to its tablet layout, made for touch.
+            windowScene.sizeRestrictions?.minimumSize = CGSize(width: 920, height: 560)
+            #if targetEnvironment(macCatalyst)
+            // No title bar, like Mail and Messages: the page goes up to the top of the window, under the window
+            // buttons, and MailloViewController's strip along the top moves the window.
+            if let titlebar = windowScene.titlebar {
+                titlebar.titleVisibility = .hidden
+                titlebar.toolbar = nil
+            }
+            #endif
         }
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
