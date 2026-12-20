@@ -3,7 +3,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { fileToBase64, holdQuotedImages, htmlToText, parseAddressList, type Address } from '../gmail/mime';
 import { SEND_COMMAND_EVENT } from '../commands';
-import { config, isNative } from '../config';
+import { config, isMac, isNative } from '../config';
 import { getPrefs } from '../prefs';
 import { t, type StringKey } from '../i18n';
 import { sizeLabel } from '../model';
@@ -143,7 +143,8 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
 
   // The iOS app (iPhone and iPad): a sheet like Mail's, sliding up over the app, with Cancel and Send in its own
   // bar; swiping its bar down puts it away (keeping the draft). No minimize, maximize or pop-out there.
-  const sheet = isNative && !c.popout;
+  // The Mac app keeps the web's compose window.
+  const sheet = isNative && !isMac && !c.popout;
   const min = c.minimized && !c.popout && !sheet;
   const close = () => { syncHtml(true); closeCompose(); };
   const drag = useSheetDrag(close);

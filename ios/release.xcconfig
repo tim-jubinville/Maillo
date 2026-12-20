@@ -3,3 +3,7 @@
 
 // Push notifications (aps-environment). Xcode switches it to production when archiving for TestFlight.
 CODE_SIGN_ENTITLEMENTS = App/App.entitlements
+
+// The Mac app: this iPad app runs on Macs with Apple silicon (Xcode's "My Mac (Designed for iPad)" destination,
+// and TestFlight or the App Store for Mac). Not Mac Catalyst: Capacitor's prebuilt framework has no Catalyst slice.
+SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD = YES

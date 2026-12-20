@@ -14,7 +14,11 @@ export type NativeCommand =
   | 'nextThread'
   | 'prevThread'
   | 'toggleSidebar'
-  | 'goInbox';
+  | 'goInbox'
+  | 'goStarred'
+  | 'goSent'
+  | 'goDrafts'
+  | 'settings';
 
 /** Sent on window when ⌘↩ (or Message > Send) is chosen in the app: the open compose window sends. */
 export const SEND_COMMAND_EVENT = 'maillo-send';

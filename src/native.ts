@@ -48,7 +48,10 @@ interface MailloNativePlugin {
   /** A list in a sheet (half height, drags to full) with search. Resolves with the picked ids; rejects "cancelled". */
   pickSheet(o: { title: string; items: NativeMenuItem[]; multi: boolean }): Promise<{ picked: string[] }>;
   /** Opens a file (base64) in Quick Look, or in the share sheet anchored at the rect (page coordinates, iPad). */
-  openFile(o: { name: string; data: string; action: 'preview' | 'share' } & Partial<NativeRect>): Promise<void>;
+  /** Quick Look ("preview"), the share sheet ("share"), or the Mac's Save dialog ("save"). */
+  openFile(o: { name: string; data: string; action: 'preview' | 'share' | 'save' } & Partial<NativeRect>): Promise<void>;
+  /** A mailto: link opened with the app (the Mac's default email app, or a link from another app). */
+  addListener(event: 'mailto', fn: (d: { url: string }) => void): Promise<PluginListenerHandle>;
 }
 
 
@@ -180,7 +183,7 @@ export async function nativePickSheet(title: string, items: NativeMenuItem[], mu
 }
 
 /** Quick Look ("preview") or the share sheet ("share") for an attachment. Rejects when it couldn't open. */
-export function nativeOpenFile(name: string, data: string, action: 'preview' | 'share', rect?: NativeRect): Promise<void> {
+export function nativeOpenFile(name: string, data: string, action: 'preview' | 'share' | 'save', rect?: NativeRect): Promise<void> {
   return Native.openFile({ name, data, action, ...rect });
 }
 
@@ -206,6 +209,10 @@ export function onNotificationTap(fn: (threadId: string) => void): void {
 
 export function nativeSetCommands(enabled: NativeCommand[]): void {
   Native.setCommands({ enabled }).catch(() => undefined);
+}
+
+export function onMailto(fn: (url: string) => void): void {
+  Native.addListener('mailto', (d) => fn(d.url)).catch(() => undefined);
 }
 
 export function onNativeCommand(fn: (id: string) => void): void {

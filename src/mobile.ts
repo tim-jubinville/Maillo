@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { getPrefs } from './prefs';
 import { isStandalone } from './pwa';
-import { isNative } from './config';
+import { isMac, isNative } from './config';
 
 export type Layout = 'phone' | 'tablet' | 'desktop';
 
@@ -67,16 +67,16 @@ export function sidebarInPlace(): boolean {
  * sidebar, the list and the conversation edge to edge, and a plain bar over them.
  */
 export function ipadNative(): boolean {
-  return isNative && layout() !== 'phone';
+  return isNative && !isMac && layout() !== 'phone';
 }
 
 /**
  * The web app on a desktop gets the Workspace look (workspace.css, :root.ws): a colour mesh behind frosted glass
  * panels, the mailboxes with search and the side apps in one sidebar, a full-width list, and conversations in a
- * floating panel over it. The iOS app and narrower windows keep their own layouts.
+ * floating panel over it. The Mac app does too; the iPhone and iPad app and narrower windows keep their own layouts.
  */
 export function wsMode(): boolean {
-  return !isNative && layout() === 'desktop';
+  return (!isNative || isMac) && layout() === 'desktop';
 }
 
 function markLayout() {
