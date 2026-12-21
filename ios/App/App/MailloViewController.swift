@@ -18,12 +18,15 @@ class MailloViewController: CAPBridgeViewController {
 
     #if targetEnvironment(macCatalyst)
     /// The Mac app has no title bar (SceneDelegate.swift): a clear strip along the top of the window moves it when
-    /// dragged, as a title bar would. The page keeps that strip free of buttons.
+    /// dragged, as a title bar would. Buttons the page puts in the strip (Write, beside the window buttons) are
+    /// holes in it (src/macTitlebar.ts), so clicks there reach the page.
     static let dragStripHeight: CGFloat = 28
+    private(set) var dragStrip: DragStrip?
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        let strip = UIView()
+        let strip = DragStrip()
+        dragStrip = strip
         strip.backgroundColor = .clear
         strip.translatesAutoresizingMaskIntoConstraints = false
         strip.addInteraction(UIWindowSceneDragInteraction())
@@ -236,3 +239,15 @@ enum MailloCommands {
         builder.insertSibling(messageMenu, afterMenu: mailboxMenu.identifier)
     }
 }
+
+#if targetEnvironment(macCatalyst)
+/// The strip along the top of a Mac window that moves it, except over the page's buttons (`holes`, in the web
+/// view's coordinates, which start at the top left of the window like the strip's).
+final class DragStrip: UIView {
+    var holes: [CGRect] = []
+
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        return super.point(inside: point, with: event) && !holes.contains { $0.contains(point) }
+    }
+}
+#endif

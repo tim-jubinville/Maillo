@@ -83,7 +83,13 @@
   gap: 0; padding: 18px 14px 14px 16px; border-right: 0; background: transparent;
 }
 /* The Mac app has no title bar: the window buttons sit at the top left, over the sidebar, so it starts lower. */
-:root.ws.mac-titlebar .ws-side { padding-top: 44px; }
+/* The Mac app has no title bar, and no logo either: Write sits in the top row, level with the window buttons
+   (whose centre is --mac-lights-y down), and the row around it still moves the window (src/macTitlebar.ts). */
+:root.ws.mac-titlebar { --mac-lights-y: 14px; }
+:root.ws.mac-titlebar .ws-side { padding-top: 0; }
+:root.ws.mac-titlebar .ws-top { height: calc(var(--mac-lights-y) * 2); padding: 0 2px 0 72px; margin: 0 0 10px; justify-content: flex-end; }
+:root.ws.mac-titlebar .ws-top .brand { display: none; }
+:root.ws.mac-titlebar .ws-compose { width: 26px; height: 26px; border-radius: 8px; }
 .ws-top { display: flex; align-items: center; gap: 8px; padding: 2px 2px 16px 6px; }
 .ws-top .brand { flex: 1; min-width: 0; }
 .ws-compose {
