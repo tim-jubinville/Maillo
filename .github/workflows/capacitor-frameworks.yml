@@ -4,12 +4,10 @@ name: Capacitor frameworks
 # and publishes them as the release "capacitor-frameworks-VERSION", which ios/capacitor-swift-pm/Package.swift
 # downloads. Capacitor's own prebuilt ones have no Mac slice. Run it again after updating @capacitor/ios, then put
 # the new version and checksums in that Package.swift.
+# Run by hand only (Actions > Capacitor frameworks > Run workflow). A release that already has its frameworks is never
+# replaced: a rebuild never gives the same bytes, so it would break the checksums in Package.swift.
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'scripts/build-capacitor-xcframeworks.sh'
-      - '.github/workflows/capacitor-frameworks.yml'
 
 permissions:
   contents: write
@@ -33,6 +31,15 @@ jobs:
       - name: Capacitor version (package-lock.json)
         id: v
         run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@capacitor/ios'].version")" >> "$GITHUB_OUTPUT"
+      - name: Stop if this version's release already has its frameworks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="capacitor-frameworks-${{ steps.v.outputs.version }}"
+          if gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null | grep -q 'Capacitor.xcframework.zip'; then
+            echo "::error::$tag already has its frameworks. Replacing them would break the checksums in ios/capacitor-swift-pm/Package.swift. Delete the release first if you really mean to rebuild it."
+            exit 1
+          fi
       - name: Build
         run: |
           set -o pipefail
@@ -53,4 +60,4 @@ jobs:
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --prerelease --target "${{ github.sha }}" \
             --title "Capacitor ${{ steps.v.outputs.version }} frameworks with Mac Catalyst" \
             --notes "Capacitor's iOS frameworks built from source with an iPhone/iPad, Simulator and Mac Catalyst slice, for the Mac app. Made by .github/workflows/capacitor-frameworks.yml; used by ios/capacitor-swift-pm/Package.swift."
-          gh release upload "$tag" build/capacitor-frameworks/*.zip build/capacitor-frameworks/checksums.txt --clobber
+          gh release upload "$tag" build/capacitor-frameworks/*.zip build/capacitor-frameworks/checksums.txt

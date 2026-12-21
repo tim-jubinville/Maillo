@@ -21,12 +21,12 @@ let package = Package(
         .binaryTarget(
             name: "Capacitor",
             url: "\(base)/Capacitor.xcframework.zip",
-            checksum: "8d66cad62d96145e4be49bc8eaefe03f8c2dbddce3686bc0c9b94bdb1275ad96"
+            checksum: "ae7cdc6d5cae02cd0e6f3f7af53e8f50f37cc678841410d6157741f41ca3c333"
         ),
         .binaryTarget(
             name: "Cordova",
             url: "\(base)/Cordova.xcframework.zip",
-            checksum: "e4792259895bbb167125a22974f29635fbe78911f94784da9e8a1a65f04478c4"
+            checksum: "9b8b4bdfd9da9b13561aa4de2f1bb8e53cc2d40954205fca7f758020588e4e07"
         )
     ]
 )
