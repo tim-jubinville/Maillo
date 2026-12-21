@@ -159,8 +159,11 @@ const APP_THEMES: Theme[] = [
   { id: 'steel', accent: '#3F587E', top: '#CAD5E3', bottom: '#F4F7FA' }
 ];
 
-/** The web app keeps only the mesh themes; the iOS app keeps its own. A theme saved from elsewhere falls back to the first. */
-export const THEMES: Theme[] = __NATIVE_BUILD__ ? APP_THEMES : WEB_THEMES;
+/**
+ * The web app and the Mac app have the mesh themes (Dynamic included); the iPhone and iPad app keeps its own. A theme
+ * saved from elsewhere falls back to the first.
+ */
+export const THEMES: Theme[] = __NATIVE_BUILD__ && !isMac ? APP_THEMES : WEB_THEMES;
 
 export function currentTheme(): Theme {
   const id = getPrefs().theme || config.theme;
@@ -182,7 +185,7 @@ export function applyTheme() {
   const dark = isDark();
   root.dataset.mode = dark ? 'dark' : 'light';
   // The iOS app on an iPad uses plain system-style glyphs, like Mail. The web always draws Phosphor's two-tone icons.
-  root.dataset.icons = ipadNative() ? 'outline' : __NATIVE_BUILD__ ? getPrefs().icons : 'color';
+  root.dataset.icons = ipadNative() ? 'outline' : __NATIVE_BUILD__ && !isMac ? getPrefs().icons : 'color';
   root.style.setProperty('--ts', String(textScale()));
   root.style.setProperty('--accent', dark && th.accentDark ? th.accentDark : th.accent);
   root.style.setProperty('--bg-top', th.top);

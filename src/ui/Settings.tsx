@@ -4,7 +4,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { aiErrorText, aiGenerate, aiProviderName, aiRemoveKey, aiSetKey, aiStatus, AiError, type AiStatus } from '../ai';
 import { hasServerSession, sessionCall, setServerReady, staySignedIn, type SessionReply } from '../auth';
 import { changeLanguage, onSyncStatus, pull, syncEnabled, syncStatus } from '../sync';
-import { config, isNative } from '../config';
+import { config, isMac, isNative } from '../config';
 import { ipadNative } from '../mobile';
 import type { GFilter, GSendAs, GVacation } from '../gmail/types';
 import { t, type StringKey, locale } from '../i18n';
@@ -1178,7 +1178,7 @@ function Appearance() {
           <Seg label={t('app.textSize')} value={p.textScale} onChange={(v) => setPrefs({ textScale: v })} options={TEXT_SCALES.map((n, i) => ({ value: n, label: t(`app.textSize${i}` as StringKey) }))} />
         </Row>
         {/* Web: Phosphor's quiet two-tone icons, with no choice to make. The iPhone app keeps colour or outline. */}
-        {__NATIVE_BUILD__ && !ipadNative() && <Row title={t('app.icons')} help={t('app.iconsHelp')}>
+        {__NATIVE_BUILD__ && !isMac && !ipadNative() && <Row title={t('app.icons')} help={t('app.iconsHelp')}>
           <Seg label={t('app.icons')} value={p.icons} onChange={(v) => setPrefs({ icons: v })} options={[{ value: 'color', label: t('app.iconsColor') }, { value: 'outline', label: t('app.iconsOutline') }]} />
         </Row>}
         <Row title={t('app.tooltips')} help={t('app.tooltipsHelp')}>
