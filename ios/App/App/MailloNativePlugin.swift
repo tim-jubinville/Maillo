@@ -35,7 +35,8 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         CAPPluginMethod(name: "disarmFileDrag", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "provideFileDrag", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openWindow", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "closeWindow", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "closeWindow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setTitlebarHoles", returnType: CAPPluginReturnPromise)
     ]
 
     private var authSession: ASWebAuthenticationSession?
@@ -184,6 +185,20 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         let compose = call.getBool("compose") ?? false
         DispatchQueue.main.async {
             MailloViewController.openWindow(hash: hash, compose: compose)
+            call.resolve()
+        }
+    }
+
+    /// The page's buttons in the strip at the top of a Mac window (src/macTitlebar.ts): clicks there aren't drags.
+    @objc func setTitlebarHoles(_ call: CAPPluginCall) {
+        let rects = (call.getArray("rects") ?? []).compactMap { $0 as? JSObject }.map {
+            CGRect(x: Self.number($0["x"]), y: Self.number($0["y"]), width: Self.number($0["width"]), height: Self.number($0["height"]))
+        }
+        DispatchQueue.main.async {
+            #if targetEnvironment(macCatalyst)
+            (self.bridge?.viewController as? MailloViewController)?.dragStrip?.holes = rects
+            #endif
+            _ = rects
             call.resolve()
         }
     }

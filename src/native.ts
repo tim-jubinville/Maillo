@@ -59,6 +59,8 @@ interface MailloNativePlugin {
   provideFileDrag(o: { id: string; data: string }): Promise<void>;
   /** The Mac app: a new window at hash (the page's address after #), e.g. a message being written ("/compose/…"). */
   openWindow(o: { hash: string; compose: boolean }): Promise<void>;
+  /** The Mac app: places in the top strip (page coordinates) that are buttons, not the window's drag area. */
+  setTitlebarHoles(o: { rects: NativeRect[] }): Promise<void>;
   /** The Mac app: closes this window (a compose window once its message is sent or closed). */
   closeWindow(): Promise<void>;
   /** A mailto: link opened with the app (the Mac's default email app, or a link from another app). */
@@ -236,6 +238,10 @@ export function onFileDragData(fn: (id: string) => void): void {
 
 export function nativeProvideFileDrag(id: string, data: string): void {
   Native.provideFileDrag({ id, data }).catch(() => undefined);
+}
+
+export function nativeSetTitlebarHoles(rects: NativeRect[]): void {
+  Native.setTitlebarHoles({ rects }).catch(() => undefined);
 }
 
 export function nativeOpenWindow(hash: string, compose: boolean): Promise<void> {

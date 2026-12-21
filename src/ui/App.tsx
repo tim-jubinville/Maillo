@@ -10,6 +10,7 @@ import { drawerEdge, dropZone, endDrag, startLabelDrag } from '../dnd';
 import { Compose } from './Compose';
 import { composeInWindow, PopoutWindow } from './Popout';
 import { composeInMacWindow, macComposeWindows } from '../macWindows';
+import { titlebarHole } from '../macTitlebar';
 import { SearchBox } from './SearchBox';
 import { lazy, preloadLazy } from './lazy';
 import { layoutVars, Splitter } from './Splitter';
@@ -564,7 +565,7 @@ function Sidebar({ s }: { s: AppState }) {
       <nav class="sidebar ws-side" aria-label={t('nav.mailboxes')}>
         <div class="ws-top">
           <Brand />
-          <button class="ws-compose" aria-label={t('nav.compose')} title={`${t('nav.compose')} · ${t('compose.shiftHint')}`} onClick={compose}>
+          <button class="ws-compose" ref={titlebarHole} aria-label={t('nav.compose')} title={`${t('nav.compose')} · ${t('compose.shiftHint')}`} onClick={compose}>
             <Icon name="pencil" size={16} />
           </button>
         </div>
