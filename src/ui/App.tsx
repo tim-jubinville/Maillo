@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
-import { config, configMissing, isNative, setup } from '../config';
+import { config, configMissing, isMac, isNative, setup } from '../config';
 import { t, type StringKey } from '../i18n';
 import { labelColor, labelDisplayName } from '../model';
 import { getPrefs, setPrefs } from '../prefs';
@@ -497,7 +497,7 @@ function Sidebar({ s }: { s: AppState }) {
       </div>
       {/* The web app calls these Views: the Newsletters feed (Reading) and Attachments. */}
       <div class="nav-head solo">
-        <span class="caps">{t(__NATIVE_BUILD__ ? 'nav.tools' : 'nav.views')}</span>
+        <span class="caps">{t(__NATIVE_BUILD__ && !isMac ? 'nav.tools' : 'nav.views')}</span>
       </div>
       <div class="nav-group">
         {ws &&
@@ -512,7 +512,7 @@ function Sidebar({ s }: { s: AppState }) {
           })}
         <a class={`nav ${r.view === 'reading' ? 'on' : ''}`} data-ic="reading" href="#/reading" aria-current={r.view === 'reading' ? 'page' : undefined} draggable={false}>
           {ws ? <span class="vbadge" aria-hidden="true"><Icon name="notebook" size={12} /></span> : <CIcon name="reading" size={24} />}
-          <span class="nav-t">{t(__NATIVE_BUILD__ ? 'nav.reading' : 'nav.newsletters')}</span>
+          <span class="nav-t">{t(__NATIVE_BUILD__ && !isMac ? 'nav.reading' : 'nav.newsletters')}</span>
           {readingN > 0 && <span class="nav-c quiet">{readingN}</span>}
         </a>
         <a class={`nav ${r.view === 'attachments' ? 'on' : ''}`} data-ic="attachments" href="#/attachments" aria-current={r.view === 'attachments' ? 'page' : undefined} draggable={false}>

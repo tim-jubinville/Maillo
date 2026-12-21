@@ -83,7 +83,7 @@ export function Settings({ s, section, index }: { s: AppState; section: Settings
               {g.filter(shown).map((id) => (
                 <a class={`nav ${id === section ? 'on' : ''}`} href={`#/settings/${id}`} aria-current={id === section && !index ? 'page' : undefined}>
                   <span class="snav-ic" style={{ '--ic': ICONS[id][1] }}><Icon name={ICONS[id][0]} style={{ color: ICONS[id][1] }} /></span>
-                  <span class="nav-t">{t(id === 'reading' && !__NATIVE_BUILD__ ? 'nav.newsletters' : (`settings.${id}` as StringKey))}</span>
+                  <span class="nav-t">{t(id === 'reading' && (!__NATIVE_BUILD__ || isMac) ? 'nav.newsletters' : (`settings.${id}` as StringKey))}</span>
                   <Icon name="chevRight" class="snav-chev" />
                 </a>
               ))}

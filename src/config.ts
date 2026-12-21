@@ -61,9 +61,10 @@ declare const __DEMO_BUILD__: boolean;
 declare const __NATIVE_BUILD__: boolean;
 export const isNative = __NATIVE_BUILD__;
 /**
- * The app on a Mac (the iPad app, run on a Mac with Apple silicon). It keeps the desktop web app's look and
- * keyboard (Workspace layout, command palette, Maillo's own icons and compose window), with the Mac's menu bar,
+ * The Mac app (the iOS app built for Mac Catalyst). It looks and works like the desktop web app (Workspace layout,
+ * the web's themes and labels, command palette, Maillo's own icons and compose window), with the Mac's menu bar,
  * Dock badge, notifications, Save dialog and windows from the native side. The iPhone/iPad-only pieces are off.
+ * A check for the app build (__NATIVE_BUILD__, isNative) that changes how things look should leave the Mac out.
  */
 export const isMac = __NATIVE_BUILD__ && typeof window !== 'undefined' && window.MAILLO_MAC === true;
 /** The Mac app's window has no title bar: the page goes under the window buttons and leaves them room. */

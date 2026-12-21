@@ -1,3 +1,4 @@
+import { isMac } from '../config';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { locale, t } from '../i18n';
 import { listDate } from '../model';
@@ -93,7 +94,7 @@ export function ReadingFeed({ s }: { s: AppState }) {
         <div class="reading-feed">
           <header class="reading-head">
             <div style={{ flex: 1, minWidth: 0 }}>
-              <h1 id="reading-title">{t(__NATIVE_BUILD__ ? 'nav.reading' : 'nav.newsletters')}</h1>
+              <h1 id="reading-title">{t(__NATIVE_BUILD__ && !isMac ? 'nav.reading' : 'nav.newsletters')}</h1>
               <p class="page-sub">{t('reading.sub')}</p>
             </div>
             <a class="btn sm" href="#/settings/reading">
