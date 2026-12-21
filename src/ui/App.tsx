@@ -9,6 +9,7 @@ import { Brand, Menu, Photo, Seg } from './common';
 import { drawerEdge, dropZone, endDrag, startLabelDrag } from '../dnd';
 import { Compose } from './Compose';
 import { composeInWindow, PopoutWindow } from './Popout';
+import { composeInMacWindow, macComposeWindows } from '../macWindows';
 import { SearchBox } from './SearchBox';
 import { lazy, preloadLazy } from './lazy';
 import { layoutVars, Splitter } from './Splitter';
@@ -482,7 +483,8 @@ function Sidebar({ s }: { s: AppState }) {
     const a = (e.target as HTMLElement).closest('a.nav');
     if (a && s.sidebarOpen && a.getAttribute('href') === location.hash) setState({ sidebarOpen: false });
   };
-  const compose = (e: MouseEvent) => (e.shiftKey && !isNative ? composeInWindow() : openCompose());
+  // Shift + click: the new message in its own window (a browser popup on the web, a window of its own on a Mac).
+  const compose = (e: MouseEvent) => (e.shiftKey && !isNative ? composeInWindow() : e.shiftKey && macComposeWindows ? composeInMacWindow() : openCompose());
   const body = (
     <>
       <div class="nav-group">

@@ -50,6 +50,10 @@ interface MailloNativePlugin {
   /** Opens a file (base64) in Quick Look, or in the share sheet anchored at the rect (page coordinates, iPad). */
   /** Quick Look ("preview"), the share sheet ("share"), or the Mac's Save dialog ("save"). */
   openFile(o: { name: string; data: string; action: 'preview' | 'share' | 'save' } & Partial<NativeRect>): Promise<void>;
+  /** The Mac app: a new window at hash (the page's address after #), e.g. a message being written ("/compose/…"). */
+  openWindow(o: { hash: string; compose: boolean }): Promise<void>;
+  /** The Mac app: closes this window (a compose window once its message is sent or closed). */
+  closeWindow(): Promise<void>;
   /** A mailto: link opened with the app (the Mac's default email app, or a link from another app). */
   addListener(event: 'mailto', fn: (d: { url: string }) => void): Promise<PluginListenerHandle>;
 }
@@ -209,6 +213,14 @@ export function onNotificationTap(fn: (threadId: string) => void): void {
 
 export function nativeSetCommands(enabled: NativeCommand[]): void {
   Native.setCommands({ enabled }).catch(() => undefined);
+}
+
+export function nativeOpenWindow(hash: string, compose: boolean): Promise<void> {
+  return Native.openWindow({ hash, compose });
+}
+
+export function nativeCloseWindow(): void {
+  Native.closeWindow().catch(() => undefined);
 }
 
 export function onMailto(fn: (url: string) => void): void {

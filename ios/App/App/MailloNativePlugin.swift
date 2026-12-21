@@ -29,7 +29,9 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         CAPPluginMethod(name: "setGlass", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearGlass", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickSheet", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openFile", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openWindow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "closeWindow", returnType: CAPPluginReturnPromise)
     ]
 
     private var authSession: ASWebAuthenticationSession?
@@ -166,6 +168,31 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
 
     func sendCommand(_ id: String) {
         notifyListeners("command", data: ["id": id])
+    }
+
+    // MARK: Windows (the Mac app's compose windows, src/macWindows.ts)
+
+    @objc func openWindow(_ call: CAPPluginCall) {
+        guard UIApplication.shared.supportsMultipleScenes, let hash = call.getString("hash"), hash.hasPrefix("/") else {
+            call.reject("unavailable")
+            return
+        }
+        let compose = call.getBool("compose") ?? false
+        DispatchQueue.main.async {
+            MailloViewController.openWindow(hash: hash, compose: compose)
+            call.resolve()
+        }
+    }
+
+    @objc func closeWindow(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let session = self.bridge?.viewController?.view.window?.windowScene?.session else {
+                call.reject("no_window")
+                return
+            }
+            UIApplication.shared.requestSceneSessionDestruction(session, options: nil, errorHandler: nil)
+            call.resolve()
+        }
     }
 
     /// A mailto: link opened with the app (SceneDelegate.swift): a new message in the page (src/ui/Keys.tsx).

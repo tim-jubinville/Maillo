@@ -380,3 +380,16 @@
 :root.ws .sendbtn { height: 38px; padding: 0 22px; border-radius: 11px; margin-right: 8px; box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 60%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
 /* With a conversation open, compose lines up with it: same width and edges, over its lower part, like a reply sheet. */
 :root.ws .app:has(.ws-main.peeking) .compose:not(.popped):not(.max):not(.min) { width: var(--w-peek); height: min(600px, 66vh); }
+
+/*
+ * The Mac app's compose window (src/macWindows.ts): only the message, filling the window. The rest of the page stays
+ * underneath, hidden, and toasts (Sending…, Undo) still show.
+ */
+:root.compose-window .app { visibility: hidden; }
+:root.compose-window .compose, :root.compose-window .toasts { visibility: visible; }
+:root.compose-window .compose {
+  position: fixed !important; inset: 0 !important; width: auto !important; height: auto !important; max-width: none !important; max-height: none !important;
+  margin: 0 !important; transform: none !important; border-radius: 0 !important; border: 0 !important; box-shadow: none !important;
+}
+/* Under the window buttons: the drag strip along the top stays free. */
+:root.compose-window.mac-titlebar .compose { padding-top: 28px; }

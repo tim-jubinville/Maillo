@@ -71,10 +71,13 @@ class MailloViewController: CAPBridgeViewController {
 
     /// A new window of the app, at hash (or the Inbox). Each window is its own copy of the page, signed in with
     /// the same Keychain session.
-    static func openWindow(hash: String?) {
+    /// With compose, a smaller window for one message being written (src/macWindows.ts).
+    static func openWindow(hash: String?, compose: Bool = false) {
         guard UIApplication.shared.supportsMultipleScenes else { return }
         let activity = NSUserActivity(activityType: SceneDelegate.windowActivity)
-        if let hash { activity.userInfo = ["hash": hash] }
+        var info: [String: Any] = ["compose": compose]
+        if let hash { info["hash"] = hash }
+        activity.userInfo = info
         UIApplication.shared.requestSceneSessionActivation(nil, userActivity: activity, options: nil, errorHandler: nil)
     }
 
