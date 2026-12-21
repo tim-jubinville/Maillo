@@ -73,6 +73,18 @@ function splitTextQuote(text: string): { main: string; quoted: string } {
 }
 
 /** A message's own words as plain text, without the quoted earlier messages (for AI summaries and drafts). */
+
+/** A key pressed inside an email's frame, passed on to the page's shortcuts (Keys.tsx). */
+function forwardKey(e: KeyboardEvent) {
+  const el = e.target as HTMLElement | null;
+  if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+  const copy = new KeyboardEvent('keydown', {
+    key: e.key, code: e.code, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, shiftKey: e.shiftKey,
+    repeat: e.repeat, bubbles: true, cancelable: true
+  });
+  if (!document.dispatchEvent(copy)) e.preventDefault();
+}
+
 export function messageMainText(m: ParsedMessage): string {
   if (m.html) {
     const { html, found } = markQuotes(m.html);
@@ -219,6 +231,10 @@ function MessageFrame({ m, showQuotedDefault, prefs, dark }: { m: ParsedMessage;
       // Touches inside the frame never reach the page, so the frame listens for swipes itself.
       unswipe?.();
       unswipe = bindSwipe(d);
+      // Keys pressed after clicking in an email go to the frame, so shortcuts (v, e, j…) would stop working there:
+      // the frame hands them to the page, unless the email itself has a field being typed in.
+      d.removeEventListener('keydown', forwardKey);
+      d.addEventListener('keydown', forwardKey);
       ro = new ResizeObserver(measure);
       ro.observe(root);
       ro.observe(f);
