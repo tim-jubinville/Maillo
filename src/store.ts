@@ -1746,30 +1746,44 @@ export async function openDraft(threadId: string, again = false): Promise<void> 
       draftList = undefined;
       return openDraft(threadId, true);
     }
-    const m = parseMessage(full.message);
-    const thread = await api.getThread(threadId, 'metadata');
-    const isReply = (thread.messages?.length ?? 1) > 1;
-    const key = composeSeq;
-    const html = m.html || textToHtml(m.text);
-    openCompose('draft', undefined, {
-      draftId: d.id,
-      threadId: isReply ? threadId : undefined,
-      from: m.from.email || defaultFrom(),
-      to: m.to,
-      cc: m.cc,
-      bcc: m.bcc,
-      showCc: m.cc.length + m.bcc.length > 0,
-      subject: m.subject,
-      html,
-      inReplyTo: undefined,
-      references: m.references || undefined,
-      // The draft's own files and inline images, so saving it again doesn't drop them.
-      attachments: carryAttachments(key, m, html, true),
-      status: 'saved'
-    });
+    await showDraft(d.id, full, threadId);
   } catch (e) {
     fail(e);
   }
+}
+
+/** Opens a draft by its id: the Mac app's compose window (src/macWindows.ts) gets a draft handed over from another window. */
+export async function openDraftById(id: string): Promise<void> {
+  try {
+    const full = await api.getDraft(id);
+    await showDraft(id, full, full.message.threadId ?? '');
+  } catch (e) {
+    fail(e);
+  }
+}
+
+async function showDraft(id: string, full: GDraft, threadId: string): Promise<void> {
+  const m = parseMessage(full.message);
+  const thread = await api.getThread(threadId, 'metadata');
+  const isReply = (thread.messages?.length ?? 1) > 1;
+  const key = composeSeq;
+  const html = m.html || textToHtml(m.text);
+  openCompose('draft', undefined, {
+    draftId: id,
+    threadId: isReply ? threadId : undefined,
+    from: m.from.email || defaultFrom(),
+    to: m.to,
+    cc: m.cc,
+    bcc: m.bcc,
+    showCc: m.cc.length + m.bcc.length > 0,
+    subject: m.subject,
+    html,
+    inReplyTo: undefined,
+    references: m.references || undefined,
+    // The draft's own files and inline images, so saving it again doesn't drop them.
+    attachments: carryAttachments(key, m, html, true),
+    status: 'saved'
+  });
 }
 
 export function updateCompose(patch: Partial<ComposeState>) {

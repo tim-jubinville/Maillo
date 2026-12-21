@@ -4,6 +4,7 @@ import Foundation
 import QuickLook
 import Security
 import UIKit
+import UniformTypeIdentifiers
 import UserNotifications
 
 /// Google sign-in for the iOS app (src/native.ts): the system sign-in sheet, PKCE with the iOS OAuth client
@@ -29,7 +30,12 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         CAPPluginMethod(name: "setGlass", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "clearGlass", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickSheet", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "openFile", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "openFile", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "armFileDrag", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "disarmFileDrag", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "provideFileDrag", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "openWindow", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "closeWindow", returnType: CAPPluginReturnPromise)
     ]
 
     private var authSession: ASWebAuthenticationSession?
@@ -166,6 +172,31 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
 
     func sendCommand(_ id: String) {
         notifyListeners("command", data: ["id": id])
+    }
+
+    // MARK: Windows (the Mac app's compose windows, src/macWindows.ts)
+
+    @objc func openWindow(_ call: CAPPluginCall) {
+        guard UIApplication.shared.supportsMultipleScenes, let hash = call.getString("hash"), hash.hasPrefix("/") else {
+            call.reject("unavailable")
+            return
+        }
+        let compose = call.getBool("compose") ?? false
+        DispatchQueue.main.async {
+            MailloViewController.openWindow(hash: hash, compose: compose)
+            call.resolve()
+        }
+    }
+
+    @objc func closeWindow(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let session = self.bridge?.viewController?.view.window?.windowScene?.session else {
+                call.reject("no_window")
+                return
+            }
+            UIApplication.shared.requestSceneSessionDestruction(session, options: nil, errorHandler: nil)
+            call.resolve()
+        }
     }
 
     /// A mailto: link opened with the app (SceneDelegate.swift): a new message in the page (src/ui/Keys.tsx).
@@ -593,6 +624,91 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
         }
     }
 
+    // MARK: Dragging attachments out (the Mac app, src/ui/files.ts)
+
+    /// The attachment card under the pointer, in the web view's coordinates (the page's CSS pixels). Main thread only.
+    fileprivate struct ArmedFile {
+        let id: String
+        let rect: CGRect
+        let name: String
+        let mime: String
+    }
+
+    fileprivate var armedFile: ArmedFile?
+    /// Drags waiting for the page to send a file's bytes, by the page's id. Main thread only.
+    fileprivate var fileDragWaits: [String: (URL?, Bool, Error?) -> Void] = [:]
+    private var fileDragInteraction: UIDragInteraction?
+
+    @objc func armFileDrag(_ call: CAPPluginCall) {
+        guard let id = call.getString("id"), let r = call.getObject("rect") else {
+            call.reject("bad_file")
+            return
+        }
+        let rect = CGRect(x: Self.number(r["x"]), y: Self.number(r["y"]), width: Self.number(r["width"]), height: Self.number(r["height"]))
+        let file = ArmedFile(id: id, rect: rect, name: call.getString("name") ?? "", mime: call.getString("mime") ?? "")
+        DispatchQueue.main.async {
+            self.armedFile = file
+            // Added the first time a card is armed; elsewhere WebKit keeps its own drags (text, links, images).
+            if self.fileDragInteraction == nil, let webView = self.bridge?.webView {
+                let interaction = UIDragInteraction(delegate: self)
+                interaction.isEnabled = true
+                webView.addInteraction(interaction)
+                self.fileDragInteraction = interaction
+            }
+            call.resolve()
+        }
+    }
+
+    @objc func disarmFileDrag(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            self.armedFile = nil
+            call.resolve()
+        }
+    }
+
+    /// The bytes for a drag that started (fileDragData), written to a file of its own for the Finder to copy.
+    @objc func provideFileDrag(_ call: CAPPluginCall) {
+        guard let id = call.getString("id") else {
+            call.reject("bad_file")
+            return
+        }
+        let b64 = call.getString("data") ?? ""
+        DispatchQueue.main.async {
+            guard let done = self.fileDragWaits.removeValue(forKey: id) else {
+                call.resolve()
+                return
+            }
+            let name = self.fileDragNames.removeValue(forKey: id) ?? "attachment"
+            guard !b64.isEmpty, let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else {
+                done(nil, false, CocoaError(.fileReadUnknown))
+                call.resolve()
+                return
+            }
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("drags", isDirectory: true)
+                .appendingPathComponent(UUID().uuidString, isDirectory: true)
+            let url = dir.appendingPathComponent(name)
+            do {
+                try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try data.write(to: url, options: .atomic)
+                // The file is copied by the receiver before this returns.
+                done(url, false, nil)
+            } catch {
+                done(nil, false, error)
+            }
+            try? FileManager.default.removeItem(at: dir)
+            call.resolve()
+        }
+    }
+
+    /// Safe file names for drags waiting on the page, by id. Main thread only.
+    fileprivate var fileDragNames: [String: String] = [:]
+
+    fileprivate static func safeFileName(_ raw: String) -> String {
+        let name = raw.replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: ":", with: "_")
+        return name.isEmpty || name == "." || name == ".." ? "attachment" : name
+    }
+
     // MARK: Haptics
 
     /// A tap from the Taptic Engine (src/haptics.ts). iOS skips it by itself when System Haptics is off.
@@ -736,6 +852,36 @@ public class MailloNativePlugin: CAPPlugin, CAPBridgedPlugin, ASWebAuthenticatio
 
     private func keychainRemove() {
         SecItemDelete(keychainQuery as CFDictionary)
+    }
+}
+
+extension MailloNativePlugin: UIDragInteractionDelegate {
+    /// Only from the armed attachment card: anywhere else the drag is WebKit's own.
+    public func dragInteraction(_ interaction: UIDragInteraction, itemsForBeginning session: any UIDragSession) -> [UIDragItem] {
+        guard let file = armedFile, let webView = bridge?.webView, file.rect.contains(session.location(in: webView)) else { return [] }
+        let name = Self.safeFileName(file.name)
+        let type = UTType(mimeType: file.mime) ?? UTType(filenameExtension: (name as NSString).pathExtension) ?? .data
+        let provider = NSItemProvider()
+        provider.suggestedName = name
+        provider.registerFileRepresentation(forTypeIdentifier: type.identifier, fileOptions: [], visibility: .all) { [weak self] done in
+            let progress = Progress(totalUnitCount: 1)
+            DispatchQueue.main.async {
+                guard let self = self else {
+                    done(nil, false, CocoaError(.fileReadUnknown))
+                    return
+                }
+                // A second request for the same drag replaces the first.
+                self.fileDragWaits.removeValue(forKey: file.id)?(nil, false, CocoaError(.userCancelled))
+                self.fileDragWaits[file.id] = { url, inPlace, error in
+                    progress.completedUnitCount = 1
+                    done(url, inPlace, error)
+                }
+                self.fileDragNames[file.id] = name
+                self.notifyListeners("fileDragData", data: ["id": file.id])
+            }
+            return progress
+        }
+        return [UIDragItem(itemProvider: provider)]
     }
 }
 

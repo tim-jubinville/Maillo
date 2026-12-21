@@ -18,10 +18,23 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         window?.rootViewController = controller
         window?.makeKeyAndVisible()
 
+        let compose = activity?.userInfo?["compose"] as? Bool ?? false
         if MailloViewController.onMac {
             windowScene.title = "Maillo"
-            // Narrower than this, the page switches to its tablet layout, made for touch.
-            windowScene.sizeRestrictions?.minimumSize = CGSize(width: 920, height: 560)
+            if compose {
+                // A message in a window of its own: opens at about the web's popup size, then can be resized freely
+                // (the size is fixed for a moment so the window opens at it).
+                let size = CGSize(width: 680, height: 760)
+                windowScene.sizeRestrictions?.minimumSize = size
+                windowScene.sizeRestrictions?.maximumSize = size
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                    windowScene.sizeRestrictions?.minimumSize = CGSize(width: 480, height: 420)
+                    windowScene.sizeRestrictions?.maximumSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+                }
+            } else {
+                // Narrower than this, the page switches to its tablet layout, made for touch.
+                windowScene.sizeRestrictions?.minimumSize = CGSize(width: 920, height: 560)
+            }
             #if targetEnvironment(macCatalyst)
             // No title bar, like Mail and Messages: the page goes up to the top of the window, under the window
             // buttons, and MailloViewController's strip along the top moves the window.

@@ -10,7 +10,7 @@ import { go, listHash, threadHash, type MailRoute } from '../route';
 import { actions, api, closeThread, inTrash as trashed, defaultReplyMode, expandQuickReply, replyAllExtras, notesEnabled, pileLabelIds, pileOf, PILES, openCompose, openDraft, personName, quickReply, senderName, setNote, setState, toast, type AppState } from '../store';
 import type { ThreadNote } from '../gmail/types';
 import { Avatar, Menu, Ribbon } from './common';
-import { ext, openAttachment, saveAction, tint } from './files';
+import { ext, fileDragProps, openAttachment, saveAction, tint } from './files';
 import { CIcon } from './ColorIcons';
 import { Icon } from './Icon';
 import { useLargeTitle } from './LargeTitle';
@@ -513,7 +513,7 @@ function Message({ m, me, defaultOpen }: { m: ParsedMessage; me: string; default
               <span class="caps">{t('read.attachments', { n: files.length })}</span>
               <div class="atts">
                 {files.map((a) => (
-                  <div class="att-card">
+                  <div class="att-card" {...fileDragProps(a)}>
                     <button style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: 1, minWidth: 0, textAlign: 'left' }} onClick={() => openAttachment(a, false)}>
                       <span class="filebadge" aria-hidden="true" style={{ background: `linear-gradient(140deg, rgba(255,255,255,.6), rgba(255,255,255,0) 65%), ${tint(a.mimeType)}` }}>
                         {ext(a.filename)}

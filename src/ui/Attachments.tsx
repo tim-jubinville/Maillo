@@ -21,7 +21,7 @@ import { personName, type AppState } from '../store';
 import { Menu } from './common';
 import { PanelEmpty } from './SidePanel';
 import { Icon } from './Icon';
-import { ext, openAttachment, saveAction, tint } from './files';
+import { ext, fileDragProps, openAttachment, saveAction, tint } from './files';
 
 // Kept between visits, so coming back to the page shows the same search.
 let lastFilters: FileFilters = NO_FILTERS;
@@ -250,7 +250,7 @@ function FileCard({ x }: { x: FileItem }) {
   }, [x.key]);
   const who = x.mine ? t('files.you') : personName(x.from);
   return (
-    <li class="fcard" ref={ref}>
+    <li class="fcard" ref={ref} {...fileDragProps(x)}>
       <button class="fcard-main" onClick={() => openAttachment(x, false)} aria-label={t('files.open', { name: x.filename })} title={x.subject || x.filename}>
         <span class={`fthumb ${src ? 'has-img' : ''}`} style={{ '--ft': tint(x.mimeType) }} aria-hidden="true">
           {src ? <img src={src} alt="" loading="lazy" /> : <span class="fthumb-ext">{ext(x.filename) || 'file'}</span>}

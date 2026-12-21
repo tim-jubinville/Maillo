@@ -66,3 +66,51 @@ export async function openAttachment(a: Attachment, download: boolean) {
     toast(t('toast.error', { msg: e instanceof Error ? e.message : String(e) }));
   }
 }
+
+/*
+ * The Mac app: an attachment card can be dragged out to the Finder (or onto another app) as the file itself. When
+ * the pointer comes over a card, the page tells the app where it is (armFileDrag); if a drag starts there, the app
+ * asks for the file's bytes only then (fileDragData) and the page sends them (provideFileDrag).
+ */
+const dragFiles = new Map<string, Attachment>();
+let dragSeq = 0;
+let dragListening = false;
+
+function listenForDrags(m: typeof import('../native')) {
+  if (dragListening) return;
+  dragListening = true;
+  m.onFileDragData(async (id) => {
+    const a = dragFiles.get(id);
+    try {
+      if (!a) throw new Error('gone');
+      m.nativeProvideFileDrag(id, await fetchAttachment(a));
+    } catch {
+      m.nativeProvideFileDrag(id, '');
+    }
+  });
+  // Scrolling moves the card from under the place the app knows.
+  document.addEventListener('scroll', () => m.nativeDisarmFileDrag(), { capture: true, passive: true });
+}
+
+/** Props for an attachment card: on a Mac, dragging it out gives the file. Nothing elsewhere. */
+export function fileDragProps(a: Attachment): { onPointerEnter?: (e: PointerEvent) => void; onPointerLeave?: () => void } {
+  if (!isMac) return {};
+  return {
+    onPointerEnter: (e) => {
+      const el = e.currentTarget as HTMLElement;
+      const r = el.getBoundingClientRect();
+      const id = `f${++dragSeq}`;
+      dragFiles.clear();
+      dragFiles.set(id, a);
+      import('../native')
+        .then((m) => {
+          listenForDrags(m);
+          m.nativeArmFileDrag(id, { x: r.left, y: r.top, width: r.width, height: r.height }, a.filename, a.mimeType);
+        })
+        .catch(() => undefined);
+    },
+    onPointerLeave: () => {
+      import('../native').then((m) => m.nativeDisarmFileDrag()).catch(() => undefined);
+    }
+  };
+}

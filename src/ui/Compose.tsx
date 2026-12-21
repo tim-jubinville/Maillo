@@ -13,6 +13,7 @@ import { AiButton } from './AiButton';
 import type { AiPanel } from './ComposeAi';
 import { lazy } from './lazy';
 import { popInCompose, popOutCompose } from './Popout';
+import { composeWindow, macComposeWindows, popOutToMacWindow } from '../macWindows';
 import { Avatar } from './common';
 import { Icon } from './Icon';
 import { useSnippetPicker } from './SnippetPicker';
@@ -184,16 +185,17 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
           </button>
         ) : (
           <>
-            <button class="ib sm" aria-label={t('compose.minimize')} title={t('compose.minimize')} onClick={() => updateCompose({ minimized: !c.minimized, maximized: false })}>
+            {/* A Mac compose window shows only the message: nothing to minimize, expand or pop out. */}
+            {!composeWindow && <button class="ib sm" aria-label={t('compose.minimize')} title={t('compose.minimize')} onClick={() => updateCompose({ minimized: !c.minimized, maximized: false })}>
               <Icon name={c.minimized ? 'chevUp' : 'minimize'} />
-            </button>
-            {/* The iOS app's web view can't open windows. */}
-            {!isNative && <button class="ib sm desk-only" aria-label={t('compose.popOut')} title={t('compose.popOut')} onClick={() => { syncHtml(true); if (!popOutCompose()) toast(t('compose.popupBlocked')); }}>
+            </button>}
+            {/* The iPhone and iPad app's web view can't open windows; the Mac app opens one of its own. */}
+            {(!isNative || (macComposeWindows && !composeWindow)) && <button class="ib sm desk-only" aria-label={t('compose.popOut')} title={t('compose.popOut')} onClick={() => { syncHtml(true); if (macComposeWindows) void popOutToMacWindow(); else if (!popOutCompose()) toast(t('compose.popupBlocked')); }}>
               <Icon name="external" />
             </button>}
-            <button class="ib sm desk-only" aria-label={t('compose.expand')} title={t('compose.expand')} onClick={() => updateCompose({ maximized: !c.maximized, minimized: false })}>
+            {!composeWindow && <button class="ib sm desk-only" aria-label={t('compose.expand')} title={t('compose.expand')} onClick={() => updateCompose({ maximized: !c.maximized, minimized: false })}>
               <Icon name="maximize" />
-            </button>
+            </button>}
           </>
         )}
         <button class="ib sm" aria-label={t('compose.close')} title={t('compose.close')} onClick={() => { syncHtml(true); closeCompose(); }}>
