@@ -34,6 +34,8 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             } else {
                 // Narrower than this, the page switches to its tablet layout, made for touch.
                 windowScene.sizeRestrictions?.minimumSize = CGSize(width: 920, height: 560)
+                isMainWindow = true
+                restoreFrame(windowScene)
             }
             #if targetEnvironment(macCatalyst)
             // No title bar, like Mail and Messages: the page goes up to the top of the window, under the window
@@ -54,6 +56,50 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
         // A mailto: link that launched the app (MailloNativePlugin keeps it until the page listens).
         openMailto(connectionOptions.urlContexts)
+    }
+
+    // MARK: Window size and position (Mac)
+
+    /// Mail windows (not message windows) keep the size and place they were last left at: saved when one is moved
+    /// or resized, or the app goes to the background or quits; the first one opened again starts there.
+    private static let frameKey = "macWindowFrame"
+    private var isMainWindow = false
+
+    private func restoreFrame(_ windowScene: UIWindowScene) {
+        guard let saved = UserDefaults.standard.string(forKey: Self.frameKey) else { return }
+        let frame = NSCoder.cgRect(for: saved)
+        guard frame.width >= 920, frame.height >= 560 else { return }
+        // A second mail window (File > New Window) opens where macOS puts it, not over the first.
+        let others = UIApplication.shared.connectedScenes.contains { other in
+            other !== windowScene && ((other.delegate as? SceneDelegate)?.isMainWindow ?? false)
+        }
+        if others { return }
+        DispatchQueue.main.async {
+            windowScene.requestGeometryUpdate(UIWindowScene.GeometryPreferences.Mac(systemFrame: frame)) { error in
+                NSLog("Maillo: window frame not restored: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func saveFrame(_ scene: UIScene) {
+        guard isMainWindow, let windowScene = scene as? UIWindowScene else { return }
+        let frame = windowScene.effectiveGeometry.systemFrame
+        guard frame.width >= 920, frame.height >= 560 else { return }
+        UserDefaults.standard.set(NSCoder.string(for: frame), forKey: Self.frameKey)
+    }
+
+    func windowScene(_ windowScene: UIWindowScene, didUpdate previousCoordinateSpace: UICoordinateSpace,
+                     interfaceOrientation previousInterfaceOrientation: UIInterfaceOrientation,
+                     traitCollection previousTraitCollection: UITraitCollection) {
+        if MailloViewController.onMac { saveFrame(windowScene) }
+    }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        if MailloViewController.onMac { saveFrame(scene) }
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        if MailloViewController.onMac { saveFrame(scene) }
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
