@@ -44,7 +44,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 titlebar.separatorStyle = .none
             }
             // macOS 26 still paints a title bar band over the top of the page; AppKit's own settings clear it.
-            DispatchQueue.main.async { MacWindowChrome.clearTitlebars() }
+            for delay in [0.0, 1.0, 3.0] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + delay) { MacWindowChrome.clearTitlebars() }
+            }
             #endif
         }
 
@@ -85,15 +87,22 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 /// the app's windows (not panels such as the Save dialog). Nothing happens if AppKit ever stops answering to them.
 enum MacWindowChrome {
     static func clearTitlebars() {
-        guard let appClass = NSClassFromString("NSApplication"),
-              let app = (appClass as AnyObject).perform(NSSelectorFromString("sharedApplication"))?.takeUnretainedValue() as? NSObject,
-              let windows = app.value(forKey: "windows") as? [NSObject] else { return }
+        guard let appClass = NSClassFromString("NSApplication") else { NSLog("MAILLO-WIN no NSApplication"); return }
+        guard let app = (appClass as AnyObject).perform(NSSelectorFromString("sharedApplication"))?.takeUnretainedValue() as? NSObject else {
+            NSLog("MAILLO-WIN no sharedApplication"); return
+        }
+        guard let windows = app.value(forKey: "windows") as? [NSObject] else { NSLog("MAILLO-WIN no windows list"); return }
         let panel: AnyClass? = NSClassFromString("NSPanel")
         NSLog("MAILLO-WIN %d windows", windows.count)
         for window in windows {
-            NSLog("MAILLO-WIN %@ styleMask=%@ transparent=%@", String(describing: type(of: window)),
+            NSLog("MAILLO-WIN before %@ styleMask=%@ transparent=%@ titleVisibility=%@ toolbar=%@ frame=%@ contentLayoutRect=%@",
+                  String(describing: type(of: window)),
                   String(describing: window.value(forKey: "styleMask") ?? "?"),
-                  String(describing: window.value(forKey: "titlebarAppearsTransparent") ?? "?"))
+                  String(describing: window.value(forKey: "titlebarAppearsTransparent") ?? "?"),
+                  String(describing: window.value(forKey: "titleVisibility") ?? "?"),
+                  String(describing: window.value(forKey: "toolbar") ?? "nil"),
+                  String(describing: window.value(forKey: "frame") ?? "?"),
+                  String(describing: window.value(forKey: "contentLayoutRect") ?? "?"))
             if let panel = panel, window.isKind(of: panel) { continue }
             guard window.responds(to: NSSelectorFromString("setTitlebarAppearsTransparent:")) else { continue }
             window.setValue(true, forKey: "titlebarAppearsTransparent")
@@ -104,6 +113,10 @@ enum MacWindowChrome {
             if let mask = window.value(forKey: "styleMask") as? UInt, mask & fullSizeContent == 0 {
                 window.setValue(mask | fullSizeContent, forKey: "styleMask")
             }
+            NSLog("MAILLO-WIN after styleMask=%@ transparent=%@ contentLayoutRect=%@",
+                  String(describing: window.value(forKey: "styleMask") ?? "?"),
+                  String(describing: window.value(forKey: "titlebarAppearsTransparent") ?? "?"),
+                  String(describing: window.value(forKey: "contentLayoutRect") ?? "?"))
         }
     }
 }

@@ -34,11 +34,14 @@ echo "Built: $APP"
 
 for mode in light dark; do
   if [ "$mode" = dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle 2>/dev/null || true; fi
-  START=$(date '+%Y-%m-%d %H:%M:%S')
-  open -n "$APP"
-  sleep 12
+  # Started directly (not with open), so its log (NSLog) lands in a file.
+  BIN=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
+  "$APP/Contents/MacOS/$BIN" > "$OUT/app-$mode.log" 2>&1 &
+  sleep 3
+  osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $!) to true" 2>/dev/null || true
+  sleep 9
   screencapture -x "$OUT/mac-$mode.png" || { echo "No screenshot"; continue; }
-  log show --start "$START" --style compact --predicate 'eventMessage CONTAINS "MAILLO-WIN"' 2>/dev/null | tail -n 20 || true
+  grep -a "MAILLO-WIN" "$OUT/app-$mode.log" | sed 's/^.*MAILLO-WIN/MAILLO-WIN/' | head -n 40 || true
   sips -g pixelWidth -g pixelHeight "$OUT/mac-$mode.png" | tail -n 2
   # The whole screen, small; and its top part at full size, where the title bar is.
   sips -Z 1400 -s format jpeg -s formatOptions 55 "$OUT/mac-$mode.png" --out "$OUT/mac-$mode-small.jpg" >/dev/null
