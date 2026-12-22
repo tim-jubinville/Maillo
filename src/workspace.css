@@ -91,7 +91,9 @@
 /* The window buttons keep the top left corner to themselves (macOS puts them about 14px down; a Catalyst app
    can't move them). Search and Write share the next row, centred on the message panel's first row beside it
    (the panel starts 14px down, its toolbar row is centred 35px into it). */
-:root.ws.mac-titlebar .ws-side { padding-top: 31px; }
+:root.ws.mac-titlebar .ws-side { padding-top: 31px; padding-left: 9px; }
+/* The sidebar's left edge (search, rows, account) lines up with the red window button, 9px in from the window. */
+:root.ws.mac-titlebar .ws-side > .ws-apps { left: 9px; }
 :root.ws.mac-titlebar .ws-mac-row { height: 36px; padding: 0; margin: 0 0 14px; gap: 8px; align-items: center; }
 :root.ws.mac-titlebar .ws-mac-row .search { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
 :root.ws.mac-titlebar .ws-mac-row .search:focus-within { width: auto; }
