@@ -6,7 +6,7 @@ import { CATEGORIES, type Category } from '../route';
 import { actions, type AppState } from '../store';
 import { cachedSuggestions, senderOf, sharedLabels, suggestFolders } from '../suggest';
 import { Menu } from './common';
-import { CIcon, type ColorIconName } from './ColorIcons';
+import { ActIcon, CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
 
 export const CAT_ICON: Record<Category, ColorIconName> = {
@@ -195,7 +195,7 @@ export function MoveList({ s, ids, current, onDone }: { s: AppState; ids: string
 
 export function LabelMenu({ s, ids, current }: { s: AppState; ids: string[]; current?: string[] }) {
   return (
-    <Menu label={t('act.labelAs')} button={<CIcon name="label" />} shortcut="l">
+    <Menu label={t('act.labelAs')} button={<ActIcon name="label" />} shortcut="l">
       {(close) => (
         <>
           <div class="pop-h">{t('act.labelAs')}</div>
@@ -208,7 +208,7 @@ export function LabelMenu({ s, ids, current }: { s: AppState; ids: string[]; cur
 
 export function MoveMenu({ s, ids, current }: { s: AppState; ids: string[]; current?: string[] }) {
   return (
-    <Menu label={t('act.moveTo')} button={<CIcon name="move" />} shortcut="v">
+    <Menu label={t('act.moveTo')} button={<ActIcon name="move" />} shortcut="v">
       {(close) => (
         <>
           <div class="pop-h">{t('act.moveTo')}</div>

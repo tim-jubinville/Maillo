@@ -13,7 +13,7 @@ import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { InboxZero, type EmptyArt } from './InboxZero';
 import { CatchUpIcon, InboxTop } from './InboxTop';
-import { CIcon, type ColorIconName } from './ColorIcons';
+import { ActIcon, CIcon, type ColorIconName } from './ColorIcons';
 import { Icon } from './Icon';
 import { AppButtons } from './AppButtons';
 import { CAT_ICON, LabelList, LabelMenu, MoveList, MoveMenu } from './Menus';
@@ -726,7 +726,7 @@ function RowAct({ label, icon, glyph, run, pressed }: { label: string; icon?: Co
         run();
       }}
     >
-      {icon ? <CIcon name={icon} size={17} /> : <Icon name={glyph ?? ''} size={17} />}
+      {icon ? <ActIcon name={icon} size={17} /> : <Icon name={glyph ?? ''} size={17} />}
     </button>
   );
 }

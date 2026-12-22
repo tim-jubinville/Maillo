@@ -411,3 +411,39 @@
 }
 /* Under the window buttons: the drag strip along the top stays free. */
 :root.compose-window.mac-titlebar .compose { padding-top: 56px; }
+
+/*
+ * Action icons (ColorIcons.tsx, ActIcon): each action has a colour, soft at rest and full on hover, on keyboard focus,
+ * while its menu is open and while the action is on. --soft and --full are the two ends of that colour.
+ */
+.act:is([data-ic='archive'], [data-ic='tasks']) { --soft: #45b885; --full: #0f8a55; }
+.act[data-ic='spam'] { --soft: #f08a3c; --full: #cf4f00; }
+.act[data-ic='trash'] { --soft: #f0697a; --full: #d3203a; }
+.act:is([data-ic='starred'], [data-ic='important']) { --soft: #f2b01e; --full: #dd8a00; }
+.act[data-ic='action'] { --soft: #f67f58; --full: #e0451a; }
+.act:is([data-ic='aside'], [data-ic='inbox']) { --soft: #6a8ff8; --full: #1d4be0; }
+.act[data-ic='note'] { --soft: #d9ab2b; --full: #a87800; }
+.act:is([data-ic='unread'], [data-ic='read']) { --soft: #3aaccb; --full: #007a9c; }
+.act[data-ic='move'] { --soft: #a07bf0; --full: #6a35d0; }
+.act[data-ic='label'] { --soft: #dc6cc0; --full: #b0268c; }
+[data-mode='dark'] .act:is([data-ic='archive'], [data-ic='tasks']) { --soft: #3aa676; --full: #62e0a4; }
+[data-mode='dark'] .act[data-ic='spam'] { --soft: #d67a38; --full: #ffa360; }
+[data-mode='dark'] .act[data-ic='trash'] { --soft: #d85f70; --full: #ff8494; }
+[data-mode='dark'] .act:is([data-ic='starred'], [data-ic='important']) { --soft: #d6a025; --full: #ffce4f; }
+[data-mode='dark'] .act[data-ic='action'] { --soft: #d86d48; --full: #ff9069; }
+[data-mode='dark'] .act:is([data-ic='aside'], [data-ic='inbox']) { --soft: #6788e0; --full: #9ab8ff; }
+[data-mode='dark'] .act[data-ic='note'] { --soft: #bf9c36; --full: #f7d874; }
+[data-mode='dark'] .act:is([data-ic='unread'], [data-ic='read']) { --soft: #389fbc; --full: #66d6f3; }
+[data-mode='dark'] .act[data-ic='move'] { --soft: #9474e0; --full: #c0a4ff; }
+[data-mode='dark'] .act[data-ic='label'] { --soft: #cc68b4; --full: #f79ae0; }
+.act { --top: color-mix(in oklab, var(--soft) 72%, white); --end: color-mix(in oklab, var(--soft) 60%, var(--full)); }
+[data-mode='dark'] .act { --top: color-mix(in oklab, var(--soft) 60%, var(--full)); --end: color-mix(in oklab, var(--soft) 78%, #22283a); }
+:is(.ib, .row-act, .mi):is(:hover:not(:disabled), :focus-visible, .pressed, [aria-pressed='true'], [aria-expanded='true']) .act { --top: var(--soft); --end: var(--full); }
+[data-mode='dark'] :is(.ib, .row-act, .mi):is(:hover:not(:disabled), :focus-visible, .pressed, [aria-pressed='true'], [aria-expanded='true']) .act { --top: var(--full); --end: color-mix(in oklab, var(--soft) 40%, var(--full)); }
+.act-top { stop-color: var(--top); transition: stop-color 0.16s; }
+.act-end { stop-color: var(--end); transition: stop-color 0.16s; }
+:root.ws .ribbon .ib .act { width: 19px; height: 19px; }
+:root.ws .row-act .act { width: 18px; height: 18px; }
+:root.ws .row-act:has(.act) { opacity: 1; }
+@media (prefers-contrast: more) { .act, [data-mode='dark'] .act { --top: var(--full); --end: var(--full); } }
+@media (prefers-reduced-motion: reduce) { .act-top, .act-end { transition: none; } }

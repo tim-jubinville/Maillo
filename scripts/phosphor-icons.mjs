@@ -37,6 +37,13 @@ const DUOTONE = {
   forward: 'arrow-bend-up-right', more: 'dots-three'
 };
 
+// The action buttons' icons (ColorIcons.tsx, ActIcon) → Phosphor names, drawn in the fill weight.
+const FILL = {
+  archive: 'archive', spam: 'warning-octagon', trash: 'trash', starred: 'star', action: 'flag', aside: 'bookmark-simple', note: 'note',
+  unread: 'envelope-simple', read: 'envelope-open', tasks: 'check-square', move: 'folder-open', label: 'tag', inbox: 'tray',
+  important: 'tag-chevron'
+};
+
 const inner = (weight, name) => {
   const file = weight === 'regular' ? `${name}.svg` : `${name}-${weight}.svg`;
   const svg = readFileSync(join(root, 'assets', weight, file), 'utf8');
@@ -58,6 +65,10 @@ ${table(REGULAR, 'regular')}
 export const PH_DUOTONE: Record<string, string> = {
 ${table(DUOTONE, 'duotone')}
 };
+
+export const PH_FILL: Record<string, string> = {
+${table(FILL, 'fill')}
+};
 `;
 writeFileSync(new URL('../src/ui/phosphor.ts', import.meta.url), out);
-console.log('src/ui/phosphor.ts:', Object.keys(REGULAR).length, 'regular,', Object.keys(DUOTONE).length, 'duotone');
+console.log('src/ui/phosphor.ts:', Object.keys(REGULAR).length, 'regular,', Object.keys(DUOTONE).length, 'duotone,', Object.keys(FILL).length, 'fill');

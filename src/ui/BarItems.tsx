@@ -1,7 +1,7 @@
 import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useState } from 'preact/hooks';
 import { t } from '../i18n';
-import { CIcon, type ColorIconName } from './ColorIcons';
+import { ActIcon, CIcon, type ColorIconName } from './ColorIcons';
 import { Menu } from './common';
 import { Icon } from './Icon';
 import { keyProps } from '../tooltip';
@@ -69,7 +69,7 @@ export function BarButtons({ items, shown }: { items: BarItem[]; shown: Set<stri
             {i.menu ?? (i.text ? (
               <button class="btn sm" onClick={i.run}>{i.label}</button>
             ) : (
-              <button class={`ib ${i.pressed ? 'pressed' : ''}`} aria-label={i.label} title={i.label} aria-pressed={i.pressed === undefined ? undefined : i.pressed} {...keyProps(i.key)} onClick={i.run}><CIcon name={i.icon} /></button>
+              <button class={`ib ${i.pressed ? 'pressed' : ''}`} aria-label={i.label} title={i.label} aria-pressed={i.pressed === undefined ? undefined : i.pressed} {...keyProps(i.key)} onClick={i.run}><ActIcon name={i.icon} /></button>
             ))}
           </>
         );
@@ -124,7 +124,7 @@ function MoreItems({ hidden, more, close }: { hidden: BarItem[]; more?: (close: 
     <>
       {hidden.map((i) => (
         <button class="mi" aria-pressed={i.pressed} onClick={() => (i.sub ? setDrill(i) : (close(), i.run?.()))}>
-          <CIcon name={i.icon} size={18} />
+          <ActIcon name={i.icon} size={18} />
           <span class="ell">{i.label}</span>
           {i.pressed && <Icon name="check" size={14} style={{ marginLeft: 'auto', color: 'var(--accent)' }} />}
           {i.sub && <Icon name="chevRight" size={14} style={{ marginLeft: 'auto', color: 'var(--muted)' }} />}

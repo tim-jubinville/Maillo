@@ -1,4 +1,6 @@
-import { PH_DUOTONE } from './phosphor';
+import { useState } from 'preact/hooks';
+import { PH_DUOTONE, PH_FILL } from './phosphor';
+import { wsMode } from '../mobile';
 import { isMac } from '../config';
 
 declare const __NATIVE_BUILD__: boolean;
@@ -49,6 +51,29 @@ export function CIcon({ name, size = 23 }: { name: ColorIconName; size?: number 
     <svg class="cic" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true">
       <use class="cic-c" href={`#mmc-${name}`} />
       <use class="cic-o" href={`#mmo-${name}`} />
+    </svg>
+  );
+}
+
+let gradients = 0;
+
+/**
+ * An action button's icon (Archive, Delete, Star…). In the Workspace look it is filled with a soft gradient in the
+ * action's own colour, which deepens on hover and while the action is on (workspace.css, .cic.act). Elsewhere, and
+ * for actions without a colour, it is the usual icon.
+ */
+export function ActIcon({ name, size = 23 }: { name: ColorIconName; size?: number }) {
+  // Each icon has its own gradient, so that it can follow its own button's hover.
+  const [id] = useState(() => `act-g${++gradients}`);
+  const ph = wsMode() && PH_FILL[name];
+  if (!ph) return <CIcon name={name} size={size} />;
+  return (
+    <svg class="cic act" data-ic={name} width={size} height={size} viewBox="0 0 256 256" aria-hidden="true">
+      <linearGradient id={id} gradientUnits="userSpaceOnUse" x1="0" y1="32" x2="0" y2="224">
+        <stop class="act-top" offset="0" />
+        <stop class="act-end" offset="1" />
+      </linearGradient>
+      <g fill={`url(#${id})`} dangerouslySetInnerHTML={{ __html: ph }} />
     </svg>
   );
 }
