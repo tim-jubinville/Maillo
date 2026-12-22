@@ -35,25 +35,30 @@ APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name '*.app' -path '*maccataly
 echo "Built: $APP"
 /usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$APP/Contents/Info.plist" || true
 
-for mode in light dark; do
-  if [ "$mode" = dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle 2>/dev/null || true; fi
-  # Started directly (not with open), so its log (NSLog) lands in a file.
-  BIN=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
-  "$APP/Contents/MacOS/$BIN" > "$OUT/app-$mode.log" 2>&1 &
-  sleep 3
-  osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $!) to true" 2>/dev/null || true
-  sleep 9
-  screencapture -x "$OUT/mac-$mode.png" || { echo "No screenshot"; continue; }
-  tail -n 20 "$OUT/app-$mode.log" || true
-  sips -g pixelWidth -g pixelHeight "$OUT/mac-$mode.png" | tail -n 2
-  # The whole screen, small; and its top part at full size, where the title bar is.
-  sips -Z 1400 -s format jpeg -s formatOptions 55 "$OUT/mac-$mode.png" --out "$OUT/mac-$mode-small.jpg" >/dev/null
-  H=$(sips -g pixelHeight "$OUT/mac-$mode.png" | awk '/pixelHeight/ { print $2 }')
-  W=$(sips -g pixelWidth "$OUT/mac-$mode.png" | awk '/pixelWidth/ { print $2 }')
-  echo "MAILLO-SHOT-BEGIN mac-$mode-small.jpg"
-  base64 -i "$OUT/mac-$mode-small.jpg" | fold -w 120
-  echo "MAILLO-SHOT-END"
+BIN=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
+shoot() { # name, then optional script to run in the page (Debug builds only) before the screenshot
+  local name=$1 js=${2:-}
+  # Started directly (not with open), so its log lands in a file.
+  MAILLO_PROBE_JS="$js" "$APP/Contents/MacOS/$BIN" > "$OUT/app-$name.log" 2>&1 &
+  sleep 12
+  screencapture -x "$OUT/$name.png" || { echo "No screenshot"; return; }
+  tail -n 10 "$OUT/app-$name.log" || true
+  # The whole screen, small; and the window's top left corner (window buttons, search) at 3x.
+  sips -Z 1400 -s format jpeg -s formatOptions 55 "$OUT/$name.png" --out "$OUT/$name-small.jpg" >/dev/null
+  sips -c 170 440 --cropOffset 20 0 "$OUT/$name.png" --out "$OUT/$name-corner.png" >/dev/null
+  sips -z 510 1320 -s format jpeg -s formatOptions 70 "$OUT/$name-corner.png" --out "$OUT/$name-corner.jpg" >/dev/null
+  for f in "$name-small.jpg" "$name-corner.jpg"; do
+    echo "MAILLO-SHOT-BEGIN $f"
+    base64 -i "$OUT/$f" | fold -w 120
+    echo "MAILLO-SHOT-END"
+  done
   pkill -f "$APP/Contents/MacOS" || true
   sleep 2
-done
+}
+defaults delete -g AppleInterfaceStyle 2>/dev/null || true
+shoot mac-light
+shoot mac-search "document.getElementById('mm-search').focus()"
+shoot mac-search-plain "document.head.insertAdjacentHTML('beforeend', '<style>#mm-search{-webkit-appearance:none;appearance:none}</style>'); document.getElementById('mm-search').focus()"
+defaults write -g AppleInterfaceStyle Dark
+shoot mac-dark
 ls -l "$OUT"
