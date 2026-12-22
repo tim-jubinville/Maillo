@@ -78,6 +78,10 @@ defaults delete -g AppleInterfaceStyle 2>/dev/null || true
 shoot mac-light
 # The search field focused (then the window made active), to see its text cursor.
 shoot mac-search "document.getElementById('mm-search').focus()"
+# A conversation open beside the list.
+shoot mac-reading "document.querySelector('.row-main')?.click()"
+# Clicks on the top edge of the panel's buttons (page y = screen y - 31): a red dot marks each click that reaches the page.
+shoot mac-clicks "addEventListener('click',e=>{const d=document.createElement('div');d.style.cssText='position:fixed;z-index:99999;width:8px;height:8px;margin:-4px;border-radius:4px;background:red;pointer-events:none;left:'+e.clientX+'px;top:'+e.clientY+'px';document.body.appendChild(d)},true)" "299 64  462 64  562 66  900 66  600 45  640 50"
 defaults write -g AppleInterfaceStyle Dark
 shoot mac-dark
 ls -l "$OUT"
