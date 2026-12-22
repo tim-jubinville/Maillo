@@ -85,11 +85,20 @@
 /* The Mac app has no title bar: the window buttons sit at the top left, over the sidebar, so it starts lower. */
 /* The Mac app has no title bar, and no logo either: Write sits in the top row, level with the window buttons
    (whose centre is --mac-lights-y down), and the row around it still moves the window (src/macTitlebar.ts). */
-:root.ws.mac-titlebar { --mac-lights-y: 14px; }
-:root.ws.mac-titlebar .ws-side { padding-top: 0; }
-:root.ws.mac-titlebar .ws-top { height: calc(var(--mac-lights-y) * 2); padding: 0 2px 0 72px; margin: 0 0 10px; justify-content: flex-end; }
-:root.ws.mac-titlebar .ws-top .brand { display: none; }
-:root.ws.mac-titlebar .ws-compose { width: 26px; height: 26px; border-radius: 8px; }
+/* macOS counts the hidden title bar as a safe area (env(safe-area-inset-top), about 32px), which pushed the whole
+   page below a dark band. The page runs up to the top of the window instead, under the window buttons. */
+:root.mac-titlebar .app { padding-top: 0; }
+/* The window buttons keep the top left corner to themselves (macOS puts them about 14px down; a Catalyst app
+   can't move them). Search and Write share the next row, centred on the message panel's first row beside it
+   (the panel starts 14px down, its toolbar row is centred 35px into it). */
+:root.ws.mac-titlebar .ws-side { padding-top: 31px; padding-left: 9px; }
+/* The sidebar's left edge (search, rows, account) lines up with the red window button, 9px in from the window. */
+:root.ws.mac-titlebar .ws-side > .ws-apps { left: 9px; }
+:root.ws.mac-titlebar .ws-mac-row { height: 36px; padding: 0; margin: 0 0 14px; gap: 8px; align-items: center; }
+:root.ws.mac-titlebar .ws-mac-row .search { flex: 1 1 auto; width: auto; min-width: 0; margin: 0; }
+:root.ws.mac-titlebar .ws-mac-row .search:focus-within { width: auto; }
+:root.ws.mac-titlebar .ws-mac-row .search .kbd { display: none; }
+:root.ws.mac-titlebar .ws-mac-row .ws-compose { width: 36px; height: 36px; border-radius: 10px; }
 .ws-top { display: flex; align-items: center; gap: 8px; padding: 2px 2px 16px 6px; }
 .ws-top .brand { flex: 1; min-width: 0; }
 .ws-compose {
