@@ -65,7 +65,9 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private static let frameKey = "macWindowFrame"
     private var isMainWindow = false
 
+    // The window's frame on screen (systemFrame) only exists in the Mac SDK: the iPhone and iPad app doesn't compile with it.
     private func restoreFrame(_ windowScene: UIWindowScene) {
+        #if targetEnvironment(macCatalyst)
         guard let saved = UserDefaults.standard.string(forKey: Self.frameKey) else { return }
         let frame = NSCoder.cgRect(for: saved)
         guard frame.width >= 920, frame.height >= 560 else { return }
@@ -79,13 +81,16 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 NSLog("Maillo: window frame not restored: \(error.localizedDescription)")
             }
         }
+        #endif
     }
 
     private func saveFrame(_ scene: UIScene) {
+        #if targetEnvironment(macCatalyst)
         guard isMainWindow, let windowScene = scene as? UIWindowScene else { return }
         let frame = windowScene.effectiveGeometry.systemFrame
         guard frame.width >= 920, frame.height >= 560 else { return }
         UserDefaults.standard.set(NSCoder.string(for: frame), forKey: Self.frameKey)
+        #endif
     }
 
     func windowScene(_ windowScene: UIWindowScene, didUpdate previousCoordinateSpace: UICoordinateSpace,

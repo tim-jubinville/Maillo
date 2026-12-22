@@ -47,10 +47,19 @@ if [ "$LOWEST" != "$TARGET" ]; then
   echo "The Simulator here has iOS $LOWEST at most, older than the app's target ($TARGET): building for $LOWEST."
   EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$LOWEST")
 fi
+# xcodebuild with only the end of its output, and the compiler's errors when it fails (they come long before the end).
+xcode() {
+  local log=build/xcodebuild.log
+  if xcodebuild "$@" > "$log" 2>&1; then tail -n 5 "$log"; return; fi
+  tail -n 30 "$log"
+  echo "Errors:"
+  grep -E '(error|fatal error):' "$log" | sort -u || true
+  return 1
+}
 build() {
-  xcodebuild -project ios/App/App.xcodeproj -scheme "$SCHEME" -configuration Debug \
+  xcode -project ios/App/App.xcodeproj -scheme "$SCHEME" -configuration Debug \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" \
-    CODE_SIGNING_ALLOWED=NO ${EXTRA[@]+"${EXTRA[@]}"} build | tail -n 30
+    CODE_SIGNING_ALLOWED=NO ${EXTRA[@]+"${EXTRA[@]}"} build
 }
 build
 
@@ -102,10 +111,10 @@ MAC_EXTRA=()
 # Mac Catalyst follows the iOS deployment target: no newer than the iOS SDK that comes with this Xcode.
 if [ "$(printf '%s\n%s\n' "$TARGET" "$SDK" | sort -V | head -n 1)" != "$TARGET" ]; then MAC_EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$SDK"); fi
 # Signed to run on this Mac only, without the push entitlement (it needs a real profile).
-xcodebuild -project ios/App/App.xcodeproj -scheme "$SCHEME" -configuration Debug \
+xcode -project ios/App/App.xcodeproj -scheme "$SCHEME" -configuration Debug \
   -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$DERIVED" \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-  CODE_SIGN_ENTITLEMENTS= ${MAC_EXTRA[@]+"${MAC_EXTRA[@]}"} build | tail -n 30
+  CODE_SIGN_ENTITLEMENTS= ${MAC_EXTRA[@]+"${MAC_EXTRA[@]}"} build
 MAC_APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name '*.app' -path '*maccatalyst*' | head -n 1)
 [ -n "$MAC_APP" ] || { echo "The Mac build made no app"; exit 1; }
 for mode in light dark; do
