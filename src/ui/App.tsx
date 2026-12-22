@@ -22,6 +22,7 @@ import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
 import { Palette } from './Palette';
 import { ReadingPane } from './ReadingPane';
+import { MacStrip } from './MacStrip';
 import { inInbox, PileBar } from './Piles';
 import { bindMailboxReveal, ipadNative, layout, ownsEdge, paneMode, sidebarDocked, useLayout, wsMode } from '../mobile';
 
@@ -96,6 +97,7 @@ export function App() {
               <Sidebar s={s} />
               <Splitter col="sidebar" />
               <div class="ws-main glass settings-card">
+                {macNoTitlebar && <MacStrip s={s} />}
                 <Settings s={s} section={s.route.section} index={!!s.route.index} />
               </div>
             </div>
@@ -650,6 +652,7 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
         <Sidebar s={s} />
         <Splitter col="sidebar" />
         <div class={`ws-main glass ${reading ? 'peeking' : ''}`}>
+          {macNoTitlebar && <MacStrip s={s} />}
           <ThreadList s={s} route={route} split={false} />
           {reading && <ReadingPane s={s} route={route} showBack />}
         </div>
@@ -683,6 +686,7 @@ function PageCard({ s, page }: { s: AppState; page: 'attachments' | 'reading' })
         <Sidebar s={s} />
         <Splitter col="sidebar" />
         <div class="ws-main glass">
+          {macNoTitlebar && <MacStrip s={s} />}
           {content}
           <span class="ws-appfloat glass"><AppButtons s={s} /></span>
         </div>
