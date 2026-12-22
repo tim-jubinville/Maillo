@@ -61,13 +61,6 @@ class MailloViewController: CAPBridgeViewController {
             scrollView.rightEdgeEffect.isHidden = true
             scrollView.bottomEdgeEffect.isHidden = true
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-            guard let self = self, let webView = self.webView else { return }
-            NSLog("MAILLO-WIN view=%@ safe=%@ web=%@ inset=%@ windowSubviews=%@", NSCoder.string(for: self.view.frame),
-                  NSCoder.string(for: self.view.safeAreaInsets), NSCoder.string(for: webView.frame),
-                  NSCoder.string(for: webView.scrollView.adjustedContentInset),
-                  (self.view.window?.subviews ?? []).map { "\(type(of: $0)) \(NSCoder.string(for: $0.frame))" }.joined(separator: ", "))
-        }
         #endif
     }
 

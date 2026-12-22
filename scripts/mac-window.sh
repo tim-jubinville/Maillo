@@ -41,7 +41,7 @@ for mode in light dark; do
   osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $!) to true" 2>/dev/null || true
   sleep 9
   screencapture -x "$OUT/mac-$mode.png" || { echo "No screenshot"; continue; }
-  grep -a "MAILLO-WIN" "$OUT/app-$mode.log" | sed 's/^.*MAILLO-WIN/MAILLO-WIN/' | head -n 40 || true
+  tail -n 20 "$OUT/app-$mode.log" || true
   sips -g pixelWidth -g pixelHeight "$OUT/mac-$mode.png" | tail -n 2
   # The whole screen, small; and its top part at full size, where the title bar is.
   sips -Z 1400 -s format jpeg -s formatOptions 55 "$OUT/mac-$mode.png" --out "$OUT/mac-$mode-small.jpg" >/dev/null
