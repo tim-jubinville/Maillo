@@ -46,6 +46,22 @@ class MailloViewController: CAPBridgeViewController {
         native = plugin
         hideFormAccessoryBar()
         addStartScripts()
+        hideScrollEdgeEffect()
+    }
+
+    /// The Mac app: since macOS 26 a scroll view draws a "scroll edge effect" under the title bar, a solid band with
+    /// a line under it on the Mac, over the top of the page. The page runs up under the window buttons itself and
+    /// needs no band there.
+    private func hideScrollEdgeEffect() {
+        #if targetEnvironment(macCatalyst)
+        guard let scrollView = webView?.scrollView else { return }
+        if #available(macCatalyst 26.0, *) {
+            scrollView.topEdgeEffect.isHidden = true
+            scrollView.leftEdgeEffect.isHidden = true
+            scrollView.rightEdgeEffect.isHidden = true
+            scrollView.bottomEdgeEffect.isHidden = true
+        }
+        #endif
     }
 
     /// Runs before the page's own scripts: tells it it's on a Mac (src/config.ts, isMac), and opens a new window

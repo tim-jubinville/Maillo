@@ -43,21 +43,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 titlebar.toolbar = nil
                 titlebar.separatorStyle = .none
             }
-            // macOS 26 still paints a title bar band over the top of the page; AppKit's own settings clear it.
-            DispatchQueue.main.async { MacWindowChrome.clearTitlebars() }
             #endif
         }
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
         // A mailto: link that launched the app (MailloNativePlugin keeps it until the page listens).
         openMailto(connectionOptions.urlContexts)
-    }
-
-    func sceneDidBecomeActive(_ scene: UIScene) {
-        #if targetEnvironment(macCatalyst)
-        // The window's AppKit side may not have existed yet when the scene connected.
-        MacWindowChrome.clearTitlebars()
-        #endif
     }
 
     func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
@@ -77,30 +68,3 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 }
-
-#if targetEnvironment(macCatalyst)
-/// The Mac app's windows have no title bar: the page runs up to the top, under the window buttons. UIKit hides the
-/// title but macOS 26 still paints the title bar's background over the page, a band with a line under it. AppKit's
-/// public NSWindow settings make that background clear; UIKit doesn't offer them, so they're set at run time on
-/// the app's windows (not panels such as the Save dialog). Nothing happens if AppKit ever stops answering to them.
-enum MacWindowChrome {
-    static func clearTitlebars() {
-        guard let appClass = NSClassFromString("NSApplication"),
-              let app = (appClass as AnyObject).perform(NSSelectorFromString("sharedApplication"))?.takeUnretainedValue() as? NSObject,
-              let windows = app.value(forKey: "windows") as? [NSObject] else { return }
-        let panel: AnyClass? = NSClassFromString("NSPanel")
-        for window in windows {
-            if let panel = panel, window.isKind(of: panel) { continue }
-            guard window.responds(to: NSSelectorFromString("setTitlebarAppearsTransparent:")) else { continue }
-            window.setValue(true, forKey: "titlebarAppearsTransparent")
-            if window.responds(to: NSSelectorFromString("setTitlebarSeparatorStyle:")) {
-                window.setValue(1, forKey: "titlebarSeparatorStyle") // NSTitlebarSeparatorStyleNone
-            }
-            let fullSizeContent: UInt = 1 << 15 // NSWindowStyleMaskFullSizeContentView
-            if let mask = window.value(forKey: "styleMask") as? UInt, mask & fullSizeContent == 0 {
-                window.setValue(mask | fullSizeContent, forKey: "styleMask")
-            }
-        }
-    }
-}
-#endif
