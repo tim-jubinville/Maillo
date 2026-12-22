@@ -1,0 +1,32 @@
+name: Mac window
+
+# Builds the Mac app and takes a screenshot of its real window (scripts/mac-window.sh), to check the title bar and
+# the window buttons on the runner's macOS. Run it by hand, or push a branch named mac-window/….
+on:
+  workflow_dispatch:
+  push:
+    branches: ['mac-window/**']
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Pick the newest Xcode
+        run: |
+          xcode=$(ls -d /Applications/Xcode_*.app | sort -V | tail -n 1)
+          echo "Using $xcode"
+          sudo xcode-select -s "$xcode"
+      - run: npm ci
+      - run: scripts/mac-window.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-window
+          path: build/mac-window
+          if-no-files-found: ignore

@@ -89,7 +89,11 @@ enum MacWindowChrome {
               let app = (appClass as AnyObject).perform(NSSelectorFromString("sharedApplication"))?.takeUnretainedValue() as? NSObject,
               let windows = app.value(forKey: "windows") as? [NSObject] else { return }
         let panel: AnyClass? = NSClassFromString("NSPanel")
+        NSLog("MAILLO-WIN %d windows", windows.count)
         for window in windows {
+            NSLog("MAILLO-WIN %@ styleMask=%@ transparent=%@", String(describing: type(of: window)),
+                  String(describing: window.value(forKey: "styleMask") ?? "?"),
+                  String(describing: window.value(forKey: "titlebarAppearsTransparent") ?? "?"))
             if let panel = panel, window.isKind(of: panel) { continue }
             guard window.responds(to: NSSelectorFromString("setTitlebarAppearsTransparent:")) else { continue }
             window.setValue(true, forKey: "titlebarAppearsTransparent")

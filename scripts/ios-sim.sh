@@ -51,8 +51,8 @@ build() {
 }
 build
 
-APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name 'App.app' -path '*iphonesimulator*' | head -n 1)
-[ -n "$APP" ] || { echo "The build made no App.app"; exit 1; }
+APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name '*.app' -path '*iphonesimulator*' | head -n 1)
+[ -n "$APP" ] || { echo "The build made no app"; exit 1; }
 BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
 
 # An iPhone and an iPad of that runtime (the last listed is usually the newest model).
@@ -103,8 +103,8 @@ xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
   -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$DERIVED" \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
   CODE_SIGN_ENTITLEMENTS= ${MAC_EXTRA[@]+"${MAC_EXTRA[@]}"} build | tail -n 30
-MAC_APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name 'App.app' -path '*maccatalyst*' | head -n 1)
-[ -n "$MAC_APP" ] || { echo "The Mac build made no App.app"; exit 1; }
+MAC_APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name '*.app' -path '*maccatalyst*' | head -n 1)
+[ -n "$MAC_APP" ] || { echo "The Mac build made no app"; exit 1; }
 for mode in light dark; do
   if [ "$mode" = dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle 2>/dev/null || true; fi
   open -n "$MAC_APP"
