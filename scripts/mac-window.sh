@@ -76,11 +76,8 @@ shoot() { # name, optional script to run in the page (Debug builds only), option
 }
 defaults delete -g AppleInterfaceStyle 2>/dev/null || true
 shoot mac-light
-# The search field focused (then the window made active), to see its text cursor: empty (placeholder), then with
-# the same words typed and the cursor before them, then with the cursor after them.
+# The search field focused (then the window made active), to see its text cursor.
 shoot mac-search "document.getElementById('mm-search').focus()"
-shoot mac-search-start "const i = document.getElementById('mm-search'); i.focus(); i.value = 'Search mail'; i.setSelectionRange(0, 0)"
-shoot mac-search-end "const i = document.getElementById('mm-search'); i.focus(); i.value = 'Search mail'; i.setSelectionRange(11, 11)"
 defaults write -g AppleInterfaceStyle Dark
 shoot mac-dark
 ls -l "$OUT"
