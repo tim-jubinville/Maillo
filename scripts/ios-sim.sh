@@ -22,8 +22,8 @@ if [ ! -f config.native.js ]; then
 fi
 
 npm run ios
-# The app's scheme (Xcode makes one per target; the target has been renamed before).
-SCHEME=$(xcodebuild -list -json -project ios/App/App.xcodeproj | python3 -c "import json, sys; print(json.load(sys.stdin)['project']['schemes'][0])")
+# The app's scheme: Xcode makes one named after the app's target (renamed from App to Maillo).
+SCHEME=$(xcodebuild -list -json -project ios/App/App.xcodeproj | python3 -c "import json, sys; print(json.load(sys.stdin)['project']['targets'][0])")
 echo "Scheme: $SCHEME"
 
 xcodebuild -version
