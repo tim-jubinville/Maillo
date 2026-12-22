@@ -15,6 +15,9 @@ if [ ! -f config.native.js ]; then
   awk '{ print } /^  appName: /{ print "  demo: true," }' config.native.example.js > config.native.js
 fi
 npm run ios
+# The app's scheme: Xcode makes one named after the app's target (renamed from App to Maillo).
+SCHEME=$(xcodebuild -list -json -project ios/App/App.xcodeproj | python3 -c "import json, sys; print(json.load(sys.stdin)['project']['targets'][0])")
+echo "Scheme: $SCHEME"
 
 xcodebuild -version
 sw_vers
@@ -23,7 +26,7 @@ SDK=$(xcrun --sdk iphoneos --show-sdk-version)
 EXTRA=()
 # Mac Catalyst follows the iOS deployment target: no newer than the iOS SDK that comes with this Xcode.
 if [ "$(printf '%s\n%s\n' "$TARGET" "$SDK" | sort -V | head -n 1)" != "$TARGET" ]; then EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$SDK"); fi
-xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+xcodebuild -project ios/App/App.xcodeproj -scheme "$SCHEME" -configuration Debug \
   -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$DERIVED" \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
   CODE_SIGN_ENTITLEMENTS= ${EXTRA[@]+"${EXTRA[@]}"} build | tail -n 20
@@ -32,25 +35,49 @@ APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name '*.app' -path '*maccataly
 echo "Built: $APP"
 /usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$APP/Contents/Info.plist" || true
 
-for mode in light dark; do
-  if [ "$mode" = dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle 2>/dev/null || true; fi
-  # Started directly (not with open), so its log (NSLog) lands in a file.
-  BIN=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
-  "$APP/Contents/MacOS/$BIN" > "$OUT/app-$mode.log" 2>&1 &
-  sleep 3
-  osascript -e "tell application \"System Events\" to set frontmost of (first process whose unix id is $!) to true" 2>/dev/null || true
-  sleep 9
-  screencapture -x "$OUT/mac-$mode.png" || { echo "No screenshot"; continue; }
-  tail -n 20 "$OUT/app-$mode.log" || true
-  sips -g pixelWidth -g pixelHeight "$OUT/mac-$mode.png" | tail -n 2
-  # The whole screen, small; and its top part at full size, where the title bar is.
-  sips -Z 1400 -s format jpeg -s formatOptions 55 "$OUT/mac-$mode.png" --out "$OUT/mac-$mode-small.jpg" >/dev/null
-  H=$(sips -g pixelHeight "$OUT/mac-$mode.png" | awk '/pixelHeight/ { print $2 }')
-  W=$(sips -g pixelWidth "$OUT/mac-$mode.png" | awk '/pixelWidth/ { print $2 }')
-  echo "MAILLO-SHOT-BEGIN mac-$mode-small.jpg"
-  base64 -i "$OUT/mac-$mode-small.jpg" | fold -w 120
-  echo "MAILLO-SHOT-END"
+BIN=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
+BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")
+# Clicks at points on the screen (x,y …), to see which ones reach the page.
+cat > "$OUT/clicks.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+let n = CommandLine.arguments.dropFirst().compactMap { Double($0) }
+for i in stride(from: 0, to: n.count - 1, by: 2) {
+  let p = CGPoint(x: n[i], y: n[i + 1])
+  CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+  usleep(40000)
+  CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+  usleep(250000)
+}
+SWIFT
+swiftc -O "$OUT/clicks.swift" -o "$OUT/clicks" 2>&1 | tail -n 3 || true
+
+shoot() { # name, optional script to run in the page (Debug builds only), optional click points
+  local name=$1 js=${2:-} clicks=${3:-}
+  # Started directly (not with open), so its log lands in a file.
+  MAILLO_PROBE_JS="$js" "$APP/Contents/MacOS/$BIN" > "$OUT/app-$name.log" 2>&1 &
+  sleep 10
+  osascript -e "tell application id \"$BUNDLE\" to activate" 2>/dev/null || true
+  sleep 2
+  if [ -n "$clicks" ] && [ -x "$OUT/clicks" ]; then "$OUT/clicks" $clicks; sleep 6; fi
+  screencapture -x "$OUT/$name.png" || { echo "No screenshot"; return; }
+  tail -n 10 "$OUT/app-$name.log" || true
+  # The whole screen, small; and the window's top left corner (window buttons, search) at 3x.
+  sips -Z 1400 -s format jpeg -s formatOptions 55 "$OUT/$name.png" --out "$OUT/$name-small.jpg" >/dev/null
+  sips -c 170 440 --cropOffset 20 0 "$OUT/$name.png" --out "$OUT/$name-corner.png" >/dev/null
+  sips -z 510 1320 -s format jpeg -s formatOptions 70 "$OUT/$name-corner.png" --out "$OUT/$name-corner.jpg" >/dev/null
+  for f in "$name-small.jpg" "$name-corner.jpg"; do
+    echo "MAILLO-SHOT-BEGIN $f"
+    base64 -i "$OUT/$f" | fold -w 120
+    echo "MAILLO-SHOT-END"
+  done
   pkill -f "$APP/Contents/MacOS" || true
   sleep 2
-done
+}
+defaults delete -g AppleInterfaceStyle 2>/dev/null || true
+shoot mac-light
+# The search field focused (then the window made active), to see its text cursor.
+shoot mac-search "document.getElementById('mm-search').focus()"
+defaults write -g AppleInterfaceStyle Dark
+shoot mac-dark
 ls -l "$OUT"

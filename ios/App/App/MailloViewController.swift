@@ -61,6 +61,12 @@ class MailloViewController: CAPBridgeViewController {
             scrollView.rightEdgeEffect.isHidden = true
             scrollView.bottomEdgeEffect.isHidden = true
         }
+        #if DEBUG
+        // CI (scripts/mac-window.sh) runs a bit of script in the page before its screenshot, e.g. to focus a field.
+        if let js = ProcessInfo.processInfo.environment["MAILLO_PROBE_JS"] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in self?.webView?.evaluateJavaScript(js) }
+        }
+        #endif
         #endif
     }
 
