@@ -22,6 +22,9 @@ if [ ! -f config.native.js ]; then
 fi
 
 npm run ios
+# The app's scheme (Xcode makes one per target; the target has been renamed before).
+SCHEME=$(xcodebuild -list -json -project ios/App/App.xcodeproj | python3 -c "import json, sys; print(json.load(sys.stdin)['project']['schemes'][0])")
+echo "Scheme: $SCHEME"
 
 xcodebuild -version
 # The newest iOS the Simulator can run on this Mac, and its runtime.
@@ -45,7 +48,7 @@ if [ "$LOWEST" != "$TARGET" ]; then
   EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$LOWEST")
 fi
 build() {
-  xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+  xcodebuild -project ios/App/App.xcodeproj -scheme "$SCHEME" -configuration Debug \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$DERIVED" \
     CODE_SIGNING_ALLOWED=NO ${EXTRA[@]+"${EXTRA[@]}"} build | tail -n 30
 }
@@ -99,7 +102,7 @@ MAC_EXTRA=()
 # Mac Catalyst follows the iOS deployment target: no newer than the iOS SDK that comes with this Xcode.
 if [ "$(printf '%s\n%s\n' "$TARGET" "$SDK" | sort -V | head -n 1)" != "$TARGET" ]; then MAC_EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$SDK"); fi
 # Signed to run on this Mac only, without the push entitlement (it needs a real profile).
-xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+xcodebuild -project ios/App/App.xcodeproj -scheme "$SCHEME" -configuration Debug \
   -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$DERIVED" \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
   CODE_SIGN_ENTITLEMENTS= ${MAC_EXTRA[@]+"${MAC_EXTRA[@]}"} build | tail -n 30

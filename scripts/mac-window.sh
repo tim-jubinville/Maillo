@@ -15,6 +15,9 @@ if [ ! -f config.native.js ]; then
   awk '{ print } /^  appName: /{ print "  demo: true," }' config.native.example.js > config.native.js
 fi
 npm run ios
+# The app's scheme (Xcode makes one per target; the target has been renamed before).
+SCHEME=$(xcodebuild -list -json -project ios/App/App.xcodeproj | python3 -c "import json, sys; print(json.load(sys.stdin)['project']['schemes'][0])")
+echo "Scheme: $SCHEME"
 
 xcodebuild -version
 sw_vers
@@ -23,7 +26,7 @@ SDK=$(xcrun --sdk iphoneos --show-sdk-version)
 EXTRA=()
 # Mac Catalyst follows the iOS deployment target: no newer than the iOS SDK that comes with this Xcode.
 if [ "$(printf '%s\n%s\n' "$TARGET" "$SDK" | sort -V | head -n 1)" != "$TARGET" ]; then EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$SDK"); fi
-xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Debug \
+xcodebuild -project ios/App/App.xcodeproj -scheme "$SCHEME" -configuration Debug \
   -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$DERIVED" \
   CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
   CODE_SIGN_ENTITLEMENTS= ${EXTRA[@]+"${EXTRA[@]}"} build | tail -n 20
