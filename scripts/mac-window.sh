@@ -78,6 +78,8 @@ defaults delete -g AppleInterfaceStyle 2>/dev/null || true
 shoot mac-light
 # The search field focused (then the window made active), to see its text cursor.
 shoot mac-search "document.getElementById('mm-search').focus()"
+# A conversation open beside the list.
+shoot mac-reading "document.querySelector('.row-main')?.click()"
 defaults write -g AppleInterfaceStyle Dark
 shoot mac-dark
 ls -l "$OUT"
