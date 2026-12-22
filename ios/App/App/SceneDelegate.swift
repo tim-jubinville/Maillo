@@ -43,7 +43,6 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 // An empty toolbar in the unified style makes the title bar taller, and macOS then sets the window
                 // buttons further in from the top and left, like other Mac apps with a sidebar.
                 let toolbar = NSToolbar(identifier: "maillo.window")
-                toolbar.showsBaselineSeparator = false
                 titlebar.toolbar = toolbar
                 titlebar.toolbarStyle = .unified
                 titlebar.separatorStyle = .none
