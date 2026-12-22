@@ -116,6 +116,10 @@
   box-shadow: 0 0 0 1px var(--ws-rim), 0 4px 12px -8px rgba(20, 40, 110, 0.3); color: var(--ws-mute);
 }
 :root.ws .ws-side .search:focus-within { width: 100%; background: var(--ws-peek); box-shadow: 0 0 0 1px var(--ws-rim), 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+/* The mailbox list's mask gives it a layer of its own, later in the page, so it would show through the suggestions:
+   while searching, the search goes above it and the account pill, and the sidebar above its resize handle and the piles. */
+:root.ws .ws-side .search:focus-within { z-index: 3; }
+:root.ws .ws-side:has(.sugg) { z-index: 59; }
 :root.ws .ws-side .search input { font-size: calc(13.5px * var(--ts, 1)); }
 :root.ws .ws-side .search .kbd { background: var(--ws-fill); }
 :root.ws .ws-side .sugg { right: auto; width: min(540px, calc(100vw - 40px)); z-index: 70; }
