@@ -281,7 +281,8 @@
 
 /* Toolbars: small, single-weight icons, like the rest of the chrome. */
 :root.ws .ribbon .ib { width: 32px; height: 32px; border-radius: 9px; color: var(--ws-sub); }
-:root.ws .ribbon .ib .cic, :root.ws .ribbon .ib .ic { width: 17px; height: 17px; }
+/* Even sizes, so an icon centres on whole pixels in its (even) button. */
+:root.ws .ribbon .ib .cic, :root.ws .ribbon .ib .ic { width: 18px; height: 18px; }
 :root.ws .ribbon .cic.ph .ph-tint, :root.ws .row-acts .cic.ph .ph-tint { display: none; }
 :root.ws .ribbon .sep { height: 18px; margin: 0 4px; }
 :root.ws .row-act .cic, :root.ws .row-act .ic { width: 16px; height: 16px; }
@@ -329,7 +330,7 @@
 .ws-appbtns { display: none; }
 :root.ws .ws-appbtns { display: inline-flex; align-items: center; gap: 2px; margin-left: 6px; padding-left: 8px; border-left: 1px solid var(--ws-line); flex: none; }
 :root.ws .ws-appbtn { width: 32px; height: 32px; border-radius: 9px; color: var(--ws-sub); }
-:root.ws .ws-appbtn .cic { width: 17px; height: 17px; }
+:root.ws .ws-appbtn .cic { width: 18px; height: 18px; }
 :root.ws .ws-appbtn .ph-tint { display: none; }
 :root.ws .ws-appbtn.peeking:not(.on) { background: var(--ws-seg-on); }
 :root.ws .ws-appbtn.on { background: var(--ws-seg-on); color: var(--accent); box-shadow: 0 1px 3px rgba(20, 30, 60, 0.15); }
@@ -387,7 +388,7 @@
 /* Formatting: a small glass bar; the footer's tools in the same single weight as the rest of the chrome. */
 :root.ws .compose .fmtbar { margin: 0 16px; padding: 3px 4px; border: 0; border-radius: 11px; background: var(--ws-fill); box-shadow: inset 0 0 0 1px var(--ws-line); }
 :root.ws .compose .fmtbar .ib, :root.ws .compose-foot > .ib, :root.ws .compose-foot .menu-wrap > .ib { width: 30px; height: 30px; border-radius: 8px; color: var(--ws-sub); }
-:root.ws .compose .fmtbar .ib .ic, :root.ws .compose .fmtbar .ib .cic, :root.ws .compose-foot .ib .ic, :root.ws .compose-foot .ib .cic { width: 17px; height: 17px; }
+:root.ws .compose .fmtbar .ib .ic, :root.ws .compose .fmtbar .ib .cic, :root.ws .compose-foot .ib .ic, :root.ws .compose-foot .ib .cic { width: 18px; height: 18px; }
 :root.ws .compose .cic.ph .ph-tint { display: none; }
 :root.ws .compose-foot { gap: 4px; padding: 12px 16px 16px; }
 :root.ws .sendbtn { height: 38px; padding: 0 22px; border-radius: 11px; margin-right: 8px; box-shadow: 0 6px 16px -6px color-mix(in srgb, var(--accent) 60%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.25); }
@@ -415,6 +416,8 @@
 :root.ws { --btn-raise: #ffffff; --btn-lift: 0 1px 2px rgba(20, 33, 61, 0.12); }
 :root.ws[data-mode='dark'] { --btn-raise: rgba(255, 255, 255, 0.11); --btn-lift: 0 1px 2px rgba(0, 0, 0, 0.35); }
 :root.ws :is(.ib, .row-act):not(.sticky *) { border-radius: 999px !important; }
+/* On: an even ring, not a shadow from above, which made the icon look off centre in the circle. */
+:root.ws :is(.ib, .row-act).pressed:not(.sticky *) { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent) !important; }
 :root.ws :is(.ib, .row-act, .ai-btn):not(.pressed, .on, .sticky *):is(:hover:not(:disabled), :focus-visible) {
   background: var(--btn-raise) !important; box-shadow: var(--btn-lift) !important; color: var(--ws-ink);
 }
@@ -449,7 +452,10 @@
 [data-mode='dark'] :is(.ib, .row-act, .mi):is(:hover:not(:disabled), :focus-visible, .pressed, [aria-pressed='true'], [aria-expanded='true']) .act { --top: var(--full); --end: color-mix(in oklab, var(--soft) 40%, var(--full)); }
 .act-top { stop-color: var(--top); transition: stop-color 0.16s; }
 .act-end { stop-color: var(--end); transition: stop-color 0.16s; }
-:root.ws .ribbon .ib .act { width: 19px; height: 19px; }
+:root.ws .ribbon .ib .act { width: 20px; height: 20px; }
+/* The star and the flag are drawn off the middle of their grid, which shows inside a round button. */
+.act[data-ic='starred'] { transform: translateY(-0.5px); }
+.act[data-ic='action'] { transform: translate(-0.5px, -0.5px); }
 :root.ws .row-act .act { width: 18px; height: 18px; }
 :root.ws .row-act:has(.act) { opacity: 1; }
 @media (prefers-contrast: more) { .act, [data-mode='dark'] .act { --top: var(--full); --end: var(--full); } }
