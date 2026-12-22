@@ -36,11 +36,30 @@ echo "Built: $APP"
 /usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$APP/Contents/Info.plist" || true
 
 BIN=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APP/Contents/Info.plist")
-shoot() { # name, then optional script to run in the page (Debug builds only) before the screenshot
-  local name=$1 js=${2:-}
+BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")
+# Clicks at points on the screen (x,y …), to see which ones reach the page.
+cat > "$OUT/clicks.swift" <<'SWIFT'
+import CoreGraphics
+import Foundation
+let n = CommandLine.arguments.dropFirst().compactMap { Double($0) }
+for i in stride(from: 0, to: n.count - 1, by: 2) {
+  let p = CGPoint(x: n[i], y: n[i + 1])
+  CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+  usleep(40000)
+  CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+  usleep(250000)
+}
+SWIFT
+swiftc -O "$OUT/clicks.swift" -o "$OUT/clicks" 2>&1 | tail -n 3 || true
+
+shoot() { # name, optional script to run in the page (Debug builds only), optional click points
+  local name=$1 js=${2:-} clicks=${3:-}
   # Started directly (not with open), so its log lands in a file.
   MAILLO_PROBE_JS="$js" "$APP/Contents/MacOS/$BIN" > "$OUT/app-$name.log" 2>&1 &
-  sleep 12
+  sleep 10
+  osascript -e "tell application id \"$BUNDLE\" to activate" 2>/dev/null || true
+  sleep 2
+  if [ -n "$clicks" ] && [ -x "$OUT/clicks" ]; then "$OUT/clicks" $clicks; sleep 6; fi
   screencapture -x "$OUT/$name.png" || { echo "No screenshot"; return; }
   tail -n 10 "$OUT/app-$name.log" || true
   # The whole screen, small; and the window's top left corner (window buttons, search) at 3x.
@@ -57,8 +76,13 @@ shoot() { # name, then optional script to run in the page (Debug builds only) be
 }
 defaults delete -g AppleInterfaceStyle 2>/dev/null || true
 shoot mac-light
-shoot mac-search "document.getElementById('mm-search').focus()"
-shoot mac-search-plain "document.head.insertAdjacentHTML('beforeend', '<style>#mm-search{-webkit-appearance:none;appearance:none}</style>'); document.getElementById('mm-search').focus()"
+# A red dot wherever a click reaches the page: clicks every 5pt down from the window's top edge, over the
+# search field and over the message panel, show where the title bar stops taking clicks. Then the search field
+# gets focus (the window is active by then), to see its text cursor.
+DOTS="addEventListener('pointerdown', e => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:99999;pointer-events:none;width:6px;height:6px;margin:-3px;border-radius:50%;background:red;left:' + e.clientX + 'px;top:' + e.clientY + 'px'; document.body.appendChild(d); }, true); setTimeout(() => document.getElementById('mm-search').focus(), 9000);"
+PTS=""
+for y in 20 25 30 35 40 45 50 55 60 65 70 75 80; do PTS="$PTS 60 $((31 + y)) 700 $((31 + y))"; done
+shoot mac-clicks "$DOTS" "$PTS"
 defaults write -g AppleInterfaceStyle Dark
 shoot mac-dark
 ls -l "$OUT"
