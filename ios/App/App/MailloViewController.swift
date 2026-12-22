@@ -61,6 +61,10 @@ class MailloViewController: CAPBridgeViewController {
             scrollView.rightEdgeEffect.isHidden = true
             scrollView.bottomEdgeEffect.isHidden = true
         }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            guard let self = self else { return }
+            NSLog("MAILLO-WIN view=%@ safe=%@", NSCoder.string(for: self.view.frame), NSCoder.string(for: self.view.safeAreaInsets))
+        }
         #endif
     }
 

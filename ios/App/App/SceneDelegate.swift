@@ -40,7 +40,12 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             // buttons, and MailloViewController's strip along the top moves the window.
             if let titlebar = windowScene.titlebar {
                 titlebar.titleVisibility = .hidden
-                titlebar.toolbar = nil
+                // An empty toolbar in the unified style makes the title bar taller, and macOS then sets the window
+                // buttons further in from the top and left, like other Mac apps with a sidebar.
+                let toolbar = NSToolbar(identifier: "maillo.window")
+                toolbar.showsBaselineSeparator = false
+                titlebar.toolbar = toolbar
+                titlebar.toolbarStyle = .unified
                 titlebar.separatorStyle = .none
             }
             #endif
