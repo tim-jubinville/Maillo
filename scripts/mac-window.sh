@@ -76,13 +76,10 @@ shoot() { # name, optional script to run in the page (Debug builds only), option
 }
 defaults delete -g AppleInterfaceStyle 2>/dev/null || true
 shoot mac-light
-# A red dot wherever a click reaches the page: clicks every 5pt down from the window's top edge, over the
-# search field and over the message panel, show where the title bar stops taking clicks. Then the search field
-# gets focus (the window is active by then), to see its text cursor.
-DOTS="addEventListener('pointerdown', e => { const d = document.createElement('div'); d.style.cssText = 'position:fixed;z-index:99999;pointer-events:none;width:6px;height:6px;margin:-3px;border-radius:50%;background:red;left:' + e.clientX + 'px;top:' + e.clientY + 'px'; document.body.appendChild(d); }, true); setTimeout(() => document.getElementById('mm-search').focus(), 9000);"
-PTS=""
-for y in 20 25 30 35 40 45 50 55 60 65 70 75 80; do PTS="$PTS 60 $((31 + y)) 700 $((31 + y))"; done
-shoot mac-clicks "$DOTS" "$PTS"
+# The search field focused (then the window made active), to see its text cursor; then the same with the field's
+# native search look turned off.
+shoot mac-search "document.getElementById('mm-search').focus()"
+shoot mac-search-plain "document.head.insertAdjacentHTML('beforeend', '<style>#mm-search{-webkit-appearance:none;appearance:none}</style>'); document.getElementById('mm-search').focus()"
 defaults write -g AppleInterfaceStyle Dark
 shoot mac-dark
 ls -l "$OUT"

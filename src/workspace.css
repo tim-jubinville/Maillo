@@ -93,8 +93,8 @@
    under the buttons, centred on the message panel's first row beside it (centred 35px into the panel). The
    sidebar's icons (search glass, mailbox icons) line up with the red button's left edge; their rows reach 10px
    further out, as in other Mac sidebars. */
-:root.ws.mac-titlebar .ws-side { padding-top: 48px; padding-left: 9px; }
-:root.ws.mac-titlebar .ws-side > .ws-apps { left: 9px; }
+:root.ws.mac-titlebar .ws-side { padding-top: 48px; padding-left: 7px; }
+:root.ws.mac-titlebar .ws-side > .ws-apps { left: 7px; }
 :root.ws.mac-titlebar .ws-main, :root.ws.mac-titlebar .ws-card > .panel { margin-top: 31px; }
 :root.ws.mac-titlebar .ws-card > .splitter { margin-top: 31px; }
 :root.ws.mac-titlebar .ws-mac-row { height: 36px; padding: 0; margin: 0 0 14px; gap: 8px; align-items: center; }
