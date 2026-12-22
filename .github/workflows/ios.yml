@@ -2,23 +2,10 @@ name: iOS app
 
 # Builds the iOS app for the Simulator with sample data, opens it on an iPhone and an iPad (and the Mac app), and attaches
 # light and dark screenshots to the run (Summary → Artifacts). Nothing is signed, so it needs no Apple account.
-# Only when something that goes into the app changes (not for docs, the website or the PHP server files).
+# On pull requests that change something that goes into the app (not docs, the website or the PHP server files), and
+# once a night on main if it changed that day. Not on every push to main: GitHub is short of macOS runners, and a job
+# that waits 15 minutes for one is cancelled (mac-retry.yml starts those again).
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'src/**'
-      - 'ios/**'
-      - 'public/manifest.webmanifest'
-      - 'index.html'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'vite.config.ts'
-      - 'capacitor.config.json'
-      - 'config.native.example.js'
-      - 'scripts/ios-sim.sh'
-      - 'scripts/capacitor-mac.mjs'
-      - '.github/workflows/ios.yml'
   pull_request:
     paths:
       - 'src/**'
@@ -33,13 +20,39 @@ on:
       - 'scripts/ios-sim.sh'
       - 'scripts/capacitor-mac.mjs'
       - '.github/workflows/ios.yml'
+  schedule:
+    - cron: '23 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # The nightly run only needs a Mac when main has commits from the last day.
+  changed:
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          build=true
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
+            commits=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=$GITHUB_SHA&since=$since&per_page=1" --jq length)
+            [ "$commits" != 0 ] || build=false
+          fi
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+
   simulator:
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
     runs-on: macos-26
     timeout-minutes: 45
     steps:

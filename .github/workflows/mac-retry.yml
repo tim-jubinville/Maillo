@@ -1,0 +1,58 @@
+name: Retry Mac jobs
+
+# GitHub is short of macOS runners: a job that waits 15 minutes for one is cancelled ("The job was not acquired by
+# Runner of type hosted"), and the run shows as failed although nothing ran. This starts those jobs again, up to 4
+# times with longer and longer waits. A job that did run and failed is left alone, and so is a run that isn't for
+# the branch's latest commit any more (starting it again would cancel the newer one).
+on:
+  workflow_run:
+    workflows: ['iOS app', 'Mac window']
+    types: [completed]
+
+permissions:
+  actions: write
+  checks: read
+  contents: read
+
+jobs:
+  retry:
+    # Only the first attempt: this job follows the later ones itself. Never for pull requests from forks.
+    if: >-
+      github.event.workflow_run.run_attempt == 1 &&
+      github.event.workflow_run.conclusion != 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - name: Start the job again if it never got a Mac
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN: ${{ github.event.workflow_run.id }}
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          never_got_a_mac() {
+            local job
+            for job in $(gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[] | select(.conclusion == "cancelled") | .id'); do
+              if gh api "repos/$REPO/check-runs/$job/annotations" --jq '.[].message' | grep -q 'not acquired by Runner'; then return 0; fi
+            done
+            return 1
+          }
+          is_latest() {
+            [ "$(gh api "repos/$REPO/git/ref/heads/$BRANCH" --jq .object.sha 2>/dev/null)" = "$SHA" ]
+          }
+          for wait in 5 15 30 60; do
+            never_got_a_mac || { echo "Nothing to start again."; exit 0; }
+            echo "No Mac was free. Trying again in $wait minutes."
+            sleep "${wait}m"
+            is_latest || { echo "$BRANCH has moved on or is gone."; exit 0; }
+            # Someone may have started it again by hand meanwhile: then only follow it.
+            if [ "$(gh api "repos/$REPO/actions/runs/$RUN" --jq .status)" = completed ]; then
+              never_got_a_mac || { echo "Nothing to start again."; exit 0; }
+              gh api -X POST "repos/$REPO/actions/runs/$RUN/rerun-failed-jobs" --silent
+            fi
+            sleep 60
+            until [ "$(gh api "repos/$REPO/actions/runs/$RUN" --jq .status)" = completed ]; do sleep 60; done
+          done
+          echo "Still no Mac after 4 tries: start the run by hand later."

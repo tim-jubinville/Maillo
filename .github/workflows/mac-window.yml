@@ -7,6 +7,11 @@ on:
   push:
     branches: ['mac-window/**']
 
+# A newer push replaces the run before it, so old ones don't wait for a Mac too.
+concurrency:
+  group: mac-window-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   mac:
     runs-on: macos-26
