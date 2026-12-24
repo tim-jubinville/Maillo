@@ -47,7 +47,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
                 // up under it (the band a scroll view draws there is off, MailloViewController).
                 let toolbar = NSToolbar(identifier: "maillo.window")
                 titlebar.toolbar = toolbar
-                titlebar.toolbarStyle = .unified
+                titlebar.toolbarStyle = .unifiedCompact
                 titlebar.separatorStyle = .none
             }
             #endif
