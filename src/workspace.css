@@ -90,14 +90,14 @@
 :root.mac-titlebar .app { padding-top: 0; }
 /* The window buttons keep the top left corner to themselves: the title bar is a tall one (SceneDelegate.swift),
    so macOS puts them about 26px in from the top and the left (centred 25px down). Their row is the window's own:
-   the Inbox status sits at its right end (MacStatus.tsx), and the panels start below it, at 40px, clear of the band
-   where macOS takes the clicks (lower on some Macs than others). Search and Write share the next row in the
-   sidebar, centred on the message panel's first row beside it (centred 35px into the panel). The sidebar's icons
-   line up with the red button's left edge; their rows reach 10px further out, as in other Mac sidebars. */
-:root.ws.mac-titlebar .ws-side { padding-top: 57px; padding-left: 7px; }
+   the Inbox status sits at its right end (MacStatus.tsx). Below it, the search field, Write and the panels all
+   start 48px down, their tops in line; that also keeps their buttons clear of the band where macOS takes the
+   clicks (lower on some Macs than others). The sidebar's icons line up with the red button's left edge; their rows
+   reach 10px further out, as in other Mac sidebars. */
+:root.ws.mac-titlebar .ws-side { padding-top: 48px; padding-left: 7px; }
 :root.ws.mac-titlebar .ws-side > .ws-apps { left: 7px; }
-:root.ws.mac-titlebar .ws-main, :root.ws.mac-titlebar .ws-card > .panel { margin-top: 40px; }
-:root.ws.mac-titlebar .ws-card > .splitter { margin-top: 40px; }
+:root.ws.mac-titlebar .ws-main, :root.ws.mac-titlebar .ws-card > .panel { margin-top: 48px; }
+:root.ws.mac-titlebar .ws-card > .splitter { margin-top: 48px; }
 /* Only words, level with the window buttons, right edge on the panels' right edge; the window still moves when
    dragged there. */
 .mac-status {
