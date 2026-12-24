@@ -39,17 +39,15 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
             }
             #if targetEnvironment(macCatalyst)
             // No title bar, like Mail and Messages: the page goes up to the top of the window, under the window
-            // buttons, and MailloViewController's strip along the top moves the window.
+            // buttons, and MailloViewController's strip along the top moves the window. The window buttons are set
+            // further in (MacWindowButtons), and the title bar only keeps their corner, so the page takes clicks
+            // everywhere else along the top.
             if let titlebar = windowScene.titlebar {
                 titlebar.titleVisibility = .hidden
-                // An empty toolbar in the unified style makes the title bar taller, so macOS sets the window buttons
-                // further in from the top and left (about 26pt), like Mac apps with a sidebar. The page still runs
-                // up under it (the band a scroll view draws there is off, MailloViewController).
-                let toolbar = NSToolbar(identifier: "maillo.window")
-                titlebar.toolbar = toolbar
-                titlebar.toolbarStyle = .unified
+                titlebar.toolbar = nil
                 titlebar.separatorStyle = .none
             }
+            MacWindowButtons.start()
             #endif
         }
 
@@ -124,3 +122,83 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         }
     }
 }
+
+#if targetEnvironment(macCatalyst)
+/// The Mac window's close, minimise and zoom buttons, moved in from the corner (centred `inset` from the top left of
+/// the window, about where Mac apps with a sidebar have them), and the title bar cut down to the corner they sit in:
+/// the rest of the top of the window is the page's, and takes clicks. UIKit can't do this, so it reaches the AppKit
+/// window through the Objective-C runtime (public AppKit methods, as other apps with their own title bars do).
+/// macOS lays the title bar out again on resizes and full screen, so the buttons are put back each time.
+enum MacWindowButtons {
+    /// The red button's left edge and the buttons' centre line, from the window's top left.
+    static let left: CGFloat = 19
+    static let centreY: CGFloat = 25
+    private static var started = false
+
+    static func start() {
+        if started { return }
+        started = true
+        let names = ["NSWindowDidResizeNotification", "NSWindowDidBecomeKeyNotification", "NSWindowDidBecomeMainNotification",
+                     "NSWindowDidExitFullScreenNotification", "NSWindowDidEndLiveResizeNotification"]
+        for name in names {
+            NotificationCenter.default.addObserver(forName: Notification.Name(name), object: nil, queue: .main) { note in
+                if let window = note.object as? NSObject { place(window) }
+            }
+        }
+        for delay in [0.05, 0.3, 1.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { placeAll() }
+        }
+    }
+
+    static func placeAll() {
+        guard let appClass = NSClassFromString("NSApplication") as? NSObject.Type,
+              let app = appClass.value(forKey: "sharedApplication") as? NSObject,
+              let windows = app.value(forKey: "windows") as? [NSObject] else { return }
+        windows.forEach(place)
+    }
+
+    private typealias ButtonFn = @convention(c) (AnyObject, Selector, Int) -> AnyObject?
+
+    private static func button(_ window: NSObject, _ kind: Int) -> NSObject? {
+        let sel = NSSelectorFromString("standardWindowButton:")
+        guard window.responds(to: sel) else { return nil }
+        let fn = unsafeBitCast(window.method(for: sel), to: ButtonFn.self)
+        return fn(window, sel, kind) as? NSObject
+    }
+
+    private static func frame(_ view: NSObject) -> CGRect? {
+        (view.value(forKey: "frame") as? NSValue)?.cgRectValue
+    }
+
+    private static func setFrame(_ view: NSObject, _ rect: CGRect) {
+        view.setValue(NSValue(cgRect: rect), forKey: "frame")
+    }
+
+    static func place(_ window: NSObject) {
+        // Panels (open and save sheets) and windows in full screen keep their own buttons.
+        if String(describing: type(of: window)).contains("Panel") { return }
+        let fullScreen: UInt = 1 << 14
+        if let mask = window.value(forKey: "styleMask") as? UInt, mask & fullScreen != 0 { return }
+        let buttons = (0...2).compactMap { button(window, $0) }
+        guard buttons.count == 3,
+              let titlebar = buttons[0].value(forKey: "superview") as? NSObject,
+              let container = titlebar.value(forKey: "superview") as? NSObject,
+              let frameView = container.value(forKey: "superview") as? NSObject,
+              let outer = (frameView.value(forKey: "bounds") as? NSValue)?.cgRectValue,
+              let first = frame(buttons[0]), let second = frame(buttons[1]) else { return }
+        let size = first.size
+        let spacing = max(second.minX - first.minX, size.width + 6)
+        // The title bar: as tall as the buttons are low, as wide as they reach (AppKit's y runs up from the bottom).
+        let height = (centreY * 2).rounded()
+        let width = left + spacing * 2 + size.width + left
+        let bar = CGRect(x: 0, y: outer.height - height, width: width, height: height)
+        if frame(container) != bar { setFrame(container, bar) }
+        let inner = CGRect(x: 0, y: 0, width: width, height: height)
+        if frame(titlebar) != inner { setFrame(titlebar, inner) }
+        for (i, b) in buttons.enumerated() {
+            let origin = CGPoint(x: left + spacing * CGFloat(i), y: ((height - size.height) / 2).rounded())
+            if frame(b)?.origin != origin { setFrame(b, CGRect(origin: origin, size: size)) }
+        }
+    }
+}
+#endif
