@@ -81,7 +81,7 @@ shoot mac-search "document.getElementById('mm-search').focus()"
 # A conversation open beside the list.
 shoot mac-reading "document.querySelector('.row-main')?.click()"
 # Clicks on the top edge of the panel's buttons (page y = screen y - 31): a red dot marks each click that reaches the page.
-shoot mac-clicks "addEventListener('click',e=>{const d=document.createElement('div');d.style.cssText='position:fixed;z-index:99999;width:8px;height:8px;margin:-4px;border-radius:4px;background:red;pointer-events:none;left:'+e.clientX+'px;top:'+e.clientY+'px';document.body.appendChild(d)},true)" "299 64  462 64  562 66  900 66  600 45  640 50"
+shoot mac-clicks "addEventListener('click',e=>{const d=document.createElement('div');d.style.cssText='position:fixed;z-index:99999;width:6px;height:6px;margin:-3px;border-radius:3px;background:red;pointer-events:none;left:'+e.clientX+'px;top:'+e.clientY+'px';document.body.appendChild(d)},true);const m=document.createElement('div');m.style.cssText='position:fixed;left:300px;top:300px;z-index:99999;font:16px monospace;background:#fff;padding:4px;padding-top:calc(4px + env(safe-area-inset-top))';document.body.appendChild(m);m.textContent='safe-top '+(parseFloat(getComputedStyle(m).paddingTop)-4)" "700 43 720 47 740 51 760 55 780 59 800 63 820 67 840 71 860 75 880 79 900 83 920 87"
 defaults write -g AppleInterfaceStyle Dark
 shoot mac-dark
 ls -l "$OUT"

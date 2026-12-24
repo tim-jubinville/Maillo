@@ -96,8 +96,8 @@
    reach 10px further out, as in other Mac sidebars. */
 :root.ws.mac-titlebar .ws-side { padding-top: 48px; padding-left: 7px; }
 :root.ws.mac-titlebar .ws-side > .ws-apps { left: 7px; }
-:root.ws.mac-titlebar .ws-main, :root.ws.mac-titlebar .ws-card > .panel { margin-top: 48px; }
-:root.ws.mac-titlebar .ws-card > .splitter { margin-top: 48px; }
+:root.ws.mac-titlebar .ws-main, :root.ws.mac-titlebar .ws-card > .panel { margin-top: 14px; }
+:root.ws.mac-titlebar .ws-card > .splitter { margin-top: 14px; }
 /* Only words, level with the window buttons, right edge on the panels' right edge; the window still moves when
    dragged there. */
 .mac-status {
