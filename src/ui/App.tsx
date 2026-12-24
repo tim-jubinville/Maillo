@@ -22,7 +22,6 @@ import { DiagnosticsButton } from './Diagnostics';
 import { KeyHelp, useShortcuts } from './Keys';
 import { Palette } from './Palette';
 import { ReadingPane } from './ReadingPane';
-import { MacStatus } from './MacStatus';
 import { inInbox, PileBar } from './Piles';
 import { bindMailboxReveal, ipadNative, layout, ownsEdge, paneMode, sidebarDocked, useLayout, wsMode } from '../mobile';
 
@@ -79,7 +78,6 @@ export function App() {
   return (
     <div style={ipadNative() ? layoutVars() : undefined} class={`app ${inInbox(s) && (s.piles.aside.rows.length || s.piles.action.rows.length) ? 'has-pile' : ''} ${s.sidebarOpen ? 'mbx-open' : ''} ${mbxAnim ? 'mbx-anim' : ''}`}>
       <ColorSprite />
-      {ws && macNoTitlebar && <MacStatus s={s} />}
       {!ws && <Header s={s} />}
       {s.sessionExpired && (
         <div class="banner" role="alert">

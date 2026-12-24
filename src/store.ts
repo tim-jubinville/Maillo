@@ -725,11 +725,6 @@ export function currentHistoryId(): string | undefined {
   return historyId;
 }
 
-/** When Gmail was last asked whether anything changed (0 before the first look). */
-export function lastChecked(): number {
-  return lastCheck;
-}
-
 /** Looks for changes right away (a push said new mail arrived), skipping the usual few seconds between checks. */
 export function checkNow() {
   lastCheck = 0;
