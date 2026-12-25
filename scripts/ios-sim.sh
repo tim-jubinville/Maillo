@@ -84,46 +84,25 @@ shoot() {
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl install "$udid" "$APP"
+  # A clean status bar.
+  xcrun simctl status_bar "$udid" override --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
   for mode in light dark; do
     xcrun simctl ui "$udid" appearance "$mode"
     xcrun simctl terminate "$udid" "$BUNDLE" 2>/dev/null || true
     xcrun simctl launch "$udid" "$BUNDLE" >/dev/null
-    sleep 8
+    sleep 12
     xcrun simctl io "$udid" screenshot "$OUT/$(echo "$kind" | tr '[:upper:]' '[:lower:]')-$screen-$mode.png" >/dev/null
   done
   xcrun simctl shutdown "$udid" || true
 }
 
 shoot iPhone inbox
-shoot iPad inbox
 
 # With sample data, open a conversation too: the app starts on the address in its config file.
 if [ "$DEMO" = 1 ]; then
-  echo "location.hash = '#/inbox/t/t1';" >> ios/App/App/public/config.native.js
+  echo "location.hash = '#/inbox/t/t13';" >> ios/App/App/public/config.native.js
   build
   shoot iPhone reading
-  shoot iPad reading
 fi
-# The Mac app (Mac Catalyst): built with the same web files, opened, and a screenshot of its window.
-MAC_SDK=$(xcrun --sdk macosx --show-sdk-version)
-echo "macOS SDK: $MAC_SDK"
-MAC_EXTRA=()
-# Mac Catalyst follows the iOS deployment target: no newer than the iOS SDK that comes with this Xcode.
-if [ "$(printf '%s\n%s\n' "$TARGET" "$SDK" | sort -V | head -n 1)" != "$TARGET" ]; then MAC_EXTRA=(IPHONEOS_DEPLOYMENT_TARGET="$SDK"); fi
-# Signed to run on this Mac only, without the push entitlement (it needs a real profile).
-xcode -project ios/App/App.xcodeproj -scheme "$SCHEME" -configuration Debug \
-  -destination 'generic/platform=macOS,variant=Mac Catalyst' -derivedDataPath "$DERIVED" \
-  CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= \
-  CODE_SIGN_ENTITLEMENTS= ${MAC_EXTRA[@]+"${MAC_EXTRA[@]}"} build
-MAC_APP=$(find "$DERIVED/Build/Products" -maxdepth 2 -name '*.app' -path '*maccatalyst*' | head -n 1)
-[ -n "$MAC_APP" ] || { echo "The Mac build made no app"; exit 1; }
-for mode in light dark; do
-  if [ "$mode" = dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle 2>/dev/null || true; fi
-  open -n "$MAC_APP"
-  sleep 10
-  screencapture -x "$OUT/mac-$mode.png" || echo "No screenshot (screen recording not allowed here)"
-  osascript -e 'tell application id "'"$BUNDLE"'" to quit' 2>/dev/null || pkill -f "$MAC_APP/Contents/MacOS" || true
-  sleep 2
-done
 
 ls -l "$OUT"

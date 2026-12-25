@@ -17,7 +17,7 @@ import type {
   TaskItem
 } from './types';
 
-const ME = 'you@example.com';
+const ME = 'sam@example.com';
 const now = Date.now();
 const H = 3_600_000;
 const D = 24 * H;
@@ -47,6 +47,44 @@ const FN = 'Field Notes <letters@fieldnotes.example>';
 const LT = 'The Long Table <hello@longtable.example>';
 
 const seeds: Seed[][] = [
+  [{ from: 'Moss & Oak <hello@mossoak.example>', subject: 'The armchair is back in stock', body: 'You asked us to let you know. We have six in the green wool.', ago: 1.5 * D, labels: ['CATEGORY_PERSONAL', 'Label_aside'] }],
+  [{ from: 'Rosa Klein <rosa@books.example>', subject: 'Books to borrow before March', body: 'My list, in the order I would read them.', ago: 2.6 * D, labels: ['CATEGORY_PERSONAL', 'Label_aside'] }],
+  [{ from: 'City Museum <visit@museum.example>', subject: 'Your tickets for the glass exhibition', body: 'Two tickets, Saturday at 11 AM.', ago: 3.5 * D, labels: ['CATEGORY_PERSONAL', 'Label_aside'], files: [{ name: 'Tickets.pdf', type: 'application/pdf', size: 210000 }] }],
+  [{ from: 'Ines Duarte <ines@photo.example>', subject: 'A studio worth visiting', body: 'North light all day. We should shoot there in the spring.', ago: 4.1 * D, labels: ['CATEGORY_PERSONAL', 'Label_aside'] }],
+
+  [
+    { from: 'Noor Haddad <noor@studio.example>', subject: 'Names for the spring collection', body: 'Three finalists below. My favourite is “First Light”, but I could be talked into “Thaw”. Which one feels right to you?', ago: 0.4 * H, labels: ['INBOX', 'UNREAD', 'IMPORTANT', 'CATEGORY_PERSONAL', 'Label_work'] }
+  ],
+  [
+    { from: 'Camille Bergeron <camille@run.example>', subject: 'Sunday long run: 18 km along the canal?', body: 'Easy pace, coffee at the end. Meeting at the locks at 8:30. Are you in?', ago: 1.9 * H, labels: ['INBOX', 'UNREAD', 'CATEGORY_PERSONAL', 'Label_personal'] }
+  ],
+  [
+    { from: 'Owen Price <owen@print.example>', subject: 'Proofs for the lookbook', body: 'Hi Sam,\n\nThe proofs are ready. Page 12 came out a touch warm, so I adjusted it.\n\nThe cover looks great on the uncoated paper. I would keep it exactly as it is.\n\nTell me if you approve and we go to press Monday.\n\nOwen', ago: 17 * H, labels: ['INBOX', 'STARRED', 'CATEGORY_PERSONAL', 'Label_work'], files: [{ name: 'Lookbook-proofs.pdf', type: 'application/pdf', size: 4200000 }] }
+  ],
+  [
+    { from: 'Hana Sato <hana@studio.example>', subject: 'Welcome lunch for Theo', body: 'Theo starts on Monday! I booked the big table at noon. Any allergies I should pass along?', ago: 22 * H, labels: ['INBOX', 'CATEGORY_PERSONAL', 'Label_work'] }
+  ],
+  [
+    { from: 'Mom <mom@family.example>', subject: 'Your grandmother’s apple cake', body: 'I finally wrote it down. The secret is a spoonful of sour cream, but you didn’t hear it from me.', ago: 26 * H, labels: ['INBOX', 'STARRED', 'CATEGORY_PERSONAL', 'Label_personal'], files: [{ name: 'apple-cake.jpg', type: 'image/jpeg', size: 1800000 }] }
+  ],
+  [
+    { from: 'Maple Cabins <stay@cabins.example>', subject: 'Your cabin is booked: February 12 to 15', body: 'We can’t wait to host you. Check-in is from 4 PM, and the wood stove will be ready for you.', ago: 2.1 * D, labels: ['INBOX', 'CATEGORY_PERSONAL', 'Label_travel'] }
+  ],
+  [
+    { from: 'Theo Lambert <theo@studio.example>', subject: 'First day questions', body: 'Hi Sam! Looking forward to Monday. Is there anything I should read before I start?', ago: 2.4 * D, labels: ['INBOX', 'CATEGORY_PERSONAL', 'Label_work'] }
+  ],
+  [
+    { from: 'Ines Duarte <ines@photo.example>', subject: 'Photo selects from Tuesday', body: 'Here are my 24 favourites from the shoot. The window light in the last set is lovely.', ago: 3.3 * D, labels: ['INBOX', 'CATEGORY_PERSONAL', 'Label_work'], files: [{ name: 'Select-01.jpg', type: 'image/jpeg', size: 3100000 }, { name: 'Select-02.jpg', type: 'image/jpeg', size: 2900000 }] }
+  ],
+  [
+    { from: 'Community Garden <plots@garden.example>', subject: 'Your plot for this summer: number 14', body: 'Good news: you have the sunny corner again. The first work day is April 24.', ago: 4.2 * D, labels: ['INBOX', 'CATEGORY_PERSONAL', 'Label_personal'] }
+  ],
+  [
+    { from: 'Marcus Chen <marcus@studio.example>', subject: 'Prototype feedback, round two', body: 'Much calmer now. I left four small comments, nothing blocking.', ago: 4.8 * D, labels: ['INBOX', 'CATEGORY_PERSONAL', 'Label_work'] }
+  ],
+  [
+    { from: 'Rosa Klein <rosa@books.example>', subject: 'Book club: we picked the short one', body: 'You are all very relieved, I know. See you on the 28th at my place.', ago: 5.5 * D, labels: ['INBOX', 'CATEGORY_PERSONAL', 'Label_personal'] }
+  ],
   [
     { from: 'Léa Fontaine <lea@studio.example>', subject: 'Q1 campaign brief: final review', body: 'Kicking off the Q1 brief. First draft attached. Main open question is the audience.', ago: 3 * D, labels: ['INBOX', 'CATEGORY_PERSONAL', 'Label_work'] },
     { from: `Me <${ME}>`, to: 'Léa Fontaine <lea@studio.example>', subject: 'Re: Q1 campaign brief: final review', body: 'Thanks Léa. A few notes on the audience section: lead with the people who already know us.', ago: 2 * D, labels: ['SENT', 'Label_work'], files: [{ name: 'Audience-notes.docx', type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 42_000 }] },
@@ -73,7 +111,7 @@ const seeds: Seed[][] = [
     { from: 'Northline Mobile <billing@northline.example>', subject: 'Your monthly bill is ready', body: '<table width="640" cellpadding="0" cellspacing="0" style="width:640px;font-family:Arial,sans-serif;background:#f2f1f6"><tr><td style="padding:16px 24px;text-align:right;color:#777;font-size:13px">Trouble viewing this email? View it online</td></tr><tr><td style="padding:24px 40px;font-size:40px;color:#3d2466;font-weight:bold">Your monthly bill is ready</td></tr><tr><td style="padding:0 40px 24px"><table width="560" cellpadding="0" cellspacing="0"><tr><td width="280" style="padding:16px;background:#fff;font-size:15px">Amount due<br><b style="font-size:28px">$84.20</b></td><td width="280" style="padding:16px;background:#fff;font-size:15px">Due date<br><b style="font-size:28px">Dec 12</b></td></tr></table></td></tr><tr><td style="padding:0 40px 32px"><a href="https://northline.example/bill" style="display:inline-block;padding:14px 28px;background:#3d2466;color:#fff;border-radius:6px;text-decoration:none;font-weight:bold">View my bill</a></td></tr></table>', ago: 4 * H, labels: ['INBOX', 'IMPORTANT', 'CATEGORY_UPDATES'], unsub: true, files: [{ name: 'Bill-December.pdf', type: 'application/pdf', size: 188_000 }] }
   ],
   [
-    { from: 'Club de design <info@club.example>', subject: 'Soirée des membres : programme de décembre', body: '<p>Bonjour à tous,</p><p>Voici le programme de notre soirée des membres : trois courtes présentations, suivies d’un apéro.</p><p>Au plaisir de vous y voir,<br>L’équipe du Club</p>', ago: 6 * D, labels: ['INBOX', 'CATEGORY_PERSONAL'], files: [{ name: 'Programme-decembre.pdf', type: 'application/pdf', size: 1_100_000 }, { name: 'Affiche.png', type: 'image/png', size: 640_000 }] }
+    { from: 'Club de design <info@club.example>', subject: 'Soirée des membres : programme de janvier', body: '<p>Bonjour à tous,</p><p>Voici le programme de notre soirée des membres : trois courtes présentations, suivies d’un apéro.</p><p>Au plaisir de vous y voir,<br>L’équipe du Club</p>', ago: 6 * D, labels: ['INBOX', 'CATEGORY_PERSONAL'], files: [{ name: 'Programme-decembre.pdf', type: 'application/pdf', size: 1_100_000 }, { name: 'Affiche.png', type: 'image/png', size: 640_000 }] }
   ],
   [
     { from: 'Atelier Goods <hello@shop.example>', subject: 'Winter knitwear, 20% off for members', body: '<div style="text-align:center;font-family:Georgia,serif"><h1 style="font-weight:normal">The merino collection is back</h1><img src="https://picsum.photos/seed/knit/560/280" alt="Knitwear" width="560" height="280"><p>Free shipping over $100.</p></div>', ago: 3 * H, labels: ['INBOX', 'UNREAD', 'CATEGORY_PROMOTIONS'], unsub: true }
@@ -209,7 +247,7 @@ const labels: GLabel[] = [
   { id: 'Label_action', name: 'Action required', type: 'user' }
 ];
 
-let sendAs: GSendAs[] = [{ sendAsEmail: ME, displayName: 'Demo User', isPrimary: true, isDefault: true, signature: '<div><b>Demo User</b></div><div><a href="mailto:you@example.com">you@example.com</a></div><div style="color:#000000">555 0100</div>' }];
+let sendAs: GSendAs[] = [{ sendAsEmail: ME, displayName: 'Sam Taylor', isPrimary: true, isDefault: true, signature: '<div><b>Sam Taylor</b></div><div><a href="mailto:sam@example.com">sam@example.com</a></div><div style="color:#000000"></div>' }];
 let vacation: GVacation = { enableAutoReply: false, responseSubject: '', responseBodyPlainText: '' };
 let filters: GFilter[] = [
   { id: 'f1', criteria: { from: '@studio.example' }, action: { addLabelIds: ['Label_work', 'IMPORTANT'] } },
@@ -225,6 +263,7 @@ let tasks: TaskItem[] = [
 
 const wait = <T>(v: T, ms = 120): Promise<T> => new Promise((r) => setTimeout(() => r(structuredClone(v)), ms));
 
+for (const t of threads) { const h = t.messages?.[0]?.payload?.headers?.find((x) => x.name === 'Subject')?.value ?? ''; if (h.startsWith('Q1 campaign')) notes[t.id] = { text: 'Budget split is fine at 60/40. Ask Noor about the channel list before replying.', updated: now - 3 * H }; }
 function threadLabels(t: GThread): Set<string> {
   const s = new Set<string>();
   t.messages?.forEach((m) => m.labelIds?.forEach((l) => s.add(l)));
@@ -272,6 +311,8 @@ let demoStickies: StickiesFile = {
   deleted: {},
   stickies: [
     { id: 'demo-a', color: 'yellow', created: Date.now() - 3_600_000, updated: Date.now() - 3_600_000, text: '## Q1 brief\n- [x] Read Léa’s v3\n- [ ] Sign off the **60/40** budget split\n- [ ] Send the launch-week channel list' },
+    { id: 'demo-d', color: 'green', created: Date.now() - 5_000_000, updated: Date.now() - 5_000_000, text: '**Lookbook**\n- [x] Pick the cover paper\n- [x] Fix page 12\n- [ ] Approve the proofs' },
+    { id: 'demo-e', color: 'purple', created: Date.now() - 96_400_000, updated: Date.now() - 96_400_000, text: 'Gift idea for Mom: a proper cake stand, for the apple cake.' },
     { id: 'demo-b', color: 'pink', created: Date.now() - 7_200_000, updated: Date.now() - 7_200_000, text: 'Call Marcus back about the _design crit_ before Thursday.' },
     { id: 'demo-c', color: 'blue', created: Date.now() - 86_400_000, updated: Date.now() - 86_400_000, text: '**Groceries**\n- Coffee beans\n- Oat milk\n- ~~Lemons~~\n\nRecipe: [example.com/soup](https://example.com/soup)' }
   ]
@@ -347,7 +388,7 @@ const demoContacts: ContactCard[] = [
 export const demoBackend: MailBackend = {
   demo: true,
   profile: () => wait({ emailAddress: ME, messagesTotal: 18904, threadsTotal: 2431, historyId: String(demoHistory) }),
-  userInfo: () => wait({ name: 'Demo User' }),
+  userInfo: () => wait({ name: 'Sam Taylor' }),
   contactPhotos: () => wait({}),
   searchPeople: () => wait([]),
   listContacts: () => wait(demoContacts),
@@ -552,7 +593,7 @@ export const demoBackend: MailBackend = {
 };
 
 const bill = threads.find((x) => x.messages?.[0]?.payload?.headers?.some((h) => h.name === 'Subject' && h.value.startsWith('Your monthly statement')));
-if (bill) notes[bill.id] = { text: 'Paid Nov 14 by credit card. Confirmation #A-5521.', updated: now - 2 * D };
+if (bill) notes[bill.id] = { text: 'Paid Jan 9 by credit card. Confirmation #A-5521.', updated: now - 2 * D };
 
 let delivered = false;
 

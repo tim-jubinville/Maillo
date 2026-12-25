@@ -80,6 +80,7 @@ export async function summarize(msgs: ParsedMessage[], owner: Address): Promise<
 
 function demoSummary(msgs: ParsedMessage[]): Promise<Summary> {
   const last = msgs[msgs.length - 1];
+  if (last.subject.includes('Q1 campaign')) return wait(300).then(() => ({ summary: 'Léa sent v3 of the Q1 campaign brief, with your audience notes folded in. It is ready to go once you approve two last things.', points: ['The key message is now a single line', 'The budget split is 60/40, paid vs. owned', 'Léa is free for a quick call Thursday morning'], asks: ['Sign off on the budget split before Friday', 'Send the final list of channels for launch week'] }));
   const sentences = (messageMainText(last).match(/[^.!?\n]+[.!?]/g) ?? []).map((s) => s.replace(/^[\s•]+/, '').trim()).filter((s) => s.length > 12);
   const name = last.from.name || last.from.email;
   const summary = fr()
@@ -299,24 +300,19 @@ export async function catchUp(a: CatchUpAsk): Promise<CatchUp> {
 }
 
 function demoCatchUp(a: CatchUpAsk): Promise<CatchUp> {
-  const items: CatchUpItem[] = a.mail
-    .filter((m) => !m.known)
-    .map((m, i) => {
-      const q = /\?|need|please|could you|let me know/i.test(m.snippet);
-      const kind: HomeTriage['kind'] = /sign-off|budget|approve|works for you/i.test(m.snippet) ? 'decide' : /invitation|crit/i.test(m.subject) ? 'review' : q ? 'reply' : i === 0 ? 'reply' : 'fyi';
-      const soon = new Date(Date.now() + 2 * 86_400_000);
-      return {
-        id: m.id,
-        kind,
-        ask: kind === 'fyi' ? '' : fr() ? `Répondre à ${m.from.name || m.from.email} au sujet de « ${m.subject} »` : `Answer ${m.from.name || m.from.email} about “${m.subject}”`,
-        due: kind === 'decide' ? (fr() ? 'vendredi' : 'Friday') : '',
-        event: kind === 'review' ? { title: m.subject.replace(/^Invitation:\s*/i, ''), date: day(soon), time: '14:00' } : undefined
-      };
-    });
-  const first = a.mail[0];
-  const rest = a.others.reduce((n, o) => n + o.n, 0);
-  const recap = fr()
-    ? `Démo : ${first ? `${first.from.name || first.from.email} attend une réponse au sujet de « ${first.subject} ».` : 'Rien de la part de vrais gens.'} ${a.waiting.length ? `Tu attends encore ${a.waiting.length} réponse(s).` : ''} Le reste : ${rest} courriels à survoler.`
-    : `Demo: ${first ? `${first.from.name || first.from.email} is waiting on you about “${first.subject}”.` : 'Nothing from people.'} ${a.waiting.length ? `You're still waiting on ${a.waiting.length} answer(s).` : ''} The rest is ${rest} emails to skim.`;
-  return wait(1100).then(() => ({ recap: recap.replace(/\s+/g, ' ').trim(), items }));
+  const ask: Record<string, [HomeTriage['kind'], string, string]> = {
+    'Names for': ['reply', 'Pick a name for the spring collection', ''],
+    'Invitation: Design': ['review', 'Bring one thing you would cut', 'Thursday'],
+    'Sunday long': ['reply', 'Tell Camille if you are in for 18 km', 'Sunday'],
+    'Q1 campaign': ['decide', 'Sign off on the budget split', 'Friday'],
+    'Proofs for': ['decide', 'Approve the lookbook proofs', 'Monday'],
+    'Welcome lunch': ['reply', 'Pass along any allergies', '']
+  };
+  return wait(300).then(() => ({
+    recap: 'Noor needs a name for the spring collection, and Léa is waiting on your sign-off for the Q1 budget before Friday. The lookbook proofs are ready to approve. The rest can wait.',
+    items: a.mail.map((m) => {
+      const k = Object.keys(ask).find((x) => m.subject.includes(x));
+      return k ? { id: m.id, kind: ask[k][0], ask: ask[k][1], due: ask[k][2] } : { id: m.id, kind: 'fyi' as const, ask: '', due: '' };
+    })
+  }));
 }
