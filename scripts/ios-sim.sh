@@ -16,7 +16,7 @@ if [ ! -f config.native.js ]; then
   trap 'rm -f config.native.js' EXIT
   # Sample data, and the experimental native pieces turned on so they show up in the screenshots.
   awk '{ print } /^  appName: /{ print "  demo: true," }' config.native.example.js \
-    | sed -e 's/^  nativeMenus: false/  nativeMenus: true/' -e 's/^  nativeBars: false/  nativeBars: true/' > config.native.js
+    | sed -e "s/'you@example.com'/'sam@example.com'/" -e 's/^  nativeMenus: false/  nativeMenus: true/' -e 's/^  nativeBars: false/  nativeBars: true/' > config.native.js
   DEMO=1
   grep -q "demo: true" config.native.js || { echo "Could not turn on demo mode in config.native.js"; exit 1; }
 fi
