@@ -23,7 +23,7 @@ import { getPrefs, onPrefs, setPrefs, type PanelId } from './prefs';
 import type { DragKind } from './dnd';
 import { haptic } from './haptics';
 import { isNarrow, justSwipedBack, paneMode, sidebarInPlace } from './mobile';
-import { Pending } from './pending';
+import { Pending, SETTLE } from './pending';
 import { startStickies } from './stickies';
 import { startSnippets } from './snippets';
 import { startSync } from './sync';
@@ -288,6 +288,34 @@ let persist = false;
 let listSnaps: Record<string, ListSnap> = {};
 
 /** Opens this device's cache for an account: headers, lists, labels, counts and piles from last time. */
+/** Changes Gmail hasn't confirmed, kept on this device: closing or reloading the page must not lose one. */
+interface Unsent {
+  id: string;
+  ops: Op[];
+  at: number;
+}
+let outbox: Unsent[] = [];
+/** From the last time the page was open: still to be told to Gmail. */
+let leftOver: Unsent[] = [];
+
+function saveOutbox() {
+  if (persist) saveMeta('outbox', [...leftOver, ...outbox]);
+}
+
+/** Tells Gmail what it wasn't told before the page was closed. */
+async function sendLeftOver() {
+  const old = leftOver;
+  leftOver = [];
+  const ids = [...new Set(old.map((x) => x.id))];
+  if (!ids.length) return;
+  const { failed, error } = await applyOps(ids, (id) => old.filter((x) => x.id === id).flatMap((x) => x.ops));
+  if (failed.length) {
+    // Shown as done until now, so say that it isn't; the list then shows how things really are.
+    failed.forEach((id) => rowCache.delete(id));
+    couldNot(error);
+  }
+}
+
 async function loadRowCache(me: string): Promise<Warm> {
   if (config.demo) return { rows: [], meta: {} };
   persist = false;
@@ -295,6 +323,12 @@ async function loadRowCache(me: string): Promise<Warm> {
   confirmed.clear();
   const warm = await openCache(me);
   rowCache.load(warm.rows);
+  // A day later, whatever it was has been dealt with some other way.
+  leftOver = ((warm.meta.outbox as Unsent[] | undefined) ?? []).filter((x) => Date.now() - x.at < 24 * 3600_000);
+  for (const x of leftOver) {
+    const row = rowCache.get(x.id);
+    if (row) rowCache.load([x.ops.map(opLabels).reduce((r, l) => ({ ...withLabels(r, l.add, l.remove), historyId: undefined }), row)]);
+  }
   listSnaps = (warm.meta.lists as Record<string, ListSnap> | undefined) ?? {};
   persist = true;
   // Headers kept in local storage before 0.6.10 move over once.
@@ -354,10 +388,17 @@ export async function clearRowCache() {
 /** Changes not yet confirmed by Gmail, or confirmed a moment ago. */
 const pending = new Pending();
 
+let settleTimer: number | undefined;
+
 /** A conversation as Gmail described it at `readAt`, with the changes it didn't know about yet. */
 function toRow(th: GThread, readAt: number): ThreadRow {
   const row = rowFromThread(th, state.me);
   const labelIds = pending.apply(row.id, row.labelIds, readAt);
+  if (labelIds !== row.labelIds && !pending.busy) {
+    // Gmail lagging behind a change just made, or something new (a reply brought it back): look again once that's clear.
+    clearTimeout(settleTimer);
+    settleTimer = window.setTimeout(() => state.phase === 'ready' && loadList(false, true), SETTLE + 1000);
+  }
   // Without a history id it's read again the next time it's listed.
   return labelIds === row.labelIds ? row : { ...withLabels(row, labelIds, row.labelIds), historyId: undefined };
 }
@@ -392,12 +433,11 @@ async function fetchRows(
       stale.map((x) => x.id),
       {
         priority: opts.urgent,
-        onChunk: opts.onProgress
-          ? (got) => {
-              got.forEach(keep);
-              opts.onProgress!(known());
-            }
-          : undefined
+        // Kept as they come: if the rest can't be read now, these needn't be paid for again.
+        onChunk: (got) => {
+          got.forEach(keep);
+          opts.onProgress?.(known());
+        }
       }
     );
     ths.forEach(keep);
@@ -612,6 +652,7 @@ async function startNow() {
     shownFrom = '';
     setState({ phase: 'ready', me: p.emailAddress, route: parseHash(), sessionExpired: false });
     startTries = 0;
+    sendLeftOver();
     // The list first, and ahead of everything else: the rest can wait the moment it takes.
     // With the kept list on screen, it's refreshed quietly instead of showing a spinner.
     const listed = loadList(true, warm && !!state.list.rows.length && state.list.key === listKey(state.route), true);
@@ -628,7 +669,6 @@ async function startNow() {
     startStickies(api);
     startSnippets(api);
     watchForUpdates();
-    warmLists();
   } catch (e) {
     const msg = e instanceof NetworkError || !(e instanceof AuthRequired) ? (e instanceof Error ? e.message : String(e)) : undefined;
     // A busy or unreachable Google is no reason to sign out: mail kept on this device stays on screen meanwhile.
@@ -1094,17 +1134,18 @@ export async function loadList(reset = false, silent = false, urgent = !silent):
   const warm = !silent && state.list.key !== key && page === 0 ? warmRows(r, key) : undefined;
   if (!silent) setState({ list: { ...state.list, key, loading: true, error: undefined, page, tokens, rows: state.list.key === key ? state.list.rows : warm?.rows ?? [], ...(state.list.key === key ? {} : { next: warm?.snap?.next, estimate: warm?.snap?.estimate }) } });
   const mark = pending.mark;
+  let listed: { id: string }[] = [];
   try {
     let res = await api.listThreads({ ...listParams(r, tabs, state.listFilter), pageToken: tokens[page], maxResults: getPrefs().pageSize }, { priority: urgent });
     // Mailboxes Gmail never sorted into categories have no Primary label: fall back to Gmail's search.
     if (!res.threads?.length && !page && tabs && r.q === undefined && !r.label && !r.smart && (r.folder ?? 'inbox') === 'inbox' && r.category === 'primary')
       res = await api.listThreads({ q: `in:inbox category:primary${state.listFilter === 'all' ? '' : ` is:${state.listFilter}`}`, maxResults: getPrefs().pageSize }, { priority: urgent });
-    const ids = res.threads ?? [];
+    const ids = (listed = res.threads ?? []);
     if (page === 0 && mine === listSeq && state.list.key === key && !pending.since(mark)) {
       // Kept from last time and not listed any more: deleted or moved elsewhere meanwhile. It goes now, without
       // waiting for the headers of the others.
-      const listed = new Set(ids.map((x) => x.id));
-      const still = state.list.rows.filter((x) => listed.has(x.id) || confirmed.has(x.id));
+      const now = new Set(ids.map((x) => x.id));
+      const still = state.list.rows.filter((x) => now.has(x.id) || confirmed.has(x.id));
       if (still.length < state.list.rows.length) setState({ list: { ...state.list, rows: still, loading: state.list.loading || !still.length } });
     }
     // A list being waited on shows what's known right away, then fills in as each batch of headers arrives.
@@ -1152,12 +1193,15 @@ export async function loadList(reset = false, silent = false, urgent = !silent):
     // Try again shortly when it's only Google's rate limit.
     if (limited) {
       clearTimeout(retryTimer);
-      retryTimer = window.setTimeout(() => loadList(false, true), 30_000);
+      retryTimer = window.setTimeout(() => loadList(false, true), 15_000);
+      // Meanwhile, the part that could be read is better than nothing.
+      const part = listed.map((x) => rowCache.get(x.id)).filter((x): x is ThreadRow => !!x && belongsInList(r, x, tabs));
+      if (part.length > state.list.rows.length) setState({ list: { ...state.list, key, rows: byDate(part) } });
     }
     stuck.list = cutOff(e);
     // What's on screen stays there: an error only takes its place when there is nothing to show.
     const error = limited ? t('list.rateLimited') : e instanceof AuthRequired ? t('auth.expired') : e instanceof Error ? e.message : String(e);
-    setState({ list: { ...state.list, key, loading: false, error: silent && state.list.rows.length ? undefined : error } });
+    setState({ list: { ...state.list, key, loading: false, error: (silent || limited) && state.list.rows.length ? undefined : error } });
     return false;
   }
 }
@@ -1399,7 +1443,7 @@ let topTimer: number | undefined;
 
 /**
  * Once a list has loaded and things are quiet, fetches its first few unread (then newest) conversations,
- * so opening them shows the kept copy at once. 10 quota units each, only with plenty of room to spare.
+ * so opening them shows the kept copy at once. 120 quota units each, only with plenty of room to spare.
  */
 function prefetchTop(rows: ThreadRow[]) {
   clearTimeout(topTimer);
@@ -1410,7 +1454,7 @@ function prefetchTop(rows: ThreadRow[]) {
     for (const r of pick) {
       if (seen.has(r.id)) continue;
       seen.add(r.id);
-      if (seen.size > 8 || !canPrefetch(0.6)) return;
+      if (seen.size > 3 || !canPrefetch(0.6)) return;
       await prefetchThread(r.id);
     }
   }, 1500);
@@ -1456,7 +1500,7 @@ async function prefetchList(hash: string) {
   const r = parseHash(hash);
   if (r.view !== 'mail' || r.thread || r.q !== undefined) return;
   const key = listHash(r);
-  if (key === state.list.key || Date.now() - (listWarm.get(key) ?? 0) < 60_000 || !canPrefetch()) return;
+  if (key === state.list.key || Date.now() - (listWarm.get(key) ?? 0) < 60_000 || !canPrefetch(0.8)) return;
   listWarm.set(key, Date.now());
   try {
     const res = await api.listThreads({ ...listParams(r, getPrefs().tabs), maxResults: getPrefs().pageSize });
@@ -1466,37 +1510,6 @@ async function prefetchList(hash: string) {
   } catch {
     listWarm.delete(key);
   }
-}
-
-let warmTimer: number | undefined;
-
-/**
- * Soon after start, while things are quiet: reads the first page of the labels and folders not opened on this device
- * yet (those with unread mail first), so the first click on one shows it at once. One at a time, only with most
- * of the minute's quota free. After that they're kept, so this costs next to nothing.
- */
-function warmLists() {
-  if (config.demo) return;
-  clearTimeout(warmTimer);
-  let left = 20;
-  const next = async () => {
-    const hashes = [
-      ...state.labels
-        .filter((l) => l.type === 'user' && l.labelListVisibility !== 'labelHide')
-        .sort((a, b) => (state.counts[b.id] ?? 0) - (state.counts[a.id] ?? 0))
-        .map((l) => `#/label/${encodeURIComponent(l.id)}`),
-      '#/sent',
-      '#/starred'
-    ];
-    const hash = hashes.find((h) => !listSnaps[h] && !listWarm.has(h));
-    if (!hash || !left) return;
-    if (canPrefetch(0.7) && !pending.busy) {
-      left--;
-      await prefetchList(hash);
-    }
-    warmTimer = window.setTimeout(next, 1500);
-  };
-  warmTimer = window.setTimeout(next, 6000);
 }
 
 /**
@@ -1686,6 +1699,9 @@ async function applyOps(ids: string[], op: Op | ((id: string) => Op[])): Promise
   await pool(ids, 6, async (id) => {
     const ops = typeof op === 'function' ? op(id) : [op];
     const labels = ops.map(opLabels);
+    const unsent: Unsent = { id, ops, at: Date.now() };
+    outbox.push(unsent);
+    saveOutbox();
     try {
       await pending.run(id, labels.flatMap((x) => x.add), labels.flatMap((x) => x.remove), async () => {
         for (const o of ops) await tellGmail(id, o);
@@ -1695,6 +1711,9 @@ async function applyOps(ids: string[], op: Op | ((id: string) => Op[])): Promise
       if (e instanceof ApiError && e.status === 404) return void rowCache.delete(id);
       failed.push(id);
       error = e;
+    } finally {
+      outbox = outbox.filter((x) => x !== unsent);
+      saveOutbox();
     }
   });
   return { failed, error };
@@ -1713,8 +1732,13 @@ function inverseOps(snap: Snapshot, id: string, op: Op): Op[] {
 /** Google refused a change to some conversations: put those back and say so. */
 function rollback(snap: Snapshot, e: unknown, failed?: string[]) {
   restore(snap, failed);
-  if (e instanceof AuthRequired) return fail(e);
-  toast(e instanceof RateLimited ? t('list.rateLimited') : e instanceof NetworkError ? t('toast.error', { msg: e.message }) : t('toast.rolledBack'));
+  couldNot(e);
+}
+
+/** Says that a change didn't go through. */
+function couldNot(e: unknown) {
+  if (e instanceof AuthRequired) fail(e);
+  toast(e instanceof NetworkError ? t('toast.error', { msg: e.message }) : t('toast.rolledBack'), { timeout: 10_000 });
   relistSoon(1000);
 }
 
