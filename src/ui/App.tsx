@@ -1,8 +1,9 @@
+import { memo } from 'preact/compat';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { config, configMissing, isMac, isNative, macNoTitlebar, setup } from '../config';
 import { t, type StringKey } from '../i18n';
 import { labelColor, labelDisplayName } from '../model';
-import { getPrefs, setPrefs } from '../prefs';
+import { getPrefs, setPrefs, type Prefs } from '../prefs';
 import { go, listHash, SMART_VIEWS, type Folder, type MailRoute, type SmartView } from '../route';
 import { actions, dismissToast, getState, openCompose, pileLabelIds, setState, signInClick, signOutClick, toggleSidebar, useApp, type AppState } from '../store';
 import { Brand, Menu, Photo, Seg } from './common';
@@ -95,7 +96,7 @@ export function App() {
         {s.route.view === 'settings' ? (
           ws ? (
             <div class="card ws-card" style={layoutVars()}>
-              <Sidebar s={s} />
+              <Sidebar s={s} prefs={getPrefs()} />
               <Splitter col="sidebar" />
               <div class="ws-main glass settings-card">
                 <Settings s={s} section={s.route.section} index={!!s.route.index} />
@@ -417,13 +418,21 @@ const FOLDER_ICON: Record<Folder, ColorIconName> = {
   trash: 'trash'
 };
 
+/** What changes most, and the sidebar doesn't show: the list, the open conversation, the message being written. */
+const NOT_IN_SIDEBAR = new Set<string>(['list', 'open', 'focusId', 'selected', 'toasts', 'compose']);
+
+function sameSidebar(a: { s: AppState; prefs: Prefs }, b: { s: AppState; prefs: Prefs }): boolean {
+  const keys = new Set([...Object.keys(a.s), ...Object.keys(b.s)]) as Set<keyof AppState>;
+  return a.prefs === b.prefs && !a.s.compose === !b.s.compose && [...keys].every((k) => NOT_IN_SIDEBAR.has(k) || a.s[k] === b.s[k]);
+}
+
 /**
  * The mailboxes. Desktops and wide tablets: a column beside the list; phones and other tablets: a drawer.
  * iOS app with nativeHeader, on phones: a page of its own under the list, like Mail's Mailboxes (styles.css, .mbx):
  * the list's back chevron (or a swipe from the left edge) slides the list away to show it, and tapping a mailbox
  * slides that list back over it. On an iPad in the app the same sidebar takes the look of an iPadOS sidebar.
  */
-function Sidebar({ s }: { s: AppState }) {
+const Sidebar = memo(function Sidebar({ s }: { s: AppState; prefs: Prefs }) {
   const [more, setMore] = useState(false);
   const page = useLargeTitle();
   // The iOS app on an iPad: an iPadOS sidebar, titled Mailboxes like Mail's (styles.css).
@@ -602,7 +611,7 @@ function Sidebar({ s }: { s: AppState }) {
       {body}
     </nav>
   );
-}
+}, sameSidebar);
 
 /** Desktop web: the account at the foot of the sidebar. The side apps open from the rail on the right (SideIcons). */
 function AppBar({ s }: { s: AppState }) {
@@ -649,7 +658,7 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
   if (wsMode()) {
     return (
       <div class={`card ws-card ${reading ? 'reading' : ''}`} style={layoutVars()}>
-        <Sidebar s={s} />
+        <Sidebar s={s} prefs={getPrefs()} />
         <Splitter col="sidebar" />
         <div class={`ws-main glass ${reading ? 'peeking' : ''}`}>
           <ThreadList s={s} route={route} split={false} />
@@ -662,7 +671,7 @@ function MailCard({ s, route }: { s: AppState; route: MailRoute }) {
   }
   return (
     <div class={`card glass ${reading ? 'reading' : ''} ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
-      <Sidebar s={s} />
+      <Sidebar s={s} prefs={getPrefs()} />
       {!prefs.sidebarCollapsed && lay === 'desktop' && !ipadNative() && <Splitter col="sidebar" />}
       {(showList || under) && <ThreadList s={s} route={route} split={pane === 'right'} under={!showList} />}
       {showList && showRead && pane === 'right' && <Splitter col="list" />}
@@ -682,7 +691,7 @@ function PageCard({ s, page }: { s: AppState; page: 'attachments' | 'reading' })
   if (wsMode()) {
     return (
       <div class="card ws-card page-card" style={layoutVars()}>
-        <Sidebar s={s} />
+        <Sidebar s={s} prefs={getPrefs()} />
         <Splitter col="sidebar" />
         <div class="ws-main glass">
           {content}
@@ -695,7 +704,7 @@ function PageCard({ s, page }: { s: AppState; page: 'attachments' | 'reading' })
   }
   return (
     <div class={`card glass page-card ${prefs.sidebarCollapsed ? 'no-sidebar' : ''}`} style={layoutVars()}>
-      <Sidebar s={s} />
+      <Sidebar s={s} prefs={getPrefs()} />
       {!prefs.sidebarCollapsed && lay === 'desktop' && !ipadNative() && <Splitter col="sidebar" />}
       {content}
       {s.panel && lay === 'desktop' && <Splitter col="panel" side="left" />}
