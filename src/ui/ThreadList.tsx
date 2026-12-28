@@ -431,7 +431,7 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
   const trashed = inTrash(r.labelIds);
   const canAside = !r.labelIds.includes('SPAM') && !trashed && !(r.hasDraft && r.count <= 1 && !r.labelIds.includes('INBOX'));
   const line = !split;
-  const cls = ['row', line ? 'line' : '', compact ? 'compact' : '', r.unread ? 'unread' : '', checked ? 'chk' : open ? 'sel' : '', focus ? 'focus' : ''].join(' ');
+  const cls = ['row', line ? 'line' : '', compact ? 'compact' : '', r.unread ? 'unread' : '', checked ? 'chk' : open ? 'sel' : '', focus ? 'focus' : '', line && nudge > 0 ? 'nudged' : ''].join(' ');
   return (
     <div
       class={`${cls} ${s.dragging === 'label' ? 'drop-ok' : ''}`}
@@ -442,6 +442,8 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
       ref={measure}
       style={{ transform: `translateY(${top}px)` }}
       onClick={() => openRow(r.id)}
+      onMouseEnter={line && nudge > 0 ? placeActs : undefined}
+      onFocusCapture={line && nudge > 0 ? placeActs : undefined}
       draggable
       onDragStart={(e) => {
         onDragFrom(r.id);
@@ -686,6 +688,13 @@ function ListRibbon({ s, route, sel, all, title, range, joined }: { s: AppState;
       </div>
     </Ribbon>
   );
+}
+
+/** Puts the row's hover actions to the left of its reminder, so they never cover the ✕ that dismisses it. */
+function placeActs(e: Event) {
+  const row = e.currentTarget as HTMLElement;
+  const nudge = row.querySelector('.nudge');
+  if (nudge) row.style.setProperty('--acts-right', `${Math.round(row.getBoundingClientRect().right - nudge.getBoundingClientRect().left + 8)}px`);
 }
 
 /**
