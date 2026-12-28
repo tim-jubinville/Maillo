@@ -122,20 +122,31 @@ export function rememberAccount(email: string) {
   localStorage.setItem(HINT_KEY, email);
 }
 
+let scriptLoading: Promise<void> | undefined;
+
 function loadScript(): Promise<void> {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>('script[data-gsi]');
-    const el = existing ?? document.createElement('script');
-    el.addEventListener('load', () => resolve());
-    el.addEventListener('error', () => reject(new Error('Google sign-in could not load.')));
-    if (!existing) {
-      el.src = 'https://accounts.google.com/gsi/client';
-      el.async = true;
-      el.dataset.gsi = '1';
-      document.head.appendChild(el);
-    }
-  });
+  return (scriptLoading ??= new Promise<void>((resolve, reject) => {
+    const el = document.createElement('script');
+    const no = () => {
+      // Gone, so that the next try starts over.
+      scriptLoading = undefined;
+      el.remove();
+      reject(new Error('Google sign-in could not load.'));
+    };
+    const timer = setTimeout(no, 20_000);
+    el.addEventListener('load', () => {
+      clearTimeout(timer);
+      resolve();
+    });
+    el.addEventListener('error', () => {
+      clearTimeout(timer);
+      no();
+    });
+    el.src = 'https://accounts.google.com/gsi/client';
+    el.async = true;
+    document.head.appendChild(el);
+  }));
 }
 
 declare const __NATIVE_BUILD__: boolean;
@@ -303,7 +314,8 @@ function renewFromSessionPhp(): Promise<boolean> {
 export async function ensureToken(): Promise<string | null> {
   const t = currentToken();
   if (t) return t;
-  if (!serverSession || config.demo) return null;
+  // Right after start, whether this device has a lasting session isn't confirmed yet: go by last time.
+  if ((!serverSession && !hadServerSession()) || config.demo) return null;
   await renewFromServer().catch(() => false);
   return currentToken();
 }
@@ -434,6 +446,7 @@ export async function signOut(opts: { everywhere?: boolean } = {}): Promise<void
   if (opts.everywhere && token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token);
 }
 
-export function dropSession() {
-  writeSession(null);
+/** Forgets a token Google refused. Only that one: another request may have renewed it in the meantime. */
+export function dropSession(token: string) {
+  if (session?.token === token) writeSession(null);
 }

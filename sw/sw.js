@@ -14,7 +14,11 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('maillo-') && k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => {
+        // The version before stays: tabs opened before the update still ask for its files, gone from the server.
+        const old = keys.filter((k) => k.startsWith('maillo-') && k !== CACHE);
+        return Promise.all(old.slice(0, -1).map((k) => caches.delete(k)));
+      })
       .then(() => self.clients.claim())
   );
 });
@@ -23,23 +27,37 @@ function cacheable(res) {
   return res && res.ok && res.type === 'basic' && !res.redirected;
 }
 
-async function networkFirst(request, key) {
-  const cache = await caches.open(CACHE);
+/** The network's answer, or `fallback`'s when it fails or takes longer than `ms` (a connection that barely works). */
+async function soonOr(network, ms, fallback) {
+  let timer;
+  const late = new Promise((r) => { timer = setTimeout(r, ms); });
   try {
-    // no-cache: always revalidate with the server, so changed settings from config.php are picked up right away.
-    const res = await fetch(request, { cache: 'no-cache' });
-    if (cacheable(res)) cache.put(key ?? request, res.clone());
-    return res;
+    const res = await Promise.race([network, late]);
+    if (res) return res;
   } catch (e) {
-    const hit = await cache.match(key ?? request, { ignoreSearch: true });
+    const hit = await fallback();
     if (hit) return hit;
     throw e;
+  } finally {
+    clearTimeout(timer);
   }
+  return (await fallback()) || network;
+}
+
+async function networkFirst(request, key) {
+  const cache = await caches.open(CACHE);
+  // no-cache: always revalidate with the server, so changed settings from config.php are picked up right away.
+  const network = fetch(request, { cache: 'no-cache' }).then((res) => {
+    if (cacheable(res)) cache.put(key ?? request, res.clone());
+    return res;
+  });
+  network.catch(() => undefined);
+  return soonOr(network, 4000, () => cache.match(key ?? request, { ignoreSearch: true }));
 }
 
 async function cacheFirst(request) {
   const cache = await caches.open(CACHE);
-  const hit = await cache.match(request);
+  const hit = (await cache.match(request)) || (await caches.match(request));
   if (hit) return hit;
   const res = await fetch(request);
   if (cacheable(res)) cache.put(request, res.clone());
@@ -57,13 +75,15 @@ self.addEventListener('fetch', (event) => {
 
   if (req.mode === 'navigate') {
     // Navigations keep their own redirect handling (Cloudflare Access sign-in); the cache only helps offline.
-    event.respondWith(fetch(req).then((res) => {
+    const network = fetch(req).then((res) => {
       if (cacheable(res)) {
         const copy = res.clone();
         caches.open(CACHE).then((c) => c.put('./', copy));
       }
       return res;
-    }).catch(() => caches.match('./').then((hit) => hit || Response.error())));
+    });
+    network.catch(() => undefined);
+    event.respondWith(soonOr(network, 5000, () => caches.open(CACHE).then((c) => c.match('./'))).catch(() => Response.error()));
     return;
   }
   if (path.startsWith('assets/')) {

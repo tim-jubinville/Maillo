@@ -1,6 +1,6 @@
-import { locale } from '../i18n';
+import { locale, t } from '../i18n';
 import { config } from '../config';
-import { dropSession, ensureToken } from '../auth';
+import { accessExpired, dropSession, ensureToken, hasServerSession } from '../auth';
 import { b64urlToBytes } from './mime';
 import type {
   CalendarEvent,
@@ -39,6 +39,13 @@ export class ApiError extends Error {
 }
 
 export class AuthRequired extends Error {}
+
+/** No answer: offline, a dropped connection, or nothing back in time. The request may or may not have gone through. */
+export class NetworkError extends ApiError {
+  constructor(message = t('err.network')) {
+    super(0, message);
+  }
+}
 
 
 type Query = Record<string, string | number | boolean | string[] | undefined>;
@@ -104,13 +111,15 @@ export function quotaHeadroom(): number {
 }
 
 async function slot<T>(run: () => Promise<T>, priority = false): Promise<T> {
+  // A slot given up goes straight to the next in line, so a newcomer can't slip in between.
   if (inFlight >= MAX_IN_FLIGHT) await new Promise<void>((r) => (priority ? urgent : waiting).push(r));
-  inFlight++;
+  else inFlight++;
   try {
     return await run();
   } finally {
-    inFlight--;
-    (urgent.shift() ?? waiting.shift())?.();
+    const next = urgent.shift() ?? waiting.shift();
+    if (next) next();
+    else inFlight--;
   }
 }
 
@@ -126,91 +135,115 @@ function repeatable(url: string, method = 'GET'): boolean {
   return url === BATCH || /\/(modify|trash|untrash)$/.test(url);
 }
 
-type Init = Omit<RequestInit, 'priority'> & { query?: Query; units?: number; urgent?: boolean; timeout?: number };
+type Init = Omit<RequestInit, 'priority'> & { query?: Query; units?: number; urgent?: boolean; timeout?: number; raw?: boolean; /** How many times to go again after a server error (4 unless said). */ retries?: number };
 
-/** How long a read may take, body included, before it counts as stalled. */
-const READ_TIMEOUT = 30_000;
+/**
+ * How long Google may take to start answering before a request counts as stalled. The first try gives up sooner:
+ * a connection gone stale while the computer slept never answers, and a new one does right away.
+ */
+const FIRST_TIMEOUT = 12_000;
+const TIMEOUT = 30_000;
+/** How long the rest of an answer may take to come in, once it has started (attachments can be large). */
+const BODY_TIMEOUT = 180_000;
 
-async function request<T>(url: string, init: Init = {}, attempt = 0, renewed = false): Promise<T> {
-  const token = await ensureToken();
-  if (!token) throw new AuthRequired();
-  if (attempt === 0 && !renewed && !init.urgent) await budget(init.units ?? unitsFor(url, init.method ?? 'GET'));
-  else if (attempt === 0 && !renewed) spent.push({ at: Date.now(), units: init.units ?? unitsFor(url, init.method ?? 'GET') });
-  const { urgent: priority, timeout: _t, ...fetchInit } = init;
-  // Safari sometimes leaves a request pending forever (a stale connection after sleep or a network change):
-  // without a limit, whatever waits on it (a list, a page) waits forever too. Reads get a deadline that covers
-  // the body as well, and go again once; writes have none, so a slow send isn't cut off and done twice.
-  const limit = init.timeout ?? ((init.method ?? 'GET') === 'GET' || url === BATCH ? READ_TIMEOUT : 0);
-  const ctrl = limit && !init.signal ? new AbortController() : null;
-  let timedOut = false;
-  const timer = ctrl ? setTimeout(() => ((timedOut = true), ctrl.abort()), limit) : undefined;
-  const stalled = async (e: unknown): Promise<T> => {
-    clearTimeout(timer);
-    if (!timedOut) throw e;
-    if (attempt < 1) return request<T>(url, init, attempt + 1, renewed);
-    throw new ApiError(0, 'timeout');
-  };
-  let res: Response;
-  try {
-    res = await slot(() =>
-      fetch(url + qs(init.query), {
+/** Bigger uploads get longer: at least a minute, plus the time they take on a slow connection (about 40 KB a second). */
+function uploadTimeout(body: RequestInit['body']): number {
+  const size = typeof body === 'string' ? body.length : body instanceof Blob ? body.size : 0;
+  return 60_000 + size / 40;
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** One try: the answer and its body, or a NetworkError. */
+async function attemptOnce(url: string, init: Init, token: string, again: boolean): Promise<{ res: Response; text: string }> {
+  const { urgent: priority, timeout: _t, query, units: _u, raw: _r, retries: _n, ...fetchInit } = init;
+  return slot(async () => {
+    // Safari sometimes leaves a request pending forever (a stale connection after sleep or a network change), and
+    // one that never ends would hold its slot, and whatever waits on it, forever. So everything has a deadline,
+    // counted from when the request really starts rather than from when it joined the queue.
+    const ctrl = new AbortController();
+    const quick = (init.method ?? 'GET') === 'GET' || url === BATCH || /\/(modify|trash|untrash)$/.test(url);
+    let timer = setTimeout(() => ctrl.abort(), init.timeout ?? (!quick ? uploadTimeout(init.body) : again ? TIMEOUT : FIRST_TIMEOUT));
+    try {
+      const res = await fetch(url + qs(query), {
         ...fetchInit,
-        ...(ctrl ? { signal: ctrl.signal } : {}),
+        signal: ctrl.signal,
         ...(priority ? { priority: 'high' as const } : {}),
         headers: {
           Authorization: `Bearer ${token}`,
           ...(init.body && typeof init.body === 'string' ? { 'Content-Type': 'application/json' } : {}),
           ...(init.headers ?? {})
         }
-      }),
-      priority
-    );
-  } catch (e) {
-    return stalled(e);
-  }
-  if (res.status === 401) {
-    clearTimeout(timer);
-    // The token ended early (or the clock is off): renew it once from the lasting session and try again.
-    dropSession();
-    if (!renewed && (await ensureToken())) return request<T>(url, init, attempt, true);
-    throw new AuthRequired();
-  }
-  let msg = res.statusText;
-  let reason: string | undefined;
-  if (!res.ok) {
+      });
+      clearTimeout(timer);
+      timer = setTimeout(() => ctrl.abort(), BODY_TIMEOUT);
+      return { res, text: res.status === 204 ? '' : await res.text() };
+    } catch {
+      throw new NetworkError();
+    } finally {
+      clearTimeout(timer);
+    }
+  }, priority);
+}
+
+async function request<T>(url: string, init: Init = {}): Promise<T> {
+  const method = init.method ?? 'GET';
+  const units = init.units ?? unitsFor(url, method);
+  let renewed = false;
+  let drops = 0;
+  let charged = false;
+  for (let attempt = 0; ; ) {
+    const token = await ensureToken();
+    if (!token) {
+      // Couldn't renew the sign-in because the connection is down: that's not a sign-in that ended.
+      if (hasServerSession() && !accessExpired()) throw new NetworkError();
+      throw new AuthRequired();
+    }
+    if (!charged) {
+      charged = true;
+      if (init.urgent) spent.push({ at: Date.now(), units });
+      else await budget(units);
+    }
+    let got: { res: Response; text: string };
     try {
-      const j = await res.clone().json();
+      got = await attemptOnce(url, init, token, drops > 0);
+    } catch (e) {
+      // The first request after the computer wakes or changes network often fails: go again, unless it could be
+      // done twice (a send), or there's no connection at all.
+      if (!repeatable(url, method) || navigator.onLine === false || drops >= 2) throw e;
+      await pause(400 * 3 ** drops++);
+      continue;
+    }
+    const { res, text } = got;
+    if (res.status === 401) {
+      // The token ended early (or the clock is off): renew it once from the lasting session and try again.
+      dropSession(token);
+      if (renewed) throw new AuthRequired();
+      renewed = true;
+      continue;
+    }
+    if (res.ok) {
+      if (init.raw) return text as T;
+      return (text ? JSON.parse(text) : undefined) as T;
+    }
+    let msg = res.statusText;
+    let reason: string | undefined;
+    try {
+      const j = JSON.parse(text);
       msg = j?.error?.message || msg;
       reason = j?.error?.errors?.[0]?.reason || j?.error?.status;
     } catch {
-      /* empty */
+      /* not JSON */
     }
-    clearTimeout(timer);
+    const limited = isRateLimit(res.status, reason || msg);
+    // A server error can come after Google already did the work: retrying a send, or creating a draft or
+    // label, could do it twice. Those are retried only when rate-limited (refused before anything happened).
+    if ((limited || (res.status >= 500 && repeatable(url, method))) && attempt < (limited ? 4 : init.retries ?? 4)) {
+      await pause(retryDelay(res, attempt++));
+      continue;
+    }
+    throw limited ? new RateLimited(res.status, msg) : new ApiError(res.status, msg);
   }
-  const limited = isRateLimit(res.status, reason || msg);
-  // A server error can come after Google already did the work: retrying a send, or creating a draft or
-  // label, could do it twice. Those are retried only when rate-limited (refused before anything happened).
-  if ((limited || (res.status >= 500 && repeatable(url, init.method))) && attempt < 4) {
-    await new Promise((r) => setTimeout(r, retryDelay(res, attempt)));
-    return request<T>(url, init, attempt + 1, renewed);
-  }
-  if (!res.ok) {
-    if (limited) throw new RateLimited(res.status, msg);
-    throw new ApiError(res.status, msg);
-  }
-  if (res.status === 204) {
-    clearTimeout(timer);
-    return undefined as T;
-  }
-  let text: string;
-  try {
-    text = await res.text();
-  } catch (e) {
-    return stalled(e);
-  }
-  clearTimeout(timer);
-  if ((init as { raw?: boolean }).raw) return text as T;
-  return (text ? JSON.parse(text) : undefined) as T;
 }
 
 const BATCH = 'https://www.googleapis.com/batch/gmail/v1';
@@ -241,10 +274,11 @@ async function batchOnce<T>(paths: string[], idx: number[], out: (T | undefined)
       urgent: priority,
       headers: { 'Content-Type': `multipart/mixed; boundary=${boundary}` },
       // The response is multipart text, not JSON.
-      ...({ raw: true } as object)
+      raw: true
     });
   } catch (e) {
-    if (e instanceof AuthRequired) throw e;
+    // No connection, or told to slow down: asking for each part on its own would only make it worse.
+    if (e instanceof AuthRequired || e instanceof NetworkError || e instanceof RateLimited) throw e;
     return idx;
   }
   const parsed = parseBatch(typeof raw === 'string' ? raw : '');
@@ -283,11 +317,11 @@ async function batchGet<T>(paths: string[], opts: BatchOpts<T> = {}): Promise<(T
     }
     await pool(failed, 3, async (i) => {
       try {
-        out[i] = await request<T>(GMAIL + paths[i], { urgent: opts.priority });
+        out[i] = await request<T>(GMAIL + paths[i], { urgent: opts.priority, retries: 1 });
         report([i]);
       } catch (e) {
-        if (e instanceof AuthRequired || e instanceof RateLimited) throw e;
-        if (!(e instanceof ApiError && e.status === 404)) throw e;
+        // One Gmail can't give right now is left out, rather than failing the whole list with it.
+        if (e instanceof AuthRequired || e instanceof RateLimited || e instanceof NetworkError) throw e;
       }
     });
   });
@@ -585,13 +619,14 @@ export const gmailBackend: MailBackend = {
   getLabels: async (ids) => batchGet<GLabel>(ids.map((id) => `/labels/${encodeURIComponent(id)}`)),
   history: async (start, types) => {
     try {
-      const r = await get<{ history?: unknown[]; historyId?: string; nextPageToken?: string }>('/history', {
+      const r = await get<{ history?: { messages?: { threadId?: string }[] }[]; historyId?: string; nextPageToken?: string }>('/history', {
         startHistoryId: start,
         historyTypes: types,
-        maxResults: 1,
-        fields: 'history/id,historyId,nextPageToken'
+        maxResults: 100,
+        fields: 'history(id,messages/threadId),historyId,nextPageToken'
       });
-      return { changed: !!(r.history?.length || r.nextPageToken), historyId: r.historyId };
+      const threadIds = [...new Set((r.history ?? []).flatMap((h) => h.messages ?? []).map((m) => m.threadId).filter((x): x is string => !!x))];
+      return { changed: !!(r.history?.length || r.nextPageToken), historyId: r.historyId, ...(r.nextPageToken ? {} : { threadIds }) };
     } catch (e) {
       // Too old a starting point (Google keeps about a week): treat everything as changed.
       if (e instanceof ApiError && e.status === 404) return { changed: true };

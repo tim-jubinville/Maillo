@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'preact/hooks';
-import { config, isAllowedAccount, setup } from './config';
+import { config, isAllowedAccount, isNative, setup } from './config';
 import { accessExpired, currentToken, hadServerSession, hasServerSession, lastingSignIn, onAuthChange, prepareAuth, rememberAccount, rememberedAccount, renewFromServer, signIn, signOut, tokenExpiresSoon } from './auth';
 import { noteMove } from './suggest';
-import { AuthRequired, gmailBackend, pool, quotaHeadroom, RateLimited } from './gmail/api';
+import { ApiError, AuthRequired, gmailBackend, NetworkError, pool, quotaHeadroom, RateLimited } from './gmail/api';
 import {
   buildMime,
   displayName,
   escapeHtml,
+  fileToBase64,
   parseMessage,
   releaseQuotedImages,
   strToB64url,
@@ -15,13 +16,14 @@ import {
   type OutgoingAttachment,
   type ParsedMessage
 } from './gmail/mime';
-import type { GDraft, GLabel, GSendAs, GThread, MailBackend, NotesMap } from './gmail/types';
+import type { GDraft, GLabel, GMessage, GSendAs, GThread, MailBackend, NotesMap } from './gmail/types';
 import { t, type StringKey } from './i18n';
-import { belongsInList, CATEGORY_LABEL, listParams, rowFromThread, threadLabels, stripSubjectPrefix, fullDate, type ListFilter, type ThreadRow } from './model';
+import { belongsInList, CATEGORY_LABEL, inList, listParams, rowFromThread, threadLabels, stripSubjectPrefix, fullDate, type ListFilter, type ThreadRow } from './model';
 import { getPrefs, onPrefs, setPrefs, type PanelId } from './prefs';
 import type { DragKind } from './dnd';
 import { haptic } from './haptics';
 import { isNarrow, justSwipedBack, paneMode, sidebarInPlace } from './mobile';
+import { Pending } from './pending';
 import { startStickies } from './stickies';
 import { startSnippets } from './snippets';
 import { startSync } from './sync';
@@ -226,7 +228,7 @@ export function useApp(): AppState {
 }
 
 const LEGACY_ROW_CACHE = 'maillo.rows';
-const ROW_CACHE_MAX = 1500;
+const ROW_CACHE_MAX = 2500;
 
 /** Conversation headers in memory, written through to this device's cache (IndexedDB) a moment after each change. */
 class RowCache extends Map<string, ThreadRow> {
@@ -257,7 +259,10 @@ class RowCache extends Map<string, ThreadRow> {
     clearTimeout(this.timer);
     this.timer = window.setTimeout(() => this.flush(), 1200);
   }
-  private flush() {
+  /** Writes what changed to disk now (also when the page is about to go away). */
+  flush() {
+    clearTimeout(this.timer);
+    if (!persist) return;
     while (this.size > ROW_CACHE_MAX) this.delete(this.keys().next().value!);
     const put: ThreadRow[] = [];
     const remove: string[] = [];
@@ -305,12 +310,30 @@ function saveListSnap(key: string, snap: ListSnap) {
   if (persist) saveMeta('lists', listSnaps);
 }
 
-/** A list as it was last time, if every one of its rows is still known. */
+const byNewest = (a: ThreadRow, b: ThreadRow) => b.date.getTime() - a.date.getTime();
+
+/**
+ * What a list can show before Gmail answers: how it was last time, minus what has left it since, plus what is known
+ * to have joined it. A list never opened before starts from the conversations already known to be in it.
+ */
+function warmRows(r: MailRoute, key: string): { rows: ThreadRow[]; snap?: ListSnap } | undefined {
+  const tabs = getPrefs().tabs;
+  const kept = snapRows(key);
+  const base = (kept?.rows ?? []).filter((x) => belongsInList(r, x, tabs));
+  // Known rows further down than what was listed would leave gaps between them: only newer ones join.
+  const oldest = kept?.snap.next ? Math.min(...base.map((x) => x.date.getTime())) : 0;
+  const have = new Set(base.map((x) => x.id));
+  const more = r.smart || state.listFilter !== 'all' ? [] : [...rowCache.values()].filter((x) => !have.has(x.id) && x.date.getTime() >= oldest && inList(r, x, tabs) === true);
+  const rows = [...base, ...more].sort(byNewest).slice(0, Math.max(base.length, getPrefs().pageSize));
+  return rows.length || kept ? { rows, snap: kept?.snap } : undefined;
+}
+
+/** A list as it was last time, from the rows still known (nothing when too few are). */
 function snapRows(key: string): { rows: ThreadRow[]; snap: ListSnap } | undefined {
   const snap = listSnaps[key];
   if (!snap) return undefined;
   const rows = snap.ids.map((id) => rowCache.get(id)).filter((r): r is ThreadRow => !!r);
-  return rows.length === snap.ids.length ? { rows, snap } : undefined;
+  return rows.length >= snap.ids.length * 0.8 ? { rows, snap } : undefined;
 }
 
 export async function clearRowCache() {
@@ -319,6 +342,17 @@ export async function clearRowCache() {
   listSnaps = {};
   localStorage.removeItem(LEGACY_ROW_CACHE);
   if (!config.demo) await clearCache();
+}
+
+/** Changes not yet confirmed by Gmail, or confirmed a moment ago. */
+const pending = new Pending();
+
+/** A conversation as Gmail described it at `readAt`, with the changes it didn't know about yet. */
+function toRow(th: GThread, readAt: number): ThreadRow {
+  const row = rowFromThread(th, state.me);
+  const labelIds = pending.apply(row.id, row.labelIds, readAt);
+  // Without a history id it's read again the next time it's listed.
+  return labelIds === row.labelIds ? row : { ...withLabels(row, labelIds, row.labelIds), historyId: undefined };
 }
 
 /**
@@ -334,9 +368,10 @@ async function fetchRows(
     const c = rowCache.get(x.id);
     return !c || !x.historyId || c.historyId !== x.historyId;
   });
+  const readAt = Date.now();
   const keep = (th: GThread | undefined) => {
     if (!th) return;
-    const row = rowFromThread(th, state.me);
+    const row = toRow(th, readAt);
     // Re-insert so the most recently seen rows are the last to be evicted.
     rowCache.delete(row.id);
     rowCache.set(row.id, row);
@@ -367,7 +402,12 @@ let openSeq = 0;
 export function toast(text: string, opts: Partial<Omit<Toast, 'id' | 'text'>> = {}) {
   const id = toastSeq++;
   const item: Toast = { id, text, timeout: opts.timeout ?? 6000, action: opts.action, progress: opts.progress };
-  setState((s) => ({ toasts: [...s.toasts.filter((x) => !x.progress || opts.progress), item].slice(-3) }));
+  setState((s) => {
+    // Something under way ("Sending… Undo") stays until it's done, whatever else happens meanwhile.
+    const all = [...s.toasts, item];
+    const passing = all.filter((x) => !x.progress).slice(-3);
+    return { toasts: all.filter((x) => x.progress || passing.includes(x)) };
+  });
   if (item.timeout > 0) setTimeout(() => dismissToast(id), item.timeout);
   return id;
 }
@@ -406,13 +446,15 @@ export async function boot() {
         setState({ sessionExpired: false });
         checkNow();
       }
+      recover();
       return;
     }
     // With a lasting session, a lapsed token is renewed quietly instead of asking to sign in.
     if (hasServerSession()) {
       renewFromServer().then((ok) => {
         if (ok) setState({ sessionExpired: false });
-        else if (!currentToken()) setState({ sessionExpired: true });
+        // Not an answer yet (offline, just woken up): it's tried again on its own, no need to ask.
+        else if (!currentToken() && (!hasServerSession() || accessExpired())) setState({ sessionExpired: true });
       });
       return;
     }
@@ -424,28 +466,32 @@ export async function boot() {
   // Signed in on this device before: show the mail it kept right away, while Google confirms the sign-in.
   const known = rememberedAccount();
   if (known && (currentToken() || hadServerSession())) await showCached(known);
-  try {
-    await prepareAuth();
-  } catch (e) {
-    // Google's sign-in script can't load offline: keep the kept mail on screen until the connection is back.
-    if (shownFrom && state.phase === 'ready' && !navigator.onLine) {
+  // Google's sign-in script is only needed for the sign-in window: with a lasting session, mail doesn't wait for it.
+  const prepared = prepareAuth().then(
+    () => undefined,
+    (e: unknown) => e
+  );
+  if (currentToken()) {
+    if (lastingSignIn()) renewFromServer().catch(() => undefined);
+    return start();
+  }
+  if (hadServerSession()) {
+    if (await renewFromServer().catch(() => false)) return start();
+    // Couldn't ask (offline, a host hiccup): keep what's on screen, and keep trying.
+    if (hasServerSession() && !accessExpired()) return start();
+  }
+  const failed = await prepared;
+  if (lastingSignIn() && !accessExpired() && (await renewFromServer().catch(() => false))) return start();
+  if (shownFrom && state.phase === 'ready') {
+    // The host's own login ran out: the kept mail stays, with the button that gets through it.
+    if (accessExpired()) return setState({ sessionExpired: true });
+    // Offline with mail kept on this device: keep showing it, and sign in again once back online.
+    if (!navigator.onLine) {
       window.addEventListener('online', () => location.reload(), { once: true });
       return;
     }
-    return setState({ phase: 'signin', authError: e instanceof Error ? e.message : String(e) });
   }
-  if (lastingSignIn()) {
-    // Signed in on this device before: get a token from the server, no Google popup.
-    if (currentToken()) renewFromServer().catch(() => undefined);
-    else if (await renewFromServer().catch(() => false)) return start();
-  }
-  if (currentToken()) return start();
-  // Offline with mail kept on this device: keep showing it, and sign in again once back online.
-  if (shownFrom && state.phase === 'ready' && (!navigator.onLine || hasServerSession())) {
-    window.addEventListener('online', () => renewFromServer().then((ok) => (ok ? start() : setState({ phase: 'signin' }))).catch(() => undefined), { once: true });
-    return;
-  }
-  setState({ phase: 'signin' });
+  setState({ phase: 'signin', authError: failed ? (failed instanceof Error ? failed.message : String(failed)) : undefined });
 }
 
 export async function signInClick(switchAccount = false) {
@@ -490,7 +536,7 @@ async function showCached(account: string) {
   const warm = await loadRowCache(account);
   const r = parseHash();
   const key = r.view === 'mail' ? listHash(r) : '';
-  const list = key ? snapRows(key) : undefined;
+  const list = r.view === 'mail' && listSnaps[key] ? warmRows(r, key) : undefined;
   if (r.view === 'mail' && !list) return;
   const m = warm.meta as { labels?: GLabel[]; counts?: Record<string, number>; sendAs?: GSendAs[]; user?: { name?: string; photo?: string }; piles?: Record<PileId, { labelId?: string; ids: string[] }> };
   const piles = { ...state.piles };
@@ -509,12 +555,32 @@ async function showCached(account: string) {
     meName: m.user?.name,
     mePhoto: m.user?.photo,
     piles,
-    ...(list ? { list: { key, rows: byDate(list.rows), loading: false, page: 0, tokens: [undefined], next: list.snap.next, estimate: list.snap.estimate } } : {})
+    ...(list ? { list: { key, rows: list.rows, loading: false, page: 0, tokens: [undefined], next: list.snap?.next, estimate: list.snap?.estimate } } : {})
   });
   if (r.view === 'mail' && r.thread) openThread(r.thread, false, true);
 }
 
-async function start() {
+let starting: Promise<void> | undefined;
+let startTimer: number | undefined;
+let startTries = 0;
+
+function start(): Promise<void> {
+  clearTimeout(startTimer);
+  return (starting ??= startNow().finally(() => (starting = undefined)));
+}
+
+/** Google couldn't be reached at start: try again by itself, soon at first, then every minute, and when back online. */
+function startAgain() {
+  const again = () => {
+    window.removeEventListener('online', again);
+    start();
+  };
+  clearTimeout(startTimer);
+  startTimer = window.setTimeout(again, Math.min(60_000, 2000 * 2 ** startTries++));
+  window.addEventListener('online', again, { once: true });
+}
+
+async function startNow() {
   try {
     const p = await api.profile();
     if (!isAllowedAccount(p.emailAddress)) {
@@ -534,7 +600,15 @@ async function start() {
     }
     shownFrom = '';
     setState({ phase: 'ready', me: p.emailAddress, route: parseHash(), sessionExpired: false });
+    startTries = 0;
+    // The list first, and ahead of everything else: the rest can wait the moment it takes.
+    // With the kept list on screen, it's refreshed quietly instead of showing a spinner.
+    const listed = loadList(true, warm && !!state.list.rows.length && state.list.key === listKey(state.route), true);
     loadLabels().then(() => loadPiles());
+    const r = state.route;
+    if (r.view === 'mail' && r.thread) openThread(r.thread);
+    await listed;
+    startPolling();
     loadSendAs();
     loadUserInfo();
     loadContactPhotos();
@@ -543,14 +617,15 @@ async function start() {
     startStickies(api);
     startSnippets(api);
     watchForUpdates();
-    // With the kept list on screen, refresh it quietly instead of showing a spinner.
-    await loadList(true, warm && state.list.key === listHash(state.route as MailRoute));
-    const r = state.route;
-    if (r.view === 'mail' && r.thread) openThread(r.thread);
-    startPolling();
+    warmLists();
   } catch (e) {
-    if (e instanceof AuthRequired) setState({ phase: 'signin' });
-    else setState({ phase: 'signin', authError: e instanceof Error ? e.message : String(e) });
+    const msg = e instanceof NetworkError || !(e instanceof AuthRequired) ? (e instanceof Error ? e.message : String(e)) : undefined;
+    // A busy or unreachable Google is no reason to sign out: mail kept on this device stays on screen meanwhile.
+    if (!(e instanceof AuthRequired) && (currentToken() || hasServerSession())) {
+      startAgain();
+      if (state.phase === 'ready') return;
+    } else if (state.phase === 'ready' && accessExpired()) return setState({ sessionExpired: true });
+    setState({ phase: 'signin', authError: msg });
   }
 }
 
@@ -679,7 +754,11 @@ function applyHash(prev: Route, next: Route) {
     loadList(true);
   }
   if (next.thread && next.thread !== state.open?.id) openThread(next.thread);
-  if (!next.thread && state.open) setState({ open: undefined });
+  if (!next.thread) {
+    // One still on its way must not open (and be marked read) after it was closed.
+    openSeq++;
+    if (state.open) setState({ open: undefined });
+  }
 }
 
 let pollTimer: number | undefined;
@@ -688,30 +767,50 @@ let mailVersion = 0;
 let seenVersion = 0;
 let lastCheck = 0;
 let checking: Promise<number> | null = null;
+/** Conversations Gmail said changed, not on screen yet; 'all' when it couldn't say which. */
+let changed: Set<string> | 'all' = new Set();
+
+/** How often Gmail is asked for changes: a look costs 2 quota units (of 15,000 a minute). */
+const POLL_VISIBLE = 10_000;
+const POLL_HIDDEN = 60_000;
+/** More changes than this at once, and the list is simply loaded again. */
+const FEW = 40;
+
+function addChanged(more: Iterable<string> | 'all') {
+  if (more === 'all' || changed === 'all') changed = 'all';
+  else changed = new Set([...changed, ...more]);
+}
 
 /**
- * Asks Gmail whether anything changed since the last look (2 quota units, instead of reloading
+ * Asks Gmail what changed since the last look (2 quota units, instead of reloading
  * the list, piles and counts). Returns a version number that goes up with each change; calls
  * within a few seconds of each other share one check.
  */
 export function pollChanges(): Promise<number> {
   if (checking) return checking;
-  if (Date.now() - lastCheck < 10_000) return Promise.resolve(mailVersion);
+  if (Date.now() - lastCheck < 5_000) return Promise.resolve(mailVersion);
   checking = (async () => {
     try {
       if (!historyId) {
         historyId = (await api.profile()).historyId;
+        addChanged('all');
         mailVersion++;
       } else {
         const h = await api.history(historyId);
-        if (h.changed) mailVersion++;
+        if (h.changed) {
+          addChanged(h.threadIds ?? 'all');
+          mailVersion++;
+        }
         historyId = h.historyId ?? (h.changed ? (await api.profile()).historyId : historyId);
       }
       lastCheck = Date.now();
     } catch (e) {
       if (e instanceof AuthRequired) throw e;
-      // Can't tell: assume something changed so nothing is missed.
-      mailVersion++;
+      // No answer: the next look starts from the same point, so nothing is missed. Any other refusal can't tell.
+      if (!(e instanceof NetworkError || e instanceof RateLimited)) {
+        addChanged('all');
+        mailVersion++;
+      }
     } finally {
       checking = null;
     }
@@ -737,7 +836,7 @@ export function checkNow() {
 }
 
 async function pollTick() {
-  if (state.phase !== 'ready') return;
+  if (state.phase !== 'ready' || shownFrom) return;
   if (state.sessionExpired) {
     // With a lasting session, keep trying quietly instead of waiting for the Reconnect button.
     if (!hasServerSession() || !(await renewFromServer().catch(() => false))) return;
@@ -745,21 +844,126 @@ async function pollTick() {
   }
   try {
     const v = await pollChanges();
+    recover();
     if (v === seenVersion) return;
     seenVersion = v;
-    refresh(true);
+    const what = changed;
+    changed = new Set();
+    if (!(await showChanges(what))) {
+      // Didn't get through: the next look picks it up again.
+      addChanged(what);
+      seenVersion = -1;
+    }
   } catch (e) {
     fail(e);
   }
 }
 
+/** What failed for want of a connection or a sign-in, rather than because Gmail said no: worth trying again. */
+const stuck = { open: false, list: false };
+const cutOff = (e: unknown) => e instanceof NetworkError || e instanceof AuthRequired;
+
+/** Opens or loads again what got stuck on an error while the connection or the sign-in was away. */
+function recover() {
+  if (state.phase !== 'ready' || !currentToken()) return;
+  if (state.open?.error && stuck.open) openThread(state.open.id);
+  if (state.list.error && stuck.list) loadList(false, state.list.rows.length > 0);
+  if (state.compose?.status === 'error') saveDraft();
+}
+
+let relistTimer: number | undefined;
+
+/** Loads the list again a little later, once changes have settled. */
+function relistSoon(ms: number) {
+  clearTimeout(relistTimer);
+  relistTimer = window.setTimeout(() => {
+    if (state.phase !== 'ready') return;
+    if (pending.busy) return relistSoon(ms);
+    loadList(false, true);
+    loadPiles();
+  }, ms);
+}
+
+/**
+ * Puts what changed in the mailbox on screen: new mail, mail read or moved elsewhere. Only those conversations are
+ * read, straight from the change log, so new mail doesn't wait for the whole list (nor for Gmail to list it).
+ * False when Google couldn't be reached.
+ */
+async function showChanges(what: Set<string> | 'all'): Promise<boolean> {
+  if (what !== 'all' && !what.size) return true;
+  if (what === 'all' || what.size > FEW) {
+    loadPiles();
+    loadLabels();
+    return loadList(false, true);
+  }
+  const readAt = Date.now();
+  let ths: (GThread | undefined)[];
+  const ids = [...what];
+  try {
+    ths = await api.getThreads(ids, { priority: true });
+  } catch (e) {
+    if (e instanceof AuthRequired) fail(e);
+    return false;
+  }
+  const rows = new Map<string, ThreadRow>();
+  const touched = new Set<string>();
+  let unsure = false;
+  ths.forEach((th, i) => {
+    const before = knownRow(ids[i]);
+    before?.labelIds.forEach((l) => touched.add(l));
+    if (!th?.messages?.length) return void (unsure = true);
+    const row = toRow(th, readAt);
+    row.labelIds.forEach((l) => touched.add(l));
+    if (!before) unsure = true;
+    rowCache.delete(row.id);
+    rowCache.set(row.id, row);
+    rows.set(row.id, row);
+  });
+  const swap = (list: ThreadRow[]) => list.map((x) => rows.get(x.id) ?? x);
+  const r = state.route;
+  if (r.view === 'mail' && state.list.key === listKey(r) && rows.size) {
+    const tabs = getPrefs().tabs;
+    const all = swap(state.list.rows).filter((x) => !rows.has(x.id) || belongsInList(r, x, tabs));
+    const have = new Set(all.map((x) => x.id));
+    const last = state.list.next ? Math.min(...all.map((x) => x.date.getTime())) : 0;
+    const fits = (x: ThreadRow) => state.listFilter === 'all' || (state.listFilter === 'unread' ? x.unread : x.starred);
+    if (state.list.page === 0) for (const x of rows.values()) if (!have.has(x.id) && inList(r, x, tabs) === true && fits(x) && x.date.getTime() >= last) all.push(x);
+    const next = byDate(all);
+    setState({ list: { ...state.list, rows: next }, recent: collectRecent([...rows.values()]) });
+    if (state.list.page === 0) saveListSnap(state.list.key, { ids: next.map((x) => x.id), next: state.list.next, estimate: state.list.estimate });
+    prefetchTop(next);
+  }
+  const piles = { ...state.piles };
+  for (const p of PILES) {
+    const id = piles[p].labelId;
+    if (!id) continue;
+    const kept = swap(piles[p].rows).filter((x) => !rows.has(x.id) || (x.labelIds.includes(id) && !x.labelIds.includes('TRASH')));
+    const have = new Set(kept.map((x) => x.id));
+    const joined = [...rows.values()].filter((x) => !have.has(x.id) && x.labelIds.includes(id) && !x.labelIds.includes('TRASH'));
+    piles[p] = { ...piles[p], rows: joined.length ? byDate([...kept, ...joined]) : kept };
+  }
+  setState({ piles });
+  // A reply to the conversation being read shows in it.
+  const open = state.open && ths.find((th) => th?.id === state.open!.id);
+  if (open && (open.messages?.length ?? 0) !== state.open!.messages.length) openThread(open.id, true);
+  // A label made somewhere else since the labels were read.
+  if ([...touched].some((l) => /^Label_/.test(l) && !state.labels.some((x) => x.id === l))) loadLabels();
+  else loadCounts(unsure ? undefined : [...touched]).catch(() => undefined);
+  // Gmail's own list has the last word (searches and views depend on it).
+  relistSoon(r.view === 'mail' && (r.q !== undefined || r.smart) ? 500 : 5_000);
+  return true;
+}
+
 function startPolling() {
   clearInterval(pollTimer);
   seenVersion = mailVersion;
-  // A change check costs 2 quota units (of 15,000 a minute), so it can run often while Maillo is on screen.
+  // Out of sight it still looks once a minute, so mail is already there on coming back.
+  let last = Date.now();
   pollTimer = window.setInterval(() => {
-    if (document.visibilityState === 'visible') pollTick();
-  }, 20_000);
+    if (document.visibilityState !== 'visible' && Date.now() - last < POLL_HIDDEN - 1000) return;
+    last = Date.now();
+    pollTick();
+  }, POLL_VISIBLE);
   // start() runs again after signing in again or coming back online: listen only once.
   if (pollListening) return;
   pollListening = true;
@@ -771,7 +975,8 @@ function startPolling() {
   window.addEventListener('focus', back);
   // Phones restore a page from memory without reloading it.
   window.addEventListener('pageshow', back);
-  window.addEventListener('online', () => pollTick());
+  window.addEventListener('online', () => checkNow());
+  window.addEventListener('pagehide', () => rowCache.flush());
 }
 
 let pollListening = false;
@@ -781,39 +986,53 @@ export async function loadLabels() {
     const labels = await api.listLabels();
     setState({ labels });
     if (persist) saveMeta('labels', labels);
-    await loadCounts(labels);
+    await loadCounts();
   } catch (e) {
-    fail(e);
+    // The labels already shown still work; a dropped connection isn't worth a message then.
+    if (!(e instanceof NetworkError && state.labels.length)) fail(e);
   }
 }
 
 let countsTimer: number | undefined;
 let countsWaiters: (() => void)[] = [];
+let countsFor: Set<string> | 'all' = new Set();
 let catAt = 0;
 let catKey = '';
 
-/** Label counts, coalesced: several calls in quick succession make one batched request. */
-function loadCounts(labels?: GLabel[]): Promise<void> {
+/** Label counts (all, or the given labels'), coalesced: several calls in quick succession make one batched request. */
+function loadCounts(ids?: string[]): Promise<void> {
+  if (!ids || countsFor === 'all') countsFor = 'all';
+  else ids.forEach((id) => (countsFor as Set<string>).add(id));
   return new Promise((resolve) => {
     countsWaiters.push(resolve);
     clearTimeout(countsTimer);
     countsTimer = window.setTimeout(async () => {
       const done = countsWaiters;
+      const which = countsFor;
       countsWaiters = [];
+      countsFor = new Set();
       try {
-        await loadCountsNow(labels ?? state.labels);
+        await loadCountsNow(which);
       } catch (e) {
         if (e instanceof AuthRequired) fail(e);
       }
       done.forEach((d) => d());
-    }, 400);
+    }, 300);
   });
 }
 
-async function loadCountsNow(labels: GLabel[]) {
-  const ids = ['INBOX', 'DRAFT', 'SPAM', ...labels.filter((l) => l.type === 'user').map((l) => l.id)];
-  const details = await api.getLabels(ids);
-  const counts: Record<string, number> = {};
+async function loadCountsNow(which: Set<string> | 'all') {
+  const all = ['INBOX', 'DRAFT', 'SPAM', ...state.labels.filter((l) => l.type === 'user').map((l) => l.id)];
+  const ids = which === 'all' ? all : all.filter((id) => which.has(id));
+  const mark = pending.mark;
+  const details = ids.length ? await api.getLabels(ids) : [];
+  // Counted before a change went through: what's on screen is newer. Count again once it has.
+  if (pending.since(mark)) {
+    if (!pending.busy) loadCounts(ids);
+    return;
+  }
+  // One that didn't answer keeps its figure.
+  const counts: Record<string, number> = { ...state.counts };
   details.forEach((d) => {
     if (!d) return;
     counts[d.id] = d.id === 'DRAFT' ? d.threadsTotal ?? 0 : d.threadsUnread ?? 0;
@@ -843,52 +1062,74 @@ async function loadSendAs() {
   }
 }
 
-export async function loadList(reset = false, silent = false) {
+/** A list's name: its address, plus the filter it's shown through. */
+function listKey(r: Route): string {
+  return listHash(r) + (state.listFilter === 'all' ? '' : `?filter=${state.listFilter}`);
+}
+
+/** Loads the list being shown. `silent`: a refresh behind what's on screen. Resolves to false when Google couldn't be reached. */
+export async function loadList(reset = false, silent = false, urgent = !silent): Promise<boolean> {
   const r = state.route;
-  if (r.view !== 'mail') return;
-  const key = listHash(r) + (state.listFilter === 'all' ? '' : `?filter=${state.listFilter}`);
+  if (r.view !== 'mail') return true;
+  const key = listKey(r);
   const mine = ++listSeq;
   const page = reset ? 0 : state.list.page;
   const tokens = reset ? [undefined] : state.list.tokens;
-  // Switching to a list seen before shows it as it was at once; the fresh one replaces it when it arrives.
-  const snap = !silent && state.list.key !== key && page === 0 ? snapRows(key) : undefined;
-  if (!silent) setState({ list: { ...state.list, key, loading: true, error: undefined, page, tokens, rows: state.list.key === key ? state.list.rows : snap ? byDate(snap.rows) : [] } });
+  const tabs = getPrefs().tabs;
+  // Switching to a list shows at once what's known of it; the fresh one replaces it when it arrives.
+  const warm = !silent && state.list.key !== key && page === 0 ? warmRows(r, key) : undefined;
+  if (!silent) setState({ list: { ...state.list, key, loading: true, error: undefined, page, tokens, rows: state.list.key === key ? state.list.rows : warm?.rows ?? [], ...(state.list.key === key ? {} : { next: warm?.snap?.next, estimate: warm?.snap?.estimate }) } });
+  const mark = pending.mark;
   try {
-    const urgent = !silent;
-    let res = await api.listThreads({ ...listParams(r, getPrefs().tabs, state.listFilter), pageToken: tokens[page], maxResults: getPrefs().pageSize }, { priority: urgent });
+    let res = await api.listThreads({ ...listParams(r, tabs, state.listFilter), pageToken: tokens[page], maxResults: getPrefs().pageSize }, { priority: urgent });
     // Mailboxes Gmail never sorted into categories have no Primary label: fall back to Gmail's search.
-    if (!res.threads?.length && !page && getPrefs().tabs && r.q === undefined && !r.label && !r.smart && (r.folder ?? 'inbox') === 'inbox' && r.category === 'primary')
+    if (!res.threads?.length && !page && tabs && r.q === undefined && !r.label && !r.smart && (r.folder ?? 'inbox') === 'inbox' && r.category === 'primary')
       res = await api.listThreads({ q: `in:inbox category:primary${state.listFilter === 'all' ? '' : ` is:${state.listFilter}`}`, maxResults: getPrefs().pageSize }, { priority: urgent });
     const ids = res.threads ?? [];
     // A list being waited on shows what's known right away, then fills in as each batch of headers arrives.
     // (A quiet refresh swaps the whole list once, so rows don't jump around under the pointer.)
     const showPart = (all: ThreadRow[]) => {
-      const part = all.filter((x) => belongsInList(r, x));
+      const part = all.filter((x) => belongsInList(r, x, tabs));
       // Never trade a fuller list on screen (last time's, kept on this device) for a partial one.
       if (mine !== listSeq || !part.length || (state.list.key === key && state.list.rows.length >= part.length)) return;
       setState({ list: { ...state.list, key, rows: byDate(part), loading: part.length < ids.length } });
     };
     if (!silent) showPart(ids.map((x) => rowCache.get(x.id)).filter((x): x is ThreadRow => !!x));
-    const rows = byDate((await fetchRows(ids, { urgent, onProgress: silent ? undefined : showPart })).filter((x) => belongsInList(r, x)));
-    if (mine !== listSeq) return;
+    const rows = byDate((await fetchRows(ids, { urgent, onProgress: silent ? undefined : showPart })).filter((x) => belongsInList(r, x, tabs)));
+    if (mine !== listSeq) return true;
     clearTimeout(retryTimer);
+    if (pending.since(mark)) {
+      // Something was archived, moved or brought back while this was being read: it may be missing here or listed
+      // for nothing. What's on screen is right, so leave it, and read the list again once things settle.
+      relistSoon(1000);
+      if (silent && state.list.key === key && !state.list.loading) return true;
+    }
+    // Emptied by hand: step back to the page before, which has taken its place.
+    if (!rows.length && page > 0) {
+      setState({ list: { ...state.list, page: page - 1 } });
+      return loadList(false, false);
+    }
     const visible = new Set(rows.map((x) => x.id));
     const selected = new Set([...state.selected].filter((id) => visible.has(id)));
     const recent = collectRecent(rows);
     setState({ list: { key, rows, loading: false, page, tokens, next: res.nextPageToken, estimate: res.resultSizeEstimate }, selected, recent });
     if (page === 0 && !config.demo) saveListSnap(key, { ids: rows.map((x) => x.id), next: res.nextPageToken, estimate: res.resultSizeEstimate });
     prefetchTop(rows);
+    return true;
   } catch (e) {
-    if (mine !== listSeq) return;
-    if (e instanceof AuthRequired) return fail(e);
+    if (mine !== listSeq) return false;
+    if (e instanceof AuthRequired) fail(e);
     const limited = e instanceof RateLimited;
-    // Keep showing what's there when a background refresh hits Google's rate limit; try again shortly.
+    // Try again shortly when it's only Google's rate limit.
     if (limited) {
       clearTimeout(retryTimer);
       retryTimer = window.setTimeout(() => loadList(false, true), 30_000);
-      if (state.list.key === key && state.list.rows.length) return setState({ list: { ...state.list, loading: false } });
     }
-    setState({ list: { ...state.list, key, loading: false, error: limited ? t('list.rateLimited') : e instanceof Error ? e.message : String(e) } });
+    stuck.list = cutOff(e);
+    // What's on screen stays there: an error only takes its place when there is nothing to show.
+    const error = limited ? t('list.rateLimited') : e instanceof AuthRequired ? t('auth.expired') : e instanceof Error ? e.message : String(e);
+    setState({ list: { ...state.list, key, loading: false, error: silent && state.list.rows.length ? undefined : error } });
+    return false;
   }
 }
 
@@ -896,7 +1137,7 @@ let retryTimer: number | undefined;
 
 /** Newest first, by the date each row shows (Gmail's order can differ when a thread has drafts or chats). */
 function byDate(rows: ThreadRow[]): ThreadRow[] {
-  return [...rows].sort((a, b) => b.date.getTime() - a.date.getTime());
+  return [...rows].sort(byNewest);
 }
 
 function pileLabelName(p: PileId): string {
@@ -917,8 +1158,11 @@ async function loadPile(p: PileId) {
   if (labelId?.startsWith('pending:')) return;
   if (!labelId) return setPile(p, { rows: [] });
   try {
+    const mark = pending.mark;
     const res = await api.listThreads({ labelIds: [labelId], maxResults: 100 });
-    const rows = await fetchRows(res.threads ?? []);
+    const rows = (await fetchRows(res.threads ?? [])).filter((x) => x.labelIds.includes(labelId) && !x.labelIds.includes('TRASH'));
+    // Read while something was being moved: what's on screen is right.
+    if (pending.since(mark)) return relistSoon(1000);
     setPile(p, { labelId, rows });
     if (persist) saveMeta('piles', Object.fromEntries(PILES.map((x) => [x, { labelId: state.piles[x].labelId, ids: state.piles[x].rows.map((r) => r.id) }])));
   } catch (e) {
@@ -1028,16 +1272,15 @@ export function prevPage() {
 }
 
 export function refresh(silent = false) {
-  seenVersion = mailVersion;
   loadList(false, silent);
   loadPiles();
   loadCounts().catch(() => undefined);
   if (state.open && !silent) openThread(state.open.id, true);
 }
 
-function openFrom(id: string, th: GThread): OpenThread {
+function openFrom(id: string, th: GThread, readAt: number): OpenThread {
   const messages = (th.messages ?? []).map(parseMessage);
-  return { id, loading: false, messages, labelIds: threadLabels(messages) };
+  return { id, loading: false, messages, labelIds: pending.apply(id, threadLabels(messages), readAt) };
 }
 
 /**
@@ -1047,42 +1290,53 @@ function openFrom(id: string, th: GThread): OpenThread {
 export async function openThread(id: string, quiet = false, cacheOnly = false) {
   const mine = ++openSeq;
   const row = state.list.rows.find((x) => x.id === id) ?? rowCache.get(id);
-  if (!quiet) setState({ open: { id, loading: true, messages: [], labelIds: [] }, focusId: id });
-  const cached = quiet ? undefined : await cachedThread(id);
+  const showing = () => state.open?.id === id && state.open.messages.length > 0;
+  // Already on screen (kept mail shown at start, a refresh): it stays while the newer copy loads.
+  const asked = !showing();
+  if (asked) setState({ open: { id, loading: true, messages: [], labelIds: [] }, focusId: id });
+  const cached = asked ? await cachedThread(id) : undefined;
   if (mine !== openSeq) return;
-  if (cached) setState({ open: openFrom(id, cached) });
+  // Kept for an unknown time: only changes still on their way are newer for certain.
+  if (cached) setState({ open: openFrom(id, cached, row?.historyId === cached.historyId ? Date.now() : 0) });
   const fresh = !!cached && !!row?.historyId && cached.historyId === row.historyId;
   if (cacheOnly || fresh) {
-    if (fresh) {
+    if (fresh && !cacheOnly) {
       markOpenedRead(id, cached!);
       prefetchAround(id);
     }
     return;
   }
+  const readAt = Date.now();
   try {
-    const th = await (prefetching.get(id) ?? api.getThread(id, 'full', { priority: !quiet }));
+    const th = await (prefetching.get(id) ?? api.getThread(id, 'full', { priority: asked || !quiet }));
     if (mine !== openSeq) return;
     putThread(th);
-    setState({ open: openFrom(id, th) });
-    markOpenedRead(id, th);
-    prefetchAround(id);
+    setState({ open: openFrom(id, th, readAt) });
+    // A reply that came in by itself is read once someone is there to read it.
+    if (!quiet || (document.visibilityState === 'visible' && document.hasFocus())) markOpenedRead(id, th);
+    if (!quiet) prefetchAround(id);
   } catch (e) {
     if (mine !== openSeq) return;
-    if (e instanceof AuthRequired) return fail(e);
-    if (cached) return;
-    setState({ open: { id, loading: false, messages: [], labelIds: [], error: e instanceof Error ? e.message : String(e) } });
+    if (e instanceof AuthRequired) fail(e);
+    if (showing()) return;
+    stuck.open = cutOff(e);
+    setState({ open: { id, loading: false, messages: [], labelIds: [], error: e instanceof AuthRequired ? t('auth.expired') : e instanceof Error ? e.message : String(e) } });
   }
 }
 
 function markOpenedRead(id: string, th: GThread) {
-  const labelIds = [...new Set((th.messages ?? []).flatMap((m) => m.labelIds ?? []))];
-  if (labelIds.includes('UNREAD')) {
-    const snap = snapshot([id]);
-    applyLocal([id], { add: [], remove: ['UNREAD'] }, false);
-    api.modifyThread(id, [], ['UNREAD']).then(() => loadCounts()).catch((e) => rollback(snap, e));
-    // The kept copy reads as read too (it's refreshed next time, its history id having moved on).
-    putThread({ ...th, messages: th.messages?.map((m) => ({ ...m, labelIds: m.labelIds?.filter((l) => l !== 'UNREAD') })) });
-  }
+  if (!(th.messages ?? []).some((m) => m.labelIds?.includes('UNREAD'))) return;
+  const op = { add: [], remove: ['UNREAD'] };
+  const snap = snapshot([id]);
+  const labels = [...(snap.rows.get(id)?.labelIds ?? [])];
+  applyLocal([id], op, false);
+  applyOps([id], op).then(({ failed }) => {
+    // Left unread, then, without a message about something nobody asked for.
+    if (failed.length) restore(snap);
+    else loadCounts(labels);
+  });
+  // The kept copy reads as read too (it's refreshed next time, its history id having moved on).
+  putThread({ ...th, messages: th.messages?.map((m) => ({ ...m, labelIds: m.labelIds?.filter((l) => l !== 'UNREAD') })) });
 }
 
 let prefetchTimer: number | undefined;
@@ -1177,12 +1431,43 @@ async function prefetchList(hash: string) {
   listWarm.set(key, Date.now());
   try {
     const res = await api.listThreads({ ...listParams(r, getPrefs().tabs), maxResults: getPrefs().pageSize });
-    const rows = byDate((await fetchRows(res.threads ?? [])).filter((x) => belongsInList(r, x)));
+    const rows = byDate((await fetchRows(res.threads ?? [])).filter((x) => belongsInList(r, x, getPrefs().tabs)));
     if (state.list.key === key) return;
     saveListSnap(key, { ids: rows.map((x) => x.id), next: res.nextPageToken, estimate: res.resultSizeEstimate });
   } catch {
     listWarm.delete(key);
   }
+}
+
+let warmTimer: number | undefined;
+
+/**
+ * Soon after start, while things are quiet: reads the first page of the labels and folders not opened on this device
+ * yet (those with unread mail first), so the first click on one shows it at once. One at a time, only with most
+ * of the minute's quota free. After that they're kept, so this costs next to nothing.
+ */
+function warmLists() {
+  if (config.demo) return;
+  clearTimeout(warmTimer);
+  let left = 20;
+  const next = async () => {
+    const hashes = [
+      ...state.labels
+        .filter((l) => l.type === 'user' && l.labelListVisibility !== 'labelHide')
+        .sort((a, b) => (state.counts[b.id] ?? 0) - (state.counts[a.id] ?? 0))
+        .map((l) => `#/label/${encodeURIComponent(l.id)}`),
+      '#/sent',
+      '#/starred'
+    ];
+    const hash = hashes.find((h) => !listSnaps[h] && !listWarm.has(h));
+    if (!hash || !left) return;
+    if (canPrefetch(0.7) && !pending.busy) {
+      left--;
+      await prefetchList(hash);
+    }
+    warmTimer = window.setTimeout(next, 1500);
+  };
+  warmTimer = window.setTimeout(next, 6000);
 }
 
 /**
@@ -1244,8 +1529,10 @@ function dropRows(ids: string[]) {
   const idx = rows.findIndex((r) => set.has(r.id));
   const remaining = rows.filter((r) => !set.has(r.id));
   const selected = new Set([...state.selected].filter((x) => !set.has(x)));
-  const emptied = rows.length > 0 && remaining.length === 0 && !state.list.next && state.list.page === 0;
-  setState({ list: { ...state.list, rows: remaining }, selected, ...(emptied ? { celebrate: state.list.key } : {}) });
+  const none = rows.length > 0 && remaining.length === 0;
+  const emptied = none && !state.list.next && state.list.page === 0;
+  // The page is done but there is more mail: it's on its way (run), so this isn't an empty Inbox.
+  setState({ list: { ...state.list, rows: remaining, ...(none && !emptied ? { loading: true } : {}) }, selected, ...(emptied ? { celebrate: state.list.key } : {}) });
   if (state.open && set.has(state.open.id)) {
     const nextRow = remaining[Math.min(idx, remaining.length - 1)];
     const r = state.route as MailRoute;
@@ -1276,7 +1563,6 @@ interface Snapshot {
   inList: Set<string>;
   piles: Record<PileId, Set<string>>;
   open?: { id: string; labelIds: string[] };
-  counts: Record<string, number>;
 }
 
 function knownRow(id: string): ThreadRow | undefined {
@@ -1295,8 +1581,7 @@ function snapshot(ids: string[]): Snapshot {
     rows,
     inList: new Set(state.list.rows.filter((r) => set.has(r.id)).map((r) => r.id)),
     piles: Object.fromEntries(PILES.map((p) => [p, new Set(state.piles[p].rows.filter((r) => set.has(r.id)).map((r) => r.id))])) as Record<PileId, Set<string>>,
-    open: state.open && set.has(state.open.id) ? { id: state.open.id, labelIds: state.open.labelIds } : undefined,
-    counts: state.counts
+    open: state.open && set.has(state.open.id) ? { id: state.open.id, labelIds: state.open.labelIds } : undefined
   };
 }
 
@@ -1341,75 +1626,99 @@ function applyLocal(ids: string[], op: Op, drop: boolean) {
   else setState({ list: { ...state.list, rows: state.list.rows.map((r) => changed.get(r.id) ?? r) } });
 }
 
-/** Puts the affected conversations back as they were, leaving everything else alone. */
-function restore(snap: Snapshot) {
-  const ids = new Set(snap.rows.keys());
-  for (const r of snap.rows.values()) rowCache.set(r.id, { ...r, historyId: undefined });
+/** Puts the affected conversations (or only some of them) back as they were, leaving everything else alone. */
+function restore(snap: Snapshot, only?: string[]) {
+  const ids = new Set([...snap.rows.keys()].filter((id) => !only || only.includes(id)));
+  const was = [...snap.rows.values()].filter((r) => ids.has(r.id));
+  const counts = adjustCounts(was.map((r) => knownRow(r.id) ?? r), was);
+  for (const r of was) rowCache.set(r.id, { ...r, historyId: undefined });
   const piles = { ...state.piles };
   for (const p of PILES) {
-    const back = [...snap.piles[p]].map((id) => snap.rows.get(id)).filter((r): r is ThreadRow => !!r);
+    const back = [...snap.piles[p]].filter((id) => ids.has(id)).map((id) => snap.rows.get(id)).filter((r): r is ThreadRow => !!r);
     piles[p] = { ...piles[p], rows: byDate([...piles[p].rows.filter((r) => !ids.has(r.id)), ...back]) };
   }
-  const patch: Partial<AppState> = { piles, counts: snap.counts };
+  const patch: Partial<AppState> = { piles, counts };
   if (state.list.key === snap.listKey) {
-    const back = [...snap.inList].map((id) => snap.rows.get(id)).filter((r): r is ThreadRow => !!r);
-    patch.list = { ...state.list, rows: byDate([...state.list.rows.filter((r) => !ids.has(r.id)), ...back]) };
+    const back = [...snap.inList].filter((id) => ids.has(id)).map((id) => snap.rows.get(id)).filter((r): r is ThreadRow => !!r);
+    patch.list = { ...state.list, loading: false, rows: byDate([...state.list.rows.filter((r) => !ids.has(r.id)), ...back]) };
   }
-  if (snap.open && state.open?.id === snap.open.id) patch.open = { ...state.open, labelIds: snap.open.labelIds };
+  if (snap.open && ids.has(snap.open.id) && state.open?.id === snap.open.id) patch.open = { ...state.open, labelIds: snap.open.labelIds };
   setState(patch);
 }
 
-async function applyOp(ids: string[], op: Op) {
-  await pool(ids, 6, (id) =>
-    op === 'trash' ? api.trashThread(id) : op === 'untrash' ? api.untrashThread(id) : api.modifyThread(id, op.add, op.remove)
-  );
+function tellGmail(id: string, op: Op): Promise<void> {
+  return op === 'trash' ? api.trashThread(id) : op === 'untrash' ? api.untrashThread(id) : api.modifyThread(id, op.add, op.remove);
 }
 
-/** For each conversation, the change that gives it back exactly the labels it had. */
-function inverseOps(snap: Snapshot, ids: string[], op: Op): [string, Op][] {
-  if (op === 'trash') return ids.map((id) => [id, 'untrash']);
-  if (op === 'untrash') return ids.map((id) => [id, 'trash']);
-  return ids.map((id) => {
-    const had = snap.rows.get(id)?.labelIds;
-    if (!had) return [id, { add: op.remove, remove: op.add }];
-    return [id, { add: op.remove.filter((l) => had.includes(l)), remove: op.add.filter((l) => !had.includes(l)) }];
+/** Tells Gmail about a change to each conversation. Resolves to the ones it didn't go through for, and why. */
+async function applyOps(ids: string[], op: Op | ((id: string) => Op[])): Promise<{ failed: string[]; error?: unknown }> {
+  const failed: string[] = [];
+  let error: unknown;
+  await pool(ids, 6, async (id) => {
+    const ops = typeof op === 'function' ? op(id) : [op];
+    const labels = ops.map(opLabels);
+    try {
+      await pending.run(id, labels.flatMap((x) => x.add), labels.flatMap((x) => x.remove), async () => {
+        for (const o of ops) await tellGmail(id, o);
+      });
+    } catch (e) {
+      // Deleted for good somewhere else: nothing left to change, and nothing to put back.
+      if (e instanceof ApiError && e.status === 404) return void rowCache.delete(id);
+      failed.push(id);
+      error = e;
+    }
   });
+  return { failed, error };
 }
 
-/** Google refused a change: quietly put things back and say so. */
-function rollback(snap: Snapshot, e: unknown) {
-  restore(snap);
+/** For one conversation, what gives it back exactly the labels it had. */
+function inverseOps(snap: Snapshot, id: string, op: Op): Op[] {
+  const had = snap.rows.get(id)?.labelIds;
+  // Gmail takes a conversation out of the Inbox when it's trashed, and doesn't put it back by itself.
+  if (op === 'trash') return ['untrash', ...(had?.includes('INBOX') ? [{ add: ['INBOX'], remove: [] }] : [])];
+  if (op === 'untrash') return ['trash'];
+  if (!had) return [{ add: op.remove, remove: op.add }];
+  return [{ add: op.remove.filter((l) => had.includes(l)), remove: op.add.filter((l) => !had.includes(l)) }];
+}
+
+/** Google refused a change to some conversations: put those back and say so. */
+function rollback(snap: Snapshot, e: unknown, failed?: string[]) {
+  restore(snap, failed);
   if (e instanceof AuthRequired) return fail(e);
-  toast(e instanceof RateLimited ? t('list.rateLimited') : t('toast.rolledBack'));
-  refresh(true);
+  toast(e instanceof RateLimited ? t('list.rateLimited') : e instanceof NetworkError ? t('toast.error', { msg: e.message }) : t('toast.rolledBack'));
+  relistSoon(1000);
 }
 
 async function run(ids: string[], op: Op, opts: { drop: boolean; message?: string }) {
   if (!ids.length) return;
   const snap = snapshot(ids);
   applyLocal(ids, op, opts.drop);
-  try {
-    await applyOp(ids, op);
-  } catch (e) {
-    return rollback(snap, e);
-  }
-  if (opts.message)
-    toast(opts.message, {
-      action: {
-        label: t('toast.undo'),
-        run: () => {
-          // Undo shows at once too; Google catches up behind it.
-          const redo = snapshot(ids);
-          restore(snap);
-          pool(inverseOps(snap, ids, op), 6, ([id, inv]) =>
-            inv === 'trash' ? api.trashThread(id) : inv === 'untrash' ? api.untrashThread(id) : api.modifyThread(id, inv.add, inv.remove)
-          )
-            .then(() => loadCounts())
-            .catch((e) => rollback(redo, e));
+  const { add, remove } = opLabels(op);
+  const labels = [...new Set([...add, ...remove, ...[...snap.rows.values()].flatMap((r) => r.labelIds)])];
+  // Said, and undoable, at once: Google catches up behind it.
+  const said = opts.message
+    ? toast(opts.message, {
+        action: {
+          label: t('toast.undo'),
+          run: async () => {
+            const redo = snapshot(ids);
+            restore(snap);
+            const r = await applyOps(ids, (id) => inverseOps(snap, id, op));
+            if (r.failed.length) rollback(redo, r.error, r.failed);
+            loadCounts(labels);
+          }
         }
-      }
-    });
-  loadCounts().catch(() => undefined);
+      })
+    : 0;
+  const { failed, error } = await applyOps(ids, op);
+  if (failed.length) {
+    if (failed.length === ids.length) dismissToast(said);
+    rollback(snap, error, failed);
+  }
+  loadCounts(labels);
+  // Going through a full page: bring up what comes next before it runs out.
+  const l = state.list;
+  if (opts.drop && failed.length < ids.length && l.rows.length < 10 && (l.next || l.page > 0 || l.loading)) loadList(false, l.rows.length > 0);
 }
 
 function currentFolder(): string | undefined {
@@ -1505,12 +1814,9 @@ export const actions = {
     }
     renameLocalLabel(temp, labelId);
     setPile(p, { ...state.piles[p], labelId });
-    try {
-      await applyOp(ids, { add: [labelId], remove: ['INBOX', ...others] });
-    } catch (e) {
-      return rollback(snap, e);
-    }
-    toast(message);
+    const { failed, error } = await applyOps(ids, { add: [labelId], remove: ['INBOX', ...others] });
+    if (failed.length) rollback(snap, error, failed);
+    if (failed.length < ids.length) toast(message);
     loadCounts().catch(() => undefined);
     loadPiles();
   },
@@ -1520,15 +1826,17 @@ export const actions = {
     haptic('light');
     const r = state.route as MailRoute;
     const back = toInbox && currentFolder() === 'inbox';
-    await run(ids, { add: toInbox ? ['INBOX'] : [], remove: labels }, {
+    const done = run(ids, { add: toInbox ? ['INBOX'] : [], remove: labels }, {
       drop: (!!r.label && labels.includes(r.label)) || (toInbox ? false : currentFolder() === 'inbox'),
       message: toInbox ? t('toast.backToInbox') : t('toast.asideDone')
     });
     // Back in the Inbox: show it there at once, then let the list catch up.
     if (back) {
-      const rows = ids.map((id) => rowCache.get(id)).filter((x): x is ThreadRow => !!x && !state.list.rows.some((y) => y.id === x.id));
+      const tabs = getPrefs().tabs;
+      const rows = ids.map((id) => rowCache.get(id)).filter((x): x is ThreadRow => !!x && belongsInList(r, x, tabs) && !state.list.rows.some((y) => y.id === x.id));
       if (rows.length) setState({ list: { ...state.list, rows: byDate([...state.list.rows, ...rows]) } });
     }
+    await done;
     loadPiles();
     if (back) loadList(false, true);
   },
@@ -1626,7 +1934,7 @@ function forwardHtml(m: ParsedMessage): string {
   return `<div class="gmail_quote"><div>${t('compose.forwarded')}<br>${rows.join('<br>')}</div><br>${m.html || textToHtml(m.text)}</div>`;
 }
 
-export function openCompose(mode: ComposeMode = 'new', msg?: ParsedMessage, preset?: Partial<ComposeState>) {
+function makeCompose(mode: ComposeMode, msg?: ParsedMessage, preset?: Partial<ComposeState>): ComposeState {
   const me = state.me.toLowerCase();
   const own = new Set([me, ...state.sendAs.map((s) => s.sendAsEmail.toLowerCase())]);
   const from = msg ? state.sendAs.find((s) => [...msg.to, ...msg.cc].some((a) => a.email.toLowerCase() === s.sendAsEmail.toLowerCase()))?.sendAsEmail ?? defaultFrom() : defaultFrom();
@@ -1677,7 +1985,15 @@ export function openCompose(mode: ComposeMode = 'new', msg?: ParsedMessage, pres
       c.attachments = carryAttachments(c.key, msg, c.quoted, true);
     }
   }
-  setState({ compose: c });
+  // As it opens, there's nothing to lose yet: only a message someone worked on is saved as a draft.
+  savedSigs.set(c.key, draftSignature(c));
+  return c;
+}
+
+/** Opens a message to write. The one already open, if any, is saved as a draft. */
+export function openCompose(mode: ComposeMode = 'new', msg?: ParsedMessage, preset?: Partial<ComposeState>) {
+  putAway();
+  setState({ compose: makeCompose(mode, msg, preset) });
 }
 
 /** Attachment downloads still running, per compose window, so Send can wait for them. */
@@ -1701,8 +2017,12 @@ function carryAttachments(key: number, msg: ParsedMessage, html: string, files: 
   loads.set(key, picked.map(async (a, i) => {
     const id = out[i].id;
     const patchAtt = (fn: (list: ComposeAttachment[]) => ComposeAttachment[]) => {
-      const cur = state.compose;
-      if (cur && cur.key === key) setState({ compose: { ...cur, attachments: fn(cur.attachments) } });
+      const cur = messageOf(key);
+      if (!cur) return;
+      const asSaved = savedSigs.get(key) === draftSignature(cur);
+      patchMessage(key, { attachments: fn(cur.attachments) });
+      // Not a change someone made: a draft isn't saved again, without a file, because that file didn't download.
+      if (asSaved) savedSigs.set(key, draftSignature(messageOf(key)!));
     };
     try {
       const data = a.inlineData ?? (a.attachmentId ? await api.getAttachment(a.messageId, a.attachmentId) : '');
@@ -1716,6 +2036,28 @@ function carryAttachments(key: number, msg: ParsedMessage, html: string, files: 
     }
   }));
   return out;
+}
+
+/** Attaches files to a message. They show at once and are read behind; Send and saving wait for them. */
+export function addComposeFiles(key: number, files: File[]) {
+  const c = messageOf(key);
+  if (!c || !files.length) return;
+  const added = files.map((f, i) => ({ id: `f${Date.now()}-${i}`, filename: f.name, mimeType: f.type || 'application/octet-stream', size: f.size, base64: '', loading: true }));
+  patchMessage(key, { attachments: [...c.attachments, ...added] });
+  const reading = files.map(async (f, i) => {
+    const change = (fn: (a: ComposeAttachment) => ComposeAttachment[]) => {
+      const cur = messageOf(key);
+      if (cur) patchMessage(key, { attachments: cur.attachments.flatMap((a) => (a.id === added[i].id ? fn(a) : [a])) });
+    };
+    try {
+      const base64 = await fileToBase64(f);
+      change((a) => [{ ...a, base64, loading: false }]);
+    } catch {
+      change(() => []);
+      toast(t('compose.fileFailed', { name: f.name }));
+    }
+  });
+  loads.set(key, [...(loads.get(key) ?? []), ...reading]);
 }
 
 /** The drafts list, kept a minute: opening several drafts in a row needn't list them all each time. */
@@ -1742,6 +2084,7 @@ export async function openDraft(threadId: string, again = false): Promise<void> 
   try {
     const d = await draftsFor(threadId);
     if (!d) return go(threadHash(state.route as MailRoute, threadId));
+    if (draftShown(d.id)) return;
     let full: GDraft;
     try {
       full = await api.getDraft(d.id);
@@ -1767,10 +2110,20 @@ export async function openDraftById(id: string): Promise<void> {
   }
 }
 
+/** A draft already being written (or saved, or sent) isn't opened a second time over itself. */
+function draftShown(id: string): boolean {
+  if (state.compose && draftOf(state.compose) === id) {
+    updateCompose({ minimized: false });
+    return true;
+  }
+  return [...away.values(), ...parked].some((c) => draftOf(c) === id);
+}
+
 async function showDraft(id: string, full: GDraft, threadId: string): Promise<void> {
   const m = parseMessage(full.message);
   const thread = await api.getThread(threadId, 'metadata');
   const isReply = (thread.messages?.length ?? 1) > 1;
+  if (draftShown(id)) return;
   const key = composeSeq;
   const html = m.html || textToHtml(m.text);
   openCompose('draft', undefined, {
@@ -1783,7 +2136,7 @@ async function showDraft(id: string, full: GDraft, threadId: string): Promise<vo
     showCc: m.cc.length + m.bcc.length > 0,
     subject: m.subject,
     html,
-    inReplyTo: undefined,
+    inReplyTo: m.references?.trim().split(/\s+/).pop() || undefined,
     references: m.references || undefined,
     // The draft's own files and inline images, so saving it again doesn't drop them.
     attachments: carryAttachments(key, m, html, true),
@@ -1794,6 +2147,87 @@ async function showDraft(id: string, full: GDraft, threadId: string): Promise<vo
 export function updateCompose(patch: Partial<ComposeState>) {
   if (!state.compose) return;
   setState({ compose: { ...state.compose, ...patch } });
+}
+
+/** Messages no longer on screen, still being saved or sent. */
+const away = new Map<number, ComposeState>();
+/** Messages that couldn't be saved or sent while another was being written: each shows once there's room. */
+const parked: ComposeState[] = [];
+
+/** A message has yet to be saved or sent: this window must stay open. */
+export function busyMessages(): boolean {
+  return away.size > 0 || parked.length > 0;
+}
+
+function messageOf(key: number): ComposeState | undefined {
+  return state.compose?.key === key ? state.compose : away.get(key) ?? parked.find((c) => c.key === key);
+}
+
+function patchMessage(key: number, patch: Partial<ComposeState>) {
+  if (state.compose?.key === key) return updateCompose(patch);
+  const c = away.get(key);
+  if (c) away.set(key, { ...c, ...patch });
+  const i = parked.findIndex((x) => x.key === key);
+  if (i >= 0) parked[i] = { ...parked[i], ...patch };
+}
+
+/** Puts a message back on screen, or in line when another one is being written there. */
+function bringBack(key: number) {
+  const c = away.get(key);
+  if (!c) return;
+  away.delete(key);
+  parked.push({ ...c, minimized: false, popout: false });
+  showParked();
+}
+
+function showParked() {
+  if (!state.compose && parked.length) setState({ compose: parked.shift() });
+}
+
+let editorFlush: { key: number; run: () => void } | undefined;
+
+/** The compose window hands over what's typed but not in the state yet, when the message is about to leave the screen. */
+export function onComposeFlush(key: number, run: () => void): () => void {
+  const mine = { key, run };
+  editorFlush = mine;
+  return () => {
+    if (editorFlush === mine) editorFlush = undefined;
+  };
+}
+
+function flushCompose() {
+  if (editorFlush && editorFlush.key === state.compose?.key) editorFlush.run();
+}
+
+/** Something was written that Gmail doesn't have. */
+function unsaved(c: ComposeState): boolean {
+  return hasContent(c) && savedSigs.get(c.key) !== draftSignature(c);
+}
+
+/** Lets go of a message that's finished with. */
+function forget(key: number) {
+  for (const m of [loads, savedSigs, draftIds, saves, unsure]) m.delete(key);
+}
+
+/** Takes the message off the screen at once, and saves it behind; it comes back if it couldn't be saved. */
+async function putAway(): Promise<void> {
+  flushCompose();
+  const c = state.compose;
+  if (!c) return;
+  setState({ compose: undefined });
+  // A save already on its way (before the last words, or for a message since emptied) still has to land.
+  if (!unsaved(c) && !saves.has(c.key)) return forget(c.key);
+  away.set(c.key, c);
+  try {
+    await save(c.key);
+    away.delete(c.key);
+    forget(c.key);
+    refresh(true);
+  } catch (e) {
+    bringBack(c.key);
+    if (e instanceof AuthRequired) fail(e);
+    toast(t('toast.draftFailed'), { timeout: 10_000 });
+  }
 }
 
 function outgoing(c: ComposeState) {
@@ -1819,7 +2253,6 @@ function hasContent(c: ComposeState): boolean {
   return !!(c.to.length || c.cc.length || c.bcc.length || c.subject.trim() || c.attachments.some((a) => !a.contentId) || (text && text !== sig));
 }
 
-let saving: Promise<void> | null = null;
 /** Each compose window's draft, kept even after the window closes (a save can finish after Send). */
 const draftIds = new Map<number, string>();
 
@@ -1827,83 +2260,121 @@ const draftIds = new Map<number, string>();
 const savedSigs = new Map<number, string>();
 
 function draftSignature(c: ComposeState): string {
-  return JSON.stringify([c.from, c.to, c.cc, c.bcc, c.subject, c.html, c.quoted, c.threadId, c.attachments.map((a) => [a.id, a.size, a.loading])]);
+  return JSON.stringify([c.from, c.to, c.cc, c.bcc, c.subject, c.html, c.quoted, c.threadId, c.attachments.map((a) => [a.id, a.size])]);
 }
 
 function draftOf(c: ComposeState): string | undefined {
   return c.draftId ?? draftIds.get(c.key);
 }
 
-export async function saveDraft(): Promise<void> {
-  const c = state.compose;
-  if (!c || !hasContent(c)) return;
-  if (saving) await saving;
-  const cur = state.compose;
-  if (!cur) return;
-  if (cur.attachments.some((a) => a.loading)) {
-    // Saving now would leave out the files still downloading; save again once they're in.
-    await Promise.all(loads.get(cur.key) ?? []);
-    if (state.compose?.key !== cur.key) return;
-    return saveDraft();
+/** The saves of each message, one after the other: two at once would make two drafts. */
+const saves = new Map<number, Promise<void>>();
+
+/**
+ * Saves a message as a Gmail draft, if it changed since the last time. `force` saves one nobody has touched yet.
+ * Rejects when it couldn't be.
+ */
+function save(key: number, force = false): Promise<void> {
+  const run = (saves.get(key) ?? Promise.resolve()).catch(() => undefined).then(() => saveNow(key, force));
+  saves.set(key, run);
+  const done = () => {
+    if (saves.get(key) === run) saves.delete(key);
+  };
+  run.then(done, done);
+  return run;
+}
+
+async function saveNow(key: number, force: boolean): Promise<void> {
+  // Saving now would leave out the files still downloading.
+  while (messageOf(key)?.attachments.some((a) => a.loading) && loads.has(key)) {
+    const waiting = loads.get(key)!;
+    await Promise.all(waiting);
+    if (loads.get(key) === waiting) break;
   }
+  const c = messageOf(key);
+  if (!c || !hasContent(c)) return;
   // Nothing changed since the last save: don't upload the whole message (and its files) again.
-  const sig = draftSignature(cur);
-  if (draftOf(cur) && savedSigs.get(cur.key) === sig) return;
-  const raw = strToB64url(outgoing(cur));
-  updateCompose({ status: 'saving' });
-  saving = (async () => {
-    try {
-      const known = draftOf(cur);
-      const d = known ? await api.updateDraft(known, raw, cur.threadId) : await api.createDraft(raw, cur.threadId);
-      draftIds.set(cur.key, d.id);
-      savedSigs.set(cur.key, sig);
-      if (state.compose?.key === cur.key) updateCompose({ draftId: d.id, status: 'saved' });
-    } catch (e) {
-      if (state.compose?.key === cur.key) updateCompose({ status: 'error' });
-      if (e instanceof AuthRequired) fail(e);
-    } finally {
-      saving = null;
-    }
-  })();
-  return saving;
+  const sig = draftSignature(c);
+  const known = draftOf(c);
+  if (savedSigs.get(key) === sig && (known || !force)) return;
+  const raw = strToB64url(outgoing(c));
+  patchMessage(key, { status: 'saving' });
+  try {
+    let d: GDraft | undefined;
+    if (known)
+      d = await api.updateDraft(known, raw, c.threadId).catch((e: unknown) => {
+        // Deleted in Gmail in the meantime: what's written here is still worth keeping.
+        if (e instanceof ApiError && e.status === 404) return undefined;
+        throw e;
+      });
+    d ??= await api.createDraft(raw, c.threadId);
+    draftIds.set(key, d.id);
+    savedSigs.set(key, sig);
+    draftList = undefined;
+    patchMessage(key, { draftId: d.id, status: 'saved' });
+  } catch (e) {
+    patchMessage(key, { status: 'error' });
+    throw e;
+  }
+}
+
+/** Saves the message on screen as a draft. `force`: even one nobody has touched (to hand it to another window). */
+export async function saveDraft(force = false): Promise<void> {
+  flushCompose();
+  if (!state.compose) return;
+  // The window shows that it isn't saved, and the next change (or the connection coming back) tries again.
+  await save(state.compose.key, force).catch((e) => e instanceof AuthRequired && fail(e));
 }
 
 export async function closeCompose() {
-  const c = state.compose;
-  if (!c) return;
-  await saveDraft();
-  if (state.compose?.key === c.key) setState({ compose: undefined });
-  if (c.draftId || state.compose?.draftId) refresh(true);
+  const done = putAway();
+  showParked();
+  await done;
 }
 
 export async function discardCompose() {
   const c = state.compose;
   if (!c) return;
   setState({ compose: undefined });
-  if (saving) await saving;
+  showParked();
+  await saves.get(c.key)?.catch(() => undefined);
   const id = draftOf(c);
-  loads.delete(c.key);
-  if (id) {
-    try {
-      await api.deleteDraft(id);
-      draftList = undefined;
-      toast(t('toast.draftDiscarded'));
-      refresh(true);
-    } catch (e) {
-      fail(e);
-    }
+  forget(c.key);
+  if (!id) return;
+  try {
+    await api.deleteDraft(id).catch((e: unknown) => {
+      if (!(e instanceof ApiError && e.status === 404)) throw e;
+    });
+    draftList = undefined;
+    toast(t('toast.draftDiscarded'));
+    refresh(true);
+  } catch (e) {
+    fail(e);
   }
+}
+
+const COMPLETE_ADDRESS = /^[^\s@<>()]+@[^\s@<>()]+\.[^\s@<>()]+$/;
+
+/** What keeps a message from being sent, in words. */
+function notReady(c: ComposeState): string | undefined {
+  const all = [...c.to, ...c.cc, ...c.bcc];
+  if (!all.length) return t('compose.noRecipients');
+  const bad = all.find((a) => !COMPLETE_ADDRESS.test(a.email));
+  if (bad) return t('compose.badRecipient', { email: bad.email });
+  if (c.attachments.reduce((n, a) => n + a.size, 0) > 25 * 1024 * 1024) return t('compose.tooLarge');
+  return undefined;
 }
 
 let waitingToSend = false;
 
 export async function sendCompose() {
+  flushCompose();
   let c = state.compose;
   if (!c || waitingToSend) return;
   if (c.attachments.some((a) => a.loading)) {
     // Forwarded files are still downloading: send once they're in, not without them.
     waitingToSend = true;
-    const tid = toast(t('compose.waitingAttachments'), { timeout: 60000, progress: true });
+    const tid = toast(t('compose.waitingAttachments'), { timeout: 0, progress: true });
     try {
       await Promise.all(loads.get(c.key) ?? []);
     } finally {
@@ -1911,65 +2382,130 @@ export async function sendCompose() {
       dismissToast(tid);
     }
     if (state.compose?.key !== c.key) return;
+    flushCompose();
     c = state.compose;
   }
-  loads.delete(c.key);
-  if (!c.to.length && !c.cc.length && !c.bcc.length) {
-    toast(t('compose.noRecipients'));
-    return;
-  }
-  const total = c.attachments.reduce((n, a) => n + a.size, 0);
-  if (total > 25 * 1024 * 1024) {
-    toast(t('compose.tooLarge'));
-    return;
-  }
+  const problem = notReady(c);
+  if (problem) return void toast(problem);
+  away.set(c.key, c);
   setState({ compose: undefined });
+  showParked();
+  await deliver(c.key);
+}
+
+/** Messages sent without an answer from Google: they may have gone, so that's checked before sending them again. */
+const unsure = new Map<number, string>();
+
+const isGone = (e: unknown) => e instanceof ApiError && e.status === 404;
+
+/** Whether a draft is gone from Gmail, which is what happens to it once sent. Undefined when Gmail can't be asked. */
+function draftGone(id: string): Promise<boolean | undefined> {
+  return api.getDraft(id).then(
+    () => false,
+    (e) => (isGone(e) ? true : undefined)
+  );
+}
+
+/**
+ * Sends a message as the draft it's saved as. A send whose answer never came can't be repeated blindly, or it
+ * may arrive twice; its draft tells: Gmail removes it once sent.
+ */
+async function sendAsDraft(key: number): Promise<GMessage | undefined> {
+  const maybe = unsure.get(key);
+  const before = messageOf(key)!;
+  if (maybe && maybe === draftSignature(before) && (await draftGone(draftOf(before) ?? ''))) return undefined;
+  for (let again = false; ; again = true) {
+    await save(key, true);
+    const c = messageOf(key)!;
+    const id = draftOf(c)!;
+    try {
+      return await api.sendDraft(id);
+    } catch (e) {
+      // Deleted in Gmail since it was last saved: save it anew, and send that.
+      if (isGone(e) && !again) {
+        savedSigs.delete(key);
+        continue;
+      }
+      const lost = e instanceof NetworkError || (e instanceof ApiError && e.status >= 500);
+      if (!lost) throw e;
+      unsure.set(key, draftSignature(c));
+      for (const wait of [0, 1500]) {
+        if (wait) await new Promise((r) => setTimeout(r, wait));
+        if (await draftGone(id)) return undefined;
+      }
+      throw e;
+    }
+  }
+}
+
+/** Sends a message that has left the screen, after the time to undo it. It comes back if it can't be sent. */
+async function deliver(key: number): Promise<void> {
   let cancelled = false;
   const delay = Math.max(0, getPrefs().undoSeconds) * 1000;
-  const tid = toast(t('toast.sending'), {
-    timeout: delay || 30000,
-    progress: true,
-    action: delay
-      ? {
-          label: t('toast.undo'),
-          run: () => {
-            cancelled = true;
-            setState({ compose: { ...c, minimized: false } });
-          }
+  if (delay) {
+    // Kept as a draft meanwhile, in case the page is closed before the time is up.
+    save(key, true).catch(() => undefined);
+    let undoable = true;
+    const tid = toast(t('toast.sending'), {
+      timeout: 0,
+      progress: true,
+      action: {
+        label: t('toast.undo'),
+        run: () => {
+          if (cancelled || !undoable) return;
+          cancelled = true;
+          dismissToast(tid);
+          bringBack(key);
+          if (state.compose?.key !== key) toast(t('toast.sendUndone'));
         }
-      : undefined
-  });
-  if (delay) await new Promise((r) => setTimeout(r, delay));
-  if (cancelled) return;
-  dismissToast(tid);
-  const sendingId = toast(t('toast.sending'), { timeout: 30000, progress: true });
+      }
+    });
+    await new Promise((r) => setTimeout(r, delay));
+    undoable = false;
+    dismissToast(tid);
+    if (cancelled) return;
+  }
+  const sendingId = toast(t('toast.sending'), { timeout: 0, progress: true });
   try {
-    if (saving) await saving;
-    const draftId = draftOf(c);
-    const raw = strToB64url(outgoing(c));
-    let sent;
-    if (draftId) {
-      await api.updateDraft(draftId, raw, c.threadId);
-      sent = await api.sendDraft(draftId);
-    } else sent = await api.send(raw, c.threadId);
-    dismissToast(sendingId);
+    const sent = await sendAsDraft(key);
+    const c = away.get(key);
+    away.delete(key);
+    forget(key);
     draftList = undefined;
     haptic('success');
     const r = state.route;
     toast(t('toast.sent'), {
-      action: sent?.threadId && r.view === 'mail' ? { label: t('toast.view'), run: () => go(threadHash({ view: 'mail', folder: 'sent', category: 'primary' }, sent!.threadId)) } : undefined
+      action: sent?.threadId && r.view === 'mail' ? { label: t('toast.view'), run: () => go(threadHash({ view: 'mail', folder: 'sent', category: 'primary' }, sent.threadId)) } : undefined
     });
     refresh(true);
-    if (state.open && c.threadId === state.open.id) openThread(state.open.id, true);
+    if (state.open && c?.threadId === state.open.id) openThread(state.open.id, true);
   } catch (e) {
-    dismissToast(sendingId);
-    setState({ compose: { ...c, minimized: false } });
+    const c = away.get(key);
+    const kept = !!c && !!draftOf(c) && savedSigs.get(key) === draftSignature(c);
+    bringBack(key);
     if (e instanceof AuthRequired) fail(e);
-    else {
-      haptic('warning');
-      toast(t('toast.sendFailed'));
-    }
+    haptic('warning');
+    toast(t(kept ? 'toast.sendFailed' : 'toast.sendFailedOpen'), { timeout: 10_000 });
+  } finally {
+    dismissToast(sendingId);
   }
+}
+
+/** Closing the page now would lose something that was written. */
+function losing(): boolean {
+  flushCompose();
+  return busyMessages() || (!!state.compose && unsaved(state.compose));
+}
+
+if (typeof window !== 'undefined' && !config.demo) {
+  if (!isNative)
+    window.addEventListener('beforeunload', (e) => {
+      if (losing()) e.preventDefault();
+    });
+  // Phones may end a page in the background without a word.
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && state.compose) saveDraft();
+  });
 }
 
 /** A person's display name; your own addresses use their send-as name or your Google account name. */
@@ -2011,21 +2547,24 @@ export function defaultReplyMode(msg: ParsedMessage): 'reply' | 'replyAll' {
   return getPrefs().replyDefault === 'replyAll' && replyAllExtras(msg).length ? 'replyAll' : 'reply';
 }
 
+/** Sends a reply typed under a conversation, leaving any message being written as it is. */
 export async function quickReply(msg: ParsedMessage, text: string): Promise<void> {
-  if (state.compose) await closeCompose();
-  openCompose(defaultReplyMode(msg), msg);
-  const c = state.compose;
-  if (!c) return;
-  setState({ compose: { ...c, html: `${quickHtml(text)}${signatureFor(c.from)}`, minimized: true } });
-  await sendCompose();
+  const c = makeCompose(defaultReplyMode(msg), msg);
+  c.html = `${quickHtml(text)}${signatureFor(c.from)}`;
+  away.set(c.key, c);
+  await Promise.all(loads.get(c.key) ?? []);
+  const problem = notReady(messageOf(c.key)!);
+  if (problem) {
+    bringBack(c.key);
+    return void toast(problem);
+  }
+  await deliver(c.key);
 }
 
-export async function expandQuickReply(msg: ParsedMessage, text: string): Promise<void> {
-  if (state.compose) await closeCompose();
+export function expandQuickReply(msg: ParsedMessage, text: string): void {
   openCompose(defaultReplyMode(msg), msg);
   const c = state.compose;
-  if (!c) return;
-  setState({ compose: { ...c, html: `${quickHtml(text)}<div><br></div>${signatureFor(c.from)}` } });
+  if (c) updateCompose({ html: `${quickHtml(text)}<div><br></div>${signatureFor(c.from)}` });
 }
 
 let updateTimer: ReturnType<typeof setInterval> | undefined;
