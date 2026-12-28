@@ -4,20 +4,57 @@ name: Mac window
 # the window buttons on the runner's macOS. Run it by hand, or push a branch named mac-window/….
 on:
   workflow_dispatch:
+    # Filled in by scripts/run-on-mac.sh. By hand, leave them alone.
+    inputs:
+      on_mac:
+        description: Run the Mac job itself (set by the workflow)
+        type: boolean
+        default: false
+      sha:
+        description: Commit to build (set by the workflow)
+        default: ''
+      target:
+        description: Branch it is for (set by the workflow)
+        default: ''
   push:
     branches: ['mac-window/**']
 
-# A newer push replaces the run before it, so old ones don't wait for a Mac too.
-concurrency:
-  group: mac-window-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
+  # Starts the Mac job below in a run of its own and waits for it: see scripts/run-on-mac.sh for why.
+  build:
+    if: ${{ !inputs.on_mac }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      statuses: write
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BRANCH: ${{ github.ref_name }}
+          HEAD_SHA: ${{ github.sha }}
+          BUILD_SHA: ${{ github.sha }}
+        run: scripts/run-on-mac.sh mac-window.yml
+
   mac:
+    if: ${{ inputs.on_mac }}
+    # A newer commit's run replaces the one before it.
+    concurrency:
+      group: mac-window-${{ inputs.target }}
+      cancel-in-progress: true
     runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22

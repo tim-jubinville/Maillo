@@ -3,8 +3,7 @@ name: iOS app
 # Builds the iOS app for the Simulator with sample data, opens it on an iPhone and an iPad (and the Mac app), and attaches
 # light and dark screenshots to the run (Summary → Artifacts). Nothing is signed, so it needs no Apple account.
 # On pull requests that change something that goes into the app (not docs, the website or the PHP server files), and
-# once a night on main if it changed that day. Not on every push to main: GitHub is short of macOS runners, and a job
-# that waits 15 minutes for one is cancelled (mac-retry.yml starts those again).
+# once a night on main if it changed that day. Not on every push to main: GitHub is short of macOS runners.
 on:
   pull_request:
     paths:
@@ -19,44 +18,67 @@ on:
       - 'config.native.example.js'
       - 'scripts/ios-sim.sh'
       - 'scripts/capacitor-mac.mjs'
+      - 'scripts/run-on-mac.sh'
       - '.github/workflows/ios.yml'
   schedule:
     - cron: '23 7 * * *'
   workflow_dispatch:
+    # Filled in by scripts/run-on-mac.sh. By hand, leave them alone.
+    inputs:
+      on_mac:
+        description: Run the Mac job itself (set by the workflow)
+        type: boolean
+        default: false
+      sha:
+        description: Commit to build (set by the workflow)
+        default: ''
+      target:
+        description: Branch it is for (set by the workflow)
+        default: ''
 
 permissions:
   contents: read
 
-concurrency:
-  group: ios-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  # The nightly run only needs a Mac when main has commits from the last day.
-  changed:
+  # Starts the Mac job below in a run of its own and waits for it: see scripts/run-on-mac.sh for why.
+  build:
+    if: ${{ !inputs.on_mac && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
     runs-on: ubuntu-latest
-    outputs:
-      build: ${{ steps.check.outputs.build }}
+    timeout-minutes: 355
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+      statuses: write
     steps:
-      - id: check
-        env:
+      - uses: actions/checkout@v4
+      - env:
           GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          BUILD_SHA: ${{ github.sha }}
         run: |
-          build=true
+          # The nightly run only needs a Mac when main has commits from the last day.
           if [ "$GITHUB_EVENT_NAME" = schedule ]; then
             since=$(date -u -d '25 hours ago' +%Y-%m-%dT%H:%M:%SZ)
             commits=$(gh api "repos/$GITHUB_REPOSITORY/commits?sha=$GITHUB_SHA&since=$since&per_page=1" --jq length)
-            [ "$commits" != 0 ] || build=false
+            if [ "$commits" = 0 ]; then echo "Nothing new on main."; exit 0; fi
           fi
-          echo "build=$build" >> "$GITHUB_OUTPUT"
+          scripts/run-on-mac.sh ios.yml
 
   simulator:
-    needs: changed
-    if: needs.changed.outputs.build == 'true'
+    if: ${{ inputs.on_mac }}
+    # A newer commit's build replaces the one before it.
+    concurrency:
+      group: ios-mac-${{ inputs.target }}
+      cancel-in-progress: true
     runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
