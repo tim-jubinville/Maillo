@@ -4,7 +4,7 @@
 // (#/compose/DRAFT_ID; #/compose for a new message). The compose window shows only the message
 // (styles.css, :root.compose-window) and closes itself once it's sent or closed.
 import { isMac } from './config';
-import { getState, onState, openCompose, openDraftById, saveDraft, setState, toast } from './store';
+import { busyMessages, getState, onState, openCompose, openDraftById, saveDraft, setState, toast } from './store';
 import { t } from './i18n';
 
 const opened = typeof location !== 'undefined' ? location.hash.match(/^#\/compose(?:\/([A-Za-z0-9_-]{1,128}))?$/) : null;
@@ -35,7 +35,7 @@ export function composeInMacWindow(): void {
 export async function popOutToMacWindow(): Promise<void> {
   const c = getState().compose;
   if (!c) return;
-  await saveDraft();
+  await saveDraft(true);
   const now = getState().compose;
   if (!now || now.key !== c.key) return;
   if (now.status === 'error') return;
@@ -74,7 +74,7 @@ function closeWhenDone() {
   const check = () => {
     const st = getState();
     if (st.compose) return;
-    if (st.toasts.some((x) => x.progress)) return void setTimeout(check, 300);
+    if (busyMessages() || st.toasts.some((x) => x.progress)) return void setTimeout(check, 300);
     // Long enough to see "Sent".
     setTimeout(() => {
       if (!getState().compose) import('./native').then((m) => m.nativeCloseWindow()).catch(() => undefined);

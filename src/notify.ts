@@ -1,12 +1,13 @@
 import { playChime } from './chime';
 import { config, isNative } from './config';
 import { decodeEntities, displayName, header, parseAddress } from './gmail/mime';
+import { AuthRequired, NetworkError, RateLimited } from './gmail/api';
 import type { GThread, ListThreadsParams } from './gmail/types';
 import { t } from './i18n';
 import { getPrefs, onPrefs, type NotifyPrefs, type NotifyScope } from './prefs';
 import { swRegistration } from './pwa';
 import { go, parseHash, threadHash, type MailRoute } from './route';
-import { api, checkNow, currentHistoryId, getState, onState, pollChanges, refresh } from './store';
+import { api, checkNow, currentHistoryId, getState, onState, pollChanges } from './store';
 import { pushActive } from './push';
 
 export interface NewMail {
@@ -111,33 +112,40 @@ function newMessages(th: GThread, me: string): NewMail[] {
   return out;
 }
 
+/** For answers that can be done without (a label deleted since, history too old): anything but a failure to ask. */
+const without = <T>(v: T) => (e: unknown): T => {
+  if (e instanceof NetworkError || e instanceof RateLimited || e instanceof AuthRequired) throw e;
+  return v;
+};
+
 async function check() {
   const n = getPrefs().notify;
   const s = getState();
   if (running || !n.enabled || s.phase !== 'ready' || s.sessionExpired) return;
   running = true;
+  const before = { version: checkedVersion, from: addedFrom };
   try {
     // Nothing changed in the mailbox: no need to look for new mail.
-    const v = await pollChanges().catch(() => -1);
-    if (v >= 0 && v === checkedVersion) return;
+    const v = await pollChanges();
+    if (v === checkedVersion) return;
     checkedVersion = v;
     // Most changes are mail read, archived or labelled: ask Gmail whether any mail arrived (2 quota units)
     // before listing every source (10 each) and fetching their conversations.
     const from = addedFrom;
     addedFrom = currentHistoryId();
     if (from) {
-      const h = await api.history(from, ['messageAdded']).catch(() => ({ changed: true, historyId: undefined }));
+      const h = await api.history(from, ['messageAdded']).catch(without({ changed: true, historyId: undefined }));
       if (h.historyId) addedFrom = h.historyId;
       if (!h.changed) return;
     }
-    const lists = await Promise.all(sources(n).map((p) => api.listThreads(p).catch(() => ({ threads: [] }))));
+    const lists = await Promise.all(sources(n).map((p) => api.listThreads(p).catch(without({ threads: [] }))));
     const changed = new Map<string, string>();
     for (const l of lists) for (const x of l.threads ?? []) {
       if (threadVersions.get(x.id) !== x.historyId) changed.set(x.id, x.historyId ?? '');
     }
     const found: NewMail[] = [];
     const ids = [...changed.keys()];
-    const ths = ids.length ? await api.getThreads(ids).catch(() => []) : [];
+    const ths = ids.length ? await api.getThreads(ids) : [];
     ths.forEach((th, i) => {
       if (!th) return;
       threadVersions.set(ids[i], changed.get(ids[i])!);
@@ -145,9 +153,14 @@ async function check() {
     });
     saveSeen();
     if (found.length) {
+      checkNow();
       await announce(found);
-      refresh(true);
     }
+  } catch (e) {
+    // Couldn't look this time: the next look starts from the same point, so no mail goes unannounced.
+    checkedVersion = before.version;
+    addedFrom = before.from;
+    throw e;
   } finally {
     running = false;
   }

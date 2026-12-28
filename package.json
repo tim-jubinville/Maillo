@@ -9,6 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
     "package": "npm run build && node scripts/package.mjs",
     "ios": "tsc --noEmit && MAILLO_NATIVE=1 vite build && cap sync ios && node scripts/capacitor-mac.mjs",
     "ios:open": "cap open ios"
@@ -22,7 +23,10 @@
   "devDependencies": {
     "@capacitor/cli": "^8.6.2",
     "@preact/preset-vite": "^2.10.6",
+    "fake-indexeddb": "^6.2.9",
+    "happy-dom": "^21.0.4",
     "typescript": "^7.0.2",
-    "vite": "^8.3.8"
+    "vite": "^8.3.8",
+    "vitest": "^5.1.2"
   }
 }

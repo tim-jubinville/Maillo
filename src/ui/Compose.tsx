@@ -1,13 +1,13 @@
 import DOMPurify from 'dompurify';
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { fileToBase64, holdQuotedImages, htmlToText, parseAddressList, type Address } from '../gmail/mime';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { holdQuotedImages, htmlToText, parseAddressList, type Address } from '../gmail/mime';
 import { SEND_COMMAND_EVENT } from '../commands';
 import { config, isMac, isNative } from '../config';
 import { getPrefs } from '../prefs';
 import { t, type StringKey } from '../i18n';
 import { sizeLabel } from '../model';
-import { closeCompose, discardCompose, getState, saveDraft, sendCompose, signatureBlock, signatureHtml, toast, updateCompose, type AppState, type ComposeState } from '../store';
+import { addComposeFiles, closeCompose, discardCompose, getState, onComposeFlush, saveDraft, sendCompose, signatureBlock, signatureHtml, toast, updateCompose, type AppState, type ComposeState } from '../store';
 import { aiActionsOn } from '../ai';
 import { AiButton } from './AiButton';
 import type { AiPanel } from './ComposeAi';
@@ -60,13 +60,28 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
     scheduleSave();
   };
 
-  const syncHtml = (immediate = false) => {
+  const syncHtml = () => {
     clearTimeout(htmlTimer.current);
-    const run = () => editor.current && updateCompose({ html: editor.current.innerHTML });
-    if (immediate) run();
-    else htmlTimer.current = window.setTimeout(run, 300);
+    htmlTimer.current = window.setTimeout(takeHtml, 300);
     scheduleSave();
   };
+  const takeHtml = () => {
+    clearTimeout(htmlTimer.current);
+    htmlTimer.current = undefined;
+    if (editor.current) updateCompose({ html: editor.current.innerHTML });
+  };
+
+  // Whatever takes the message off the screen first asks for the last words typed, in the text and in the
+  // recipient fields (typed there and not confirmed yet, an address would be left out).
+  const fields = useRef(new Map<string, () => void>());
+  useLayoutEffect(
+    () =>
+      onComposeFlush(c.key, () => {
+        fields.current.forEach((commit) => commit());
+        if (htmlTimer.current) takeHtml();
+      }),
+    []
+  );
 
   // Switching the From address swaps in that address's signature (or removes it when it has none).
   const changeFrom = (from: string) => {
@@ -98,19 +113,12 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
     syncHtml();
   };
 
-  const addFiles = async (files: FileList | File[]) => {
-    const list = Array.from(files);
-    const added = await Promise.all(
-      list.map(async (f, i) => ({ id: `${Date.now()}-${i}`, filename: f.name, mimeType: f.type || 'application/octet-stream', size: f.size, base64: await fileToBase64(f) }))
-    );
-    const cur = getState().compose;
-    if (!cur || cur.key !== c.key) return;
-    updateCompose({ attachments: [...cur.attachments, ...added] });
+  const addFiles = (files: FileList | File[]) => {
+    addComposeFiles(c.key, Array.from(files));
     scheduleSave();
   };
 
   const send = () => {
-    syncHtml(true);
     clearTimeout(saveTimer.current);
     sendCompose();
   };
@@ -133,7 +141,6 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
       send();
     } else if (e.key === 'Escape') {
       e.preventDefault();
-      syncHtml(true);
       closeCompose();
     }
   };
@@ -147,7 +154,7 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
   // The Mac app keeps the web's compose window.
   const sheet = isNative && !isMac && !c.popout;
   const min = c.minimized && !c.popout && !sheet;
-  const close = () => { syncHtml(true); closeCompose(); };
+  const close = () => closeCompose();
   const drag = useSheetDrag(close);
 
   return (
@@ -180,7 +187,7 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
         <b class="ell">{title}</b>
         {(!c.minimized || c.popout) && <span class="st" aria-live="polite">{status}</span>}
         {c.popout ? (
-          <button class="ib sm" aria-label={t('compose.popIn')} title={t('compose.popIn')} onClick={() => { syncHtml(true); popInCompose(); }}>
+          <button class="ib sm" aria-label={t('compose.popIn')} title={t('compose.popIn')} onClick={() => { takeHtml(); popInCompose(); }}>
             <Icon name="popIn" />
           </button>
         ) : (
@@ -190,7 +197,7 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
               <Icon name={c.minimized ? 'chevUp' : 'minimize'} />
             </button>}
             {/* The iPhone and iPad app's web view can't open windows; the Mac app opens one of its own. */}
-            {(!isNative || (macComposeWindows && !composeWindow)) && <button class="ib sm desk-only" aria-label={t('compose.popOut')} title={t('compose.popOut')} onClick={() => { syncHtml(true); if (macComposeWindows) void popOutToMacWindow(); else if (!popOutCompose()) toast(t('compose.popupBlocked')); }}>
+            {(!isNative || (macComposeWindows && !composeWindow)) && <button class="ib sm desk-only" aria-label={t('compose.popOut')} title={t('compose.popOut')} onClick={() => { takeHtml(); if (macComposeWindows) void popOutToMacWindow(); else if (!popOutCompose()) toast(t('compose.popupBlocked')); }}>
               <Icon name="external" />
             </button>}
             {!composeWindow && <button class="ib sm desk-only" aria-label={t('compose.expand')} title={t('compose.expand')} onClick={() => updateCompose({ maximized: !c.maximized, minimized: false })}>
@@ -198,7 +205,7 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
             </button>}
           </>
         )}
-        <button class="ib sm" aria-label={t('compose.close')} title={t('compose.close')} onClick={() => { syncHtml(true); closeCompose(); }}>
+        <button class="ib sm" aria-label={t('compose.close')} title={t('compose.close')} onClick={close}>
           <Icon name="x" />
         </button>
       </div>}
@@ -214,7 +221,7 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
             </select>
           </div>
         )}
-        <RecipientField id={`to-${c.key}`} label={t('compose.to')} value={c.to} recent={s.recent} onChange={(to) => patch({ to })}>
+        <RecipientField id={`to-${c.key}`} fields={fields.current} label={t('compose.to')} value={c.to} recent={s.recent} onChange={(to) => patch({ to })}>
           {!c.showCc && (
             <span style={{ marginLeft: 'auto', display: 'flex', gap: '10px', fontSize: 'calc(13px * var(--ts, 1))' }}>
               <button onClick={() => updateCompose({ showCc: true })}>{t('compose.cc')}</button>
@@ -222,8 +229,8 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
             </span>
           )}
         </RecipientField>
-        {c.showCc && <RecipientField id={`cc-${c.key}`} label={t('compose.cc')} value={c.cc} recent={s.recent} onChange={(cc) => patch({ cc })} />}
-        {c.showCc && <RecipientField id={`bcc-${c.key}`} label={t('compose.bcc')} value={c.bcc} recent={s.recent} onChange={(bcc) => patch({ bcc })} />}
+        {c.showCc && <RecipientField id={`cc-${c.key}`} fields={fields.current} label={t('compose.cc')} value={c.cc} recent={s.recent} onChange={(cc) => patch({ cc })} />}
+        {c.showCc && <RecipientField id={`bcc-${c.key}`} fields={fields.current} label={t('compose.bcc')} value={c.bcc} recent={s.recent} onChange={(bcc) => patch({ bcc })} />}
         <div class="field">
           <label for={`subj-${c.key}`}>{t('compose.subject')}</label>
           <input id={`subj-${c.key}`} class="bare" value={c.subject} onInput={(e) => patch({ subject: (e.target as HTMLInputElement).value })} />
@@ -284,7 +291,8 @@ export function Compose({ s, c }: { s: AppState; c: ComposeState }) {
             editor={editor}
             onInsert={(subject) => {
               if (subject && !getState().compose?.subject) patch({ subject });
-              syncHtml(true);
+              takeHtml();
+              scheduleSave();
               setAi(null);
             }}
             onClose={() => setAi(null)}
@@ -431,6 +439,7 @@ function RecipientField({
   label,
   value,
   recent,
+  fields,
   onChange,
   children
 }: {
@@ -438,6 +447,8 @@ function RecipientField({
   label: string;
   value: Address[];
   recent: Address[];
+  /** Where the field leaves the way to confirm what's typed in it, for when the message is sent or closed. */
+  fields: Map<string, () => void>;
   onChange: (v: Address[]) => void;
   children?: ComponentChildren;
 }) {
@@ -455,6 +466,16 @@ function RecipientField({
     setText('');
     setActive(0);
   };
+  const input = useRef<HTMLInputElement>(null);
+  const commitTyped = () => {
+    // Read from the field itself: the last key may not have been drawn yet.
+    const typed = input.current?.value ?? '';
+    if (!typed.trim()) return;
+    input.current!.value = '';
+    commit(typed);
+  };
+  fields.set(id, commitTyped);
+  useEffect(() => () => void fields.delete(id), []);
 
   return (
     <div class="field">
@@ -469,6 +490,7 @@ function RecipientField({
         </span>
       ))}
       <input
+        ref={input}
         id={id}
         class="bare"
         value={text}
@@ -496,7 +518,7 @@ function RecipientField({
             onChange(value.slice(0, -1));
           }
         }}
-        onBlur={() => setTimeout(() => text.trim() && commit(), 120)}
+        onBlur={() => setTimeout(() => fields.get(id)?.(), 120)}
         onPaste={(e) => {
           const v = e.clipboardData?.getData('text') ?? '';
           if (/[,;\n]/.test(v)) {
