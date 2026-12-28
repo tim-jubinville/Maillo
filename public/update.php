@@ -23,6 +23,8 @@ const MAX_LOGO = 1024 * 1024;
 const RELEASE_REPO = 'tim-jubinville/Maillo';
 const CHECK_EVERY = 12 * 3600;
 const CHECK_MIN_GAP = 60;
+// How long after publishing a release its zip may still be on its way.
+const ZIP_WAIT = 30 * 60;
 // Server files shipped in the release; any other .php file in a package is refused.
 // A newer release may add server files: they're accepted when that release's own update.php lists
 // them here (no new risk, since the package's update.php replaces this one anyway).
@@ -287,16 +289,20 @@ function latest_release(string $root, bool $force, string $channel = 'stable'): 
             }
         }
     }
+    // The Release workflow attaches the zip shortly after a release is published. A new release
+    // without one is checked again after CHECK_MIN_GAP, instead of being remembered for CHECK_EVERY.
+    $preparing = $asset === null && time() - (int) strtotime((string) ($r['published_at'] ?? '')) < ZIP_WAIT;
     $page = (string) ($r['html_url'] ?? '');
     $data = [
         'channel' => $channel,
-        'checked' => time(),
+        'checked' => $preparing ? time() - CHECK_EVERY + CHECK_MIN_GAP : time(),
         'latest' => [
             'version' => $version,
             'url' => strpos($page, 'https://github.com/') === 0 ? $page : '',
             'published' => (string) ($r['published_at'] ?? ''),
             'prerelease' => !empty($r['prerelease']),
             'asset' => $asset,
+            'preparing' => $preparing,
         ],
     ];
     @file_put_contents($file, json_encode($data), LOCK_EX);
@@ -356,6 +362,7 @@ if ($action === 'check') {
         'channel' => $cfg['updateChannel'],
         'available' => $latest !== null && $current !== '' && version_compare($latest['version'], $current, '>'),
         'canInstall' => !empty($latest['asset']) && class_exists('ZipArchive') && is_writable($root),
+        'preparing' => !empty($latest['preparing']),
         'checked' => (int) ($rel['checked'] ?? 0),
         'error' => $rel['error'] ?? null,
     ]);

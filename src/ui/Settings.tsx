@@ -19,7 +19,7 @@ import { getPrefs, setNotifyPrefs, setPrefs, TEXT_SCALES, type NotifyPrefs, type
 import { installState, isStandalone, onInstallChange, promptInstall } from '../pwa';
 import type { SettingsSection } from '../route';
 import { api, applyUpdateCheck, loadLabels, setState, signOutClick, toast, type AppState } from '../store';
-import { callUpdater, checkForUpdate, type UpdateCheck, type UpdaterStatus } from '../updates';
+import { callUpdater, checkForUpdate, PREPARING_RECHECK, type UpdateCheck, type UpdaterStatus } from '../updates';
 import { AppIcon, AppName, Logo, Seg, Switch, isSvgUrl } from './common';
 import { Icon, iconUrl } from './Icon';
 import { SignatureEditor } from './SignatureEditor';
@@ -828,6 +828,7 @@ function latestHelp(c: UpdateCheck): string {
   const beta = c.channel === 'beta' ? ' ' + t('upd.betaChannel') : '';
   if (!c.available) return t('upd.upToDate', { v: c.latest }) + beta;
   const v = c.prerelease ? t('upd.prerelease', { v: c.latest }) : c.latest;
+  if (c.preparing) return t('upd.preparing', { v }) + beta;
   return (c.canInstall ? t('upd.available', { v }) : t('upd.availableManual', { v })) + beta;
 }
 
@@ -968,6 +969,13 @@ function Updates() {
       applyUpdateCheck(r);
     });
   };
+
+  // A release that was just published gets its install button as soon as its zip is ready.
+  useEffect(() => {
+    if (!check?.available || !check.preparing || check.checked === -1) return;
+    const timer = setTimeout(() => recheck(false), PREPARING_RECHECK);
+    return () => clearTimeout(timer);
+  }, [check]);
 
   const install = async (force = false, latest = false) => {
     if (!file && !latest) return;

@@ -27,6 +27,8 @@ export interface UpdateCheck {
   published?: string;
   available?: boolean;
   canInstall?: boolean;
+  /** Just published: its zip isn't on GitHub yet, so the server looks again after a minute. */
+  preparing?: boolean;
   checked?: number;
   prerelease?: boolean;
   channel?: 'stable' | 'beta';
@@ -53,6 +55,9 @@ export function callUpdater<T extends { ok: boolean; error?: string | null } = U
     xhr.send(form);
   });
 }
+
+/** How long to wait before asking again about a release whose zip isn't ready (just over the server's own minute). */
+export const PREPARING_RECHECK = 65_000;
 
 /** Asks the server whether a newer release is out (the server caches GitHub's answer for 12 hours). */
 export async function checkForUpdate(force = false): Promise<UpdateCheck> {
