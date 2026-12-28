@@ -1,3 +1,4 @@
+import { memo } from 'preact/compat';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useNarrow, wsMode } from '../mobile';
 import { LargeTitle, openSearch, useLargeTitle } from './LargeTitle';
@@ -5,10 +6,10 @@ import type { ListFilter } from '../model';
 import { t, type StringKey } from '../i18n';
 import { dayGroup, labelColor, labelDisplayName, listDate, SYSTEM_LABELS, type ThreadRow } from '../model';
 import { dismissNudgeUndo, onVisits, rowNudge } from '../catchup';
-import { getPrefs } from '../prefs';
+import { getPrefs, type Prefs } from '../prefs';
 import { dropZone, endDrag, startThreadDrag } from '../dnd';
 import { CATEGORIES, go, listHash, type MailRoute } from '../route';
-import { setState, actions, closeThread, inTrash, loadList, openCompose, setListFilter, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
+import { setState, actions, closeThread, getState, inTrash, loadList, openCompose, setListFilter, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { InboxZero, type EmptyArt } from './InboxZero';
@@ -95,7 +96,7 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
     lastCat.current = catIndex;
   }
   // Reminders dismissed here or on another device.
-  const [, bumpNudges] = useState(0);
+  const [nudges, bumpNudges] = useState(0);
   useEffect(() => onVisits((why) => why !== 'ai' && bumpNudges((n) => n + 1)), []);
   const rowsKey = `${s.list.key}|${s.list.loading && !rows.length ? 'loading' : 'ready'}`;
   const scroller = useRef<HTMLDivElement>(null);
@@ -108,6 +109,8 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
   // What the list shows, in order: the rows, with date headings between them on desktop web.
   const items = withDaySeps(rows);
   const itemIds = items.map((x) => ('sep' in x ? x.sep : x.id));
+  const posOf = new Map(ids.map((id, i) => [id, i + 1]));
+  const today = new Date().toDateString();
   const v = useVirtualRows(itemIds, ROW_ESTIMATE[split ? 'card' : 'line'][compact ? 'compact' : 'normal'], scroller, keep);
   useEffect(() => {
     revealer = (id) => {
@@ -273,9 +276,13 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
                 route={route}
                 compact={compact}
                 split={split}
-                pos={rows.indexOf(x) + 1}
+                pos={posOf.get(x.id)!}
                 size={rows.length}
                 top={v.top(i)}
+                prefs={prefs}
+                nudges={nudges}
+                today={today}
+                floating={wsMode()}
                 measure={v.measure}
                 onDragFrom={(id) => (dragFrom.current = id)}
               />
@@ -411,14 +418,43 @@ interface RowProps {
   pos: number;
   size: number;
   top: number;
+  prefs: Prefs;
+  /** Goes up when a reply reminder is dismissed or brought back. */
+  nudges: number;
+  /** Dates are written differently once the day has changed. */
+  today: string;
+  /** Desktop web: the open conversation floats over the list. */
+  floating: boolean;
   measure: (el: HTMLElement | null) => void;
   onDragFrom: (id: string) => void;
 }
 
-function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom }: RowProps) {
+/** What a row shows of the app's state, besides its own conversation. */
+const ROW_STATE = ['labels', 'notes', 'dragging', 'contactPhotos', 'mePhoto', 'me', 'meName', 'sendAs'] as const;
+const ROW_PROPS = ['r', 'compact', 'split', 'pos', 'size', 'top', 'prefs', 'nudges', 'today', 'floating'] as const;
+
+/**
+ * Whether a row would come out the same. The app draws again on every change (each key typed in a message, each
+ * step down the list), and most of those concern one row or none.
+ */
+function sameRow(a: RowProps, b: RowProps): boolean {
+  const id = b.r.id;
+  return (
+    ROW_PROPS.every((k) => a[k] === b[k]) &&
+    ROW_STATE.every((k) => a.s[k] === b.s[k]) &&
+    a.route.folder === b.route.folder &&
+    a.route.label === b.route.label &&
+    a.s.selected.has(id) === b.s.selected.has(id) &&
+    (a.s.focusId === id) === (b.s.focusId === id) &&
+    (a.s.open?.id === id) === (b.s.open?.id === id)
+  );
+}
+
+// Anything read from `s` or `route` here must be compared in sameRow; what's needed on a click comes from getState().
+const Row = memo(function Row({ s, r, route, compact, split, pos, size, top, floating, measure, onDragFrom }: RowProps) {
   const checked = s.selected.has(r.id);
   // The open conversation stays marked: beside the list, or (desktop web) in the panel floating over it.
-  const open = s.open?.id === r.id && (split || wsMode());
+  const open = s.open?.id === r.id && (split || floating);
   const focus = s.focusId === r.id;
   const labels = s.labels.filter((l) => r.labelIds.includes(l.id) && !SYSTEM_LABELS.has(l.id) && l.id !== route.label && l.type === 'user');
   const sentView = route.folder === 'sent' || route.folder === 'scheduled' || (route.folder === 'drafts' && r.count <= 1);
@@ -445,10 +481,10 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
       draggable
       onDragStart={(e) => {
         onDragFrom(r.id);
-        startThreadDrag(e, checked ? [...s.selected] : [r.id]);
+        startThreadDrag(e, checked ? [...getState().selected] : [r.id]);
       }}
       onDragEnd={endDrag}
-      {...dropZone('label', ([labelId]) => actions.label(checked ? [...s.selected] : [r.id], [labelId], []))}
+      {...dropZone('label', ([labelId]) => actions.label(checked ? [...getState().selected] : [r.id], [labelId], []))}
     >
       {compact ? (
         <input
@@ -574,7 +610,7 @@ function Row({ s, r, route, compact, split, pos, size, top, measure, onDragFrom 
       </span>
     </div>
   );
-}
+}, sameRow);
 
 function bulkItems(s: AppState, route: MailRoute, sel: string[]): BarItem[] {
   const folder = route.folder;
