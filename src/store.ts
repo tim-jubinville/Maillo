@@ -277,6 +277,11 @@ class RowCache extends Map<string, ThreadRow> {
 }
 
 const rowCache = new RowCache();
+/**
+ * Conversations Gmail has described since this page opened. What's only remembered from before may have been
+ * deleted or moved since, on another device, so it's never added to a list on its own.
+ */
+const confirmed = new Set<string>();
 // Demo mode has its own sample data and never touches the device's cache.
 let persist = false;
 /** What each list last showed, by list key, so switching back to it is instant. */
@@ -287,6 +292,7 @@ async function loadRowCache(me: string): Promise<Warm> {
   if (config.demo) return { rows: [], meta: {} };
   persist = false;
   rowCache.forget();
+  confirmed.clear();
   const warm = await openCache(me);
   rowCache.load(warm.rows);
   listSnaps = (warm.meta.lists as Record<string, ListSnap> | undefined) ?? {};
@@ -323,7 +329,7 @@ function warmRows(r: MailRoute, key: string): { rows: ThreadRow[]; snap?: ListSn
   // Known rows further down than what was listed would leave gaps between them: only newer ones join.
   const oldest = kept?.snap.next ? Math.min(...base.map((x) => x.date.getTime())) : 0;
   const have = new Set(base.map((x) => x.id));
-  const more = r.smart || state.listFilter !== 'all' ? [] : [...rowCache.values()].filter((x) => !have.has(x.id) && x.date.getTime() >= oldest && inList(r, x, tabs) === true);
+  const more = r.smart || state.listFilter !== 'all' ? [] : [...rowCache.values()].filter((x) => !have.has(x.id) && confirmed.has(x.id) && x.date.getTime() >= oldest && inList(r, x, tabs) === true);
   const rows = [...base, ...more].sort(byNewest).slice(0, Math.max(base.length, getPrefs().pageSize));
   return rows.length || kept ? { rows, snap: kept?.snap } : undefined;
 }
@@ -339,6 +345,7 @@ function snapRows(key: string): { rows: ThreadRow[]; snap: ListSnap } | undefine
 export async function clearRowCache() {
   persist = false;
   rowCache.forget();
+  confirmed.clear();
   listSnaps = {};
   localStorage.removeItem(LEGACY_ROW_CACHE);
   if (!config.demo) await clearCache();
@@ -372,10 +379,14 @@ async function fetchRows(
   const keep = (th: GThread | undefined) => {
     if (!th) return;
     const row = toRow(th, readAt);
+    confirmed.add(row.id);
     // Re-insert so the most recently seen rows are the last to be evicted.
     rowCache.delete(row.id);
     rowCache.set(row.id, row);
   };
+  // Same history id as the kept copy: nothing about it changed.
+  const old = new Set(stale);
+  for (const x of list) if (!old.has(x)) confirmed.add(x.id);
   if (stale.length) {
     const ths = await api.getThreads(
       stale.map((x) => x.id),
@@ -892,6 +903,8 @@ function relistSoon(ms: number) {
 async function showChanges(what: Set<string> | 'all'): Promise<boolean> {
   if (what !== 'all' && !what.size) return true;
   if (what === 'all' || what.size > FEW) {
+    // Any of them may have changed.
+    confirmed.clear();
     loadPiles();
     loadLabels();
     return loadList(false, true);
@@ -915,6 +928,7 @@ async function showChanges(what: Set<string> | 'all'): Promise<boolean> {
     const row = toRow(th, readAt);
     row.labelIds.forEach((l) => touched.add(l));
     if (!before) unsure = true;
+    confirmed.add(row.id);
     rowCache.delete(row.id);
     rowCache.set(row.id, row);
     rows.set(row.id, row);
@@ -1086,6 +1100,13 @@ export async function loadList(reset = false, silent = false, urgent = !silent):
     if (!res.threads?.length && !page && tabs && r.q === undefined && !r.label && !r.smart && (r.folder ?? 'inbox') === 'inbox' && r.category === 'primary')
       res = await api.listThreads({ q: `in:inbox category:primary${state.listFilter === 'all' ? '' : ` is:${state.listFilter}`}`, maxResults: getPrefs().pageSize }, { priority: urgent });
     const ids = res.threads ?? [];
+    if (page === 0 && mine === listSeq && state.list.key === key && !pending.since(mark)) {
+      // Kept from last time and not listed any more: deleted or moved elsewhere meanwhile. It goes now, without
+      // waiting for the headers of the others.
+      const listed = new Set(ids.map((x) => x.id));
+      const still = state.list.rows.filter((x) => listed.has(x.id) || confirmed.has(x.id));
+      if (still.length < state.list.rows.length) setState({ list: { ...state.list, rows: still, loading: state.list.loading || !still.length } });
+    }
     // A list being waited on shows what's known right away, then fills in as each batch of headers arrives.
     // (A quiet refresh swaps the whole list once, so rows don't jump around under the pointer.)
     const showPart = (all: ThreadRow[]) => {
@@ -1110,6 +1131,14 @@ export async function loadList(reset = false, silent = false, urgent = !silent):
       return loadList(false, false);
     }
     const visible = new Set(rows.map((x) => x.id));
+    if (page === 0 && state.listFilter === 'all') {
+      // Remembered as being here, yet not listed: no longer to be trusted until Gmail describes it again.
+      const last = res.nextPageToken && rows.length ? rows[rows.length - 1].date.getTime() : 0;
+      for (const id of confirmed) {
+        const x = rowCache.get(id);
+        if (x && !visible.has(id) && x.date.getTime() >= last && inList(r, x, tabs)) confirmed.delete(id);
+      }
+    }
     const selected = new Set([...state.selected].filter((id) => visible.has(id)));
     const recent = collectRecent(rows);
     setState({ list: { key, rows, loading: false, page, tokens, next: res.nextPageToken, estimate: res.resultSizeEstimate }, selected, recent });

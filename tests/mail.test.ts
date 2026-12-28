@@ -103,6 +103,51 @@ describe('lists', () => {
   });
 });
 
+describe('mail deleted elsewhere', () => {
+  it('is not brought back from what this device remembers when the page opens', async () => {
+    const g = mailbox();
+    const first = await start(g);
+    // Gone from the list before its own change was read: this device still remembers it as in the Inbox.
+    g.relabel('a', ['TRASH'], ['INBOX']);
+    await first.loadList(false, true);
+    expect(ids(first)).toEqual(['b', 'c']);
+    await sleep(1400);
+    const release = g.hold(isList);
+    const s = await start(g, { keep: true, boot: false });
+    s.boot();
+    await until(() => ids(s).length > 0);
+    expect(ids(s)).toEqual(['b', 'c']);
+    release();
+  });
+
+  it('nor in a label opened for the first time', async () => {
+    const g = mailbox();
+    await start(g);
+    await sleep(1400);
+    g.relabel('c', ['TRASH'], ['INBOX', 'L1']);
+    const s = await start(g, { keep: true });
+    const release = g.hold(isList);
+    location.hash = '#/label/L1';
+    await until(() => s.getState().list.key.includes('L1'));
+    expect(ids(s)).toEqual([]);
+    release();
+  });
+
+  it('while Maillo was closed goes as soon as Gmail lists the Inbox, before the rest is read', async () => {
+    const g = mailbox();
+    await start(g);
+    await sleep(1400);
+    g.relabel('a', ['TRASH'], ['INBOX']);
+    g.relabel('b', ['UNREAD'], []);
+    const release = g.hold((c) => c.path.includes('/batch/') || c.path === '/threads/b');
+    const s = await start(g, { keep: true, boot: false });
+    s.boot();
+    await until(() => ids(s).length === 2, 2000);
+    expect(ids(s)).toEqual(['b', 'c']);
+    release();
+  });
+});
+
 describe('signing in and out of range', () => {
   it('the kept inbox shows when Google cannot be reached at start, and catches up later', async () => {
     const g = mailbox();
