@@ -1258,6 +1258,8 @@ textarea.diag-text { width: min(560px, 62vw); height: auto; padding: 10px 12px; 
   background: linear-gradient(90deg, transparent, var(--row-bg, var(--surface-2)) 28px);
   opacity: 0; pointer-events: none; transition: opacity 0.12s;
 }
+/* A row with a reminder: its actions stop short of the reminder and its ✕ (placeActs in ThreadList.tsx). In narrow windows they sit on different lines. */
+@media (min-width: 701px) { :root .row.line.nudged .row-acts { right: var(--acts-right, 10px); } }
 .row:hover { --row-bg: var(--surface-2); }
 .row.sel { --row-bg: color-mix(in srgb, var(--accent-tint) 55%, var(--surface)); }
 .row.chk { --row-bg: var(--row-chk); }
