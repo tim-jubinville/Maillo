@@ -14,6 +14,9 @@ export interface Change {
 /** A finished change matters only to requests that were already under way: none of those last longer than this. */
 const KEEP = 3 * 60_000;
 
+/** For a few seconds after confirming a change, Gmail can still answer with how things were before it. */
+export const SETTLE = 12_000;
+
 export class Pending {
   private changes = new Map<string, Change[]>();
   private queues = new Map<string, Promise<unknown>>();
@@ -63,7 +66,7 @@ export class Pending {
   apply(id: string, labelIds: string[], readAt: number): string[] {
     let out = labelIds;
     for (const c of this.changes.get(id) ?? []) {
-      if (c.done && c.done < readAt) continue;
+      if (c.done && c.done + SETTLE < readAt) continue;
       out = [...new Set([...out.filter((l) => !c.remove.includes(l)), ...c.add])];
     }
     return out;

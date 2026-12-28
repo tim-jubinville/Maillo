@@ -69,9 +69,12 @@ function isRateLimit(status: number, reason?: string): boolean {
 
 export class RateLimited extends ApiError {}
 
-// Gmail charges "quota units" per call (threads.get 10, threads.list 10, history 2…) with a per-user cap of 15,000 a minute.
+// Gmail charges "quota units" per call, with a per-user cap of 6,000 a minute shared by all of a person's devices
+// (developers.google.com/workspace/gmail/api/reference/quota, as of May 2026; it was 15,000, and calls cost less).
 // Spending is tracked here so bursts slow down instead of failing.
-const UNIT_BUDGET = 11_000;
+const UNIT_BUDGET = 5_000;
+/** When Google last said the quota was used up (another device or tab may be spending it too). */
+let limitedAt = 0;
 const spent: { at: number; units: number }[] = [];
 let inFlight = 0;
 const waiting: (() => void)[] = [];
@@ -79,15 +82,20 @@ const waiting: (() => void)[] = [];
 const urgent: (() => void)[] = [];
 const MAX_IN_FLIGHT = 8;
 
-function unitsFor(url: string, method: string): number {
+function unitsFor(url: string, method: string, format?: unknown): number {
   if (!url.startsWith(GMAIL)) return 0;
-  const path = url.slice(GMAIL.length);
+  const path = url.slice(GMAIL.length).split('?')[0];
+  // The whole message (Gmail's default) costs three times its headers.
+  const full = format !== 'metadata' && format !== 'minimal';
   if (path.startsWith('/history')) return 2;
-  if (/^\/labels\/[^/]+$/.test(path) && method === 'GET') return 1;
-  if (path.startsWith('/labels') || path.startsWith('/settings') || path === '/profile') return 1;
-  if (/\/(send)$/.test(path)) return 100;
-  if (/\/attachments\//.test(path)) return 5;
-  if (/^\/messages(\/[^/?]+)?(\?|$)/.test(path) && method === 'GET') return 5;
+  if (path.startsWith('/labels') || path.startsWith('/settings') || path === '/profile') return method === 'GET' ? 1 : 5;
+  if (/\/send$/.test(path)) return 100;
+  if (/\/attachments\//.test(path)) return 20;
+  if (/^\/threads\/[^/]+$/.test(path)) return full ? 120 : 40;
+  if (/^\/threads\/[^/]+\/(trash|untrash)$/.test(path)) return 20;
+  if (/^\/(messages|drafts)\/[^/]+$/.test(path) && method === 'GET') return full ? 60 : 20;
+  if (/^\/drafts\/[^/]+$/.test(path) && method === 'PUT') return 15;
+  if (/^\/(messages|drafts)$/.test(path) && method === 'GET') return 5;
   return 10;
 }
 
@@ -97,6 +105,12 @@ async function budget(units: number) {
     const now = Date.now();
     while (spent.length && now - spent[0].at > 60_000) spent.shift();
     const used = spent.reduce((n, x) => n + x.units, 0);
+    // Told to slow down: what nobody is waiting for stands aside a little.
+    const rest = units >= 10 ? limitedAt + 15_000 - now : 0;
+    if (rest > 0) {
+      await pause(Math.min(rest, 5_000));
+      continue;
+    }
     if (used + units <= UNIT_BUDGET || !spent.length) break;
     await new Promise((r) => setTimeout(r, Math.min(5_000, 60_000 - (now - spent[0].at) + 50)));
   }
@@ -106,6 +120,7 @@ async function budget(units: number) {
 /** Share of the per-minute quota budget still free (0 to 1), so optional work like prefetching can hold back. */
 export function quotaHeadroom(): number {
   const now = Date.now();
+  if (now - limitedAt < 60_000) return 0;
   const used = spent.filter((x) => now - x.at <= 60_000).reduce((n, x) => n + x.units, 0);
   return Math.max(0, 1 - used / UNIT_BUDGET);
 }
@@ -126,7 +141,7 @@ async function slot<T>(run: () => Promise<T>, priority = false): Promise<T> {
 function retryDelay(res: Response, attempt: number): number {
   const after = Number(res.headers.get('Retry-After'));
   if (after > 0) return Math.min(after, 30) * 1000;
-  return 800 * 2 ** attempt + Math.random() * 400;
+  return Math.min(15_000, 800 * 2 ** attempt) + Math.random() * 400;
 }
 
 /** Whether doing a request twice leaves the same result as doing it once. */
@@ -135,7 +150,7 @@ function repeatable(url: string, method = 'GET'): boolean {
   return url === BATCH || /\/(modify|trash|untrash)$/.test(url);
 }
 
-type Init = Omit<RequestInit, 'priority'> & { query?: Query; units?: number; urgent?: boolean; timeout?: number; raw?: boolean; /** How many times to go again after a server error (4 unless said). */ retries?: number };
+type Init = Omit<RequestInit, 'priority'> & { query?: Query; units?: number; urgent?: boolean; timeout?: number; raw?: boolean; /** How many times to go again after a server error (4 unless said). */ retries?: number; /** How many times to go again when Google says to slow down (4 unless said). */ patience?: number };
 
 /**
  * How long Google may take to start answering before a request counts as stalled. The first try gives up sooner:
@@ -156,7 +171,7 @@ const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** One try: the answer and its body, or a NetworkError. */
 async function attemptOnce(url: string, init: Init, token: string, again: boolean): Promise<{ res: Response; text: string }> {
-  const { urgent: priority, timeout: _t, query, units: _u, raw: _r, retries: _n, ...fetchInit } = init;
+  const { urgent: priority, timeout: _t, query, units: _u, raw: _r, retries: _n, patience: _p, ...fetchInit } = init;
   return slot(async () => {
     // Safari sometimes leaves a request pending forever (a stale connection after sleep or a network change), and
     // one that never ends would hold its slot, and whatever waits on it, forever. So everything has a deadline,
@@ -188,7 +203,7 @@ async function attemptOnce(url: string, init: Init, token: string, again: boolea
 
 async function request<T>(url: string, init: Init = {}): Promise<T> {
   const method = init.method ?? 'GET';
-  const units = init.units ?? unitsFor(url, method);
+  const units = init.units ?? unitsFor(url, method, init.query?.format);
   let renewed = false;
   let drops = 0;
   let charged = false;
@@ -236,9 +251,10 @@ async function request<T>(url: string, init: Init = {}): Promise<T> {
       /* not JSON */
     }
     const limited = isRateLimit(res.status, reason || msg);
+    if (limited) limitedAt = Date.now();
     // A server error can come after Google already did the work: retrying a send, or creating a draft or
     // label, could do it twice. Those are retried only when rate-limited (refused before anything happened).
-    if ((limited || (res.status >= 500 && repeatable(url, method))) && attempt < (limited ? 4 : init.retries ?? 4)) {
+    if ((limited || (res.status >= 500 && repeatable(url, method))) && attempt < (limited ? init.patience ?? 4 : init.retries ?? 4)) {
       await pause(retryDelay(res, attempt++));
       continue;
     }
@@ -258,13 +274,13 @@ interface BatchOpts<T> {
   onChunk?: (got: T[]) => void;
 }
 
-/** One batch call; returns the indexes whose part failed (to try again). */
-async function batchOnce<T>(paths: string[], idx: number[], out: (T | undefined)[], priority?: boolean): Promise<number[]> {
+/** One batch call; returns the indexes whose part failed (to try again), and whether that was for going too fast. */
+async function batchOnce<T>(paths: string[], idx: number[], out: (T | undefined)[], priority?: boolean): Promise<{ failed: number[]; limited: boolean }> {
   const boundary = 'batch_maillo_' + Math.random().toString(36).slice(2);
   const body =
     idx.map((i) => `--${boundary}\r\nContent-Type: application/http\r\nContent-ID: <p${i}>\r\n\r\nGET /gmail/v1/users/me${paths[i]}\r\n`).join('\r\n') +
     `\r\n--${boundary}--`;
-  const units = idx.reduce((n, i) => n + unitsFor(GMAIL + paths[i].split('?')[0], 'GET'), 0);
+  const units = idx.reduce((n, i) => n + unitsFor(GMAIL + paths[i], 'GET', new URLSearchParams(paths[i].split('?')[1]).get('format')), 0);
   let raw = '';
   try {
     raw = await request<string>(BATCH, {
@@ -279,23 +295,30 @@ async function batchOnce<T>(paths: string[], idx: number[], out: (T | undefined)
   } catch (e) {
     // No connection, or told to slow down: asking for each part on its own would only make it worse.
     if (e instanceof AuthRequired || e instanceof NetworkError || e instanceof RateLimited) throw e;
-    return idx;
+    return { failed: idx, limited: false };
   }
   const parsed = parseBatch(typeof raw === 'string' ? raw : '');
   const failed: number[] = [];
+  let limited = false;
   for (const i of idx) {
     const part = parsed.get(`p${i}`);
     if (part && part.status >= 200 && part.status < 300) out[i] = part.body as T;
     else if (part && part.status === 404) out[i] = undefined;
-    else failed.push(i);
+    else {
+      failed.push(i);
+      if (part && isRateLimit(part.status, JSON.stringify(part.body))) limited = true;
+    }
   }
-  return failed;
+  return { failed, limited };
 }
+
+/** Pauses before asking again for the parts of a batch Google refused for going too fast. */
+const BATCH_WAITS = [500, 2_000, 5_000, 10_000, 15_000, 20_000];
 
 /**
  * Sends several Gmail GET requests in a few HTTP calls (Google's batch endpoint). Quota is the same,
- * but it's far faster than dozens of separate requests. Parts that fail go again in one more batch,
- * then one by one.
+ * but it's far faster than dozens of separate requests. Parts refused for going too fast go again together,
+ * after longer and longer pauses; other failures go once more together, then one by one.
  */
 async function batchGet<T>(paths: string[], opts: BatchOpts<T> = {}): Promise<(T | undefined)[]> {
   const out: (T | undefined)[] = new Array(paths.length);
@@ -306,14 +329,19 @@ async function batchGet<T>(paths: string[], opts: BatchOpts<T> = {}): Promise<(T
     if (got.length) opts.onChunk?.(got);
   };
   await pool(chunks, BATCH_PARALLEL, async (idx) => {
-    let failed = idx.length === 1 ? idx : await batchOnce<T>(paths, idx, out, opts.priority);
-    report(idx.filter((i) => !failed.includes(i)));
-    if (failed.length > 1) {
-      // Usually "too many concurrent requests": a short pause, then once more together.
-      await new Promise((r) => setTimeout(r, 400 + Math.random() * 400));
-      const again = await batchOnce<T>(paths, failed, out, opts.priority);
-      report(failed.filter((i) => !again.includes(i)));
-      failed = again;
+    let failed = idx;
+    for (let round = 0; failed.length > 1 || (failed.length && round); round++) {
+      const asked = failed;
+      const r = await batchOnce<T>(paths, asked, out, opts.priority);
+      failed = r.failed;
+      report(asked.filter((i) => !failed.includes(i)));
+      if (!failed.length) return;
+      if (r.limited) {
+        // "Too many concurrent requests" passes in a moment; a used-up quota takes up to a minute.
+        if (round) limitedAt = Date.now();
+        if (round >= BATCH_WAITS.length) throw new RateLimited(429, 'rateLimitExceeded');
+      } else if (round) break;
+      await pause(BATCH_WAITS[round] + Math.random() * 400);
     }
     await pool(failed, 3, async (i) => {
       try {
@@ -370,6 +398,10 @@ function upload<T>(method: 'POST' | 'PUT', path: string, meta: unknown, raw: str
 const get = <T>(path: string, query?: Query) => request<T>(GMAIL + path, { query });
 const post = <T>(path: string, body?: unknown) =>
   request<T>(GMAIL + path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) });
+
+/** A change someone made to a conversation: ahead of any reading, and patient (over a minute) when Google is at its limit. */
+const change = (id: string, what: 'modify' | 'trash' | 'untrash', body?: unknown) =>
+  request<unknown>(`${GMAIL}/threads/${encodeURIComponent(id)}/${what}`, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body), urgent: true, patience: 10 });
 
 // Google Calendar's event colours as its interface shows them (the API's own colour list is an older, paler palette).
 const EVENT_COLORS: Record<string, string> = {
@@ -634,13 +666,13 @@ export const gmailBackend: MailBackend = {
     }
   },
   modifyThread: async (id, add, remove) => {
-    await post(`/threads/${encodeURIComponent(id)}/modify`, { addLabelIds: add, removeLabelIds: remove });
+    await change(id, 'modify', { addLabelIds: add, removeLabelIds: remove });
   },
   trashThread: async (id) => {
-    await post(`/threads/${encodeURIComponent(id)}/trash`);
+    await change(id, 'trash');
   },
   untrashThread: async (id) => {
-    await post(`/threads/${encodeURIComponent(id)}/untrash`);
+    await change(id, 'untrash');
   },
   // Big files on a slow connection take a while: a longer limit than other reads.
   getAttachment: async (mid, aid) =>

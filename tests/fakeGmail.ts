@@ -45,6 +45,10 @@ export class FakeGmail {
   /** Tokens Google accepts; session.php hands out the last one. */
   tokens = ['t1'];
   session = true;
+  /** Units one account may spend per `quotaWindow`, as Google counts them (developers.google.com, Gmail API quota). */
+  quota = Infinity;
+  quotaWindow = 60_000;
+  spent: { at: number; units: number }[] = [];
   now = Date.parse('2026-12-28T12:00:00Z');
   private seq = 100;
   private holds: { match: Match; gate: Promise<void> }[] = [];
@@ -151,6 +155,24 @@ export class FakeGmail {
     return answer!;
   };
 
+  /** What Google charges for a call. */
+  private price(c: Call): number {
+    const full = ['full', 'raw', null].includes(c.query.get('format'));
+    if (/^\/threads\/[^/]+$/.test(c.path)) return full ? 120 : 40;
+    if (/^\/threads\/[^/]+\/(trash|untrash)$/.test(c.path)) return 20;
+    if (/^\/(messages|drafts)\/send$/.test(c.path)) return 100;
+    if (/^\/(messages|drafts)\/[^/]+$/.test(c.path) && c.method === 'GET') return full ? 60 : 20;
+    if (c.path === '/history') return 2;
+    if (/^\/(labels|profile|settings)/.test(c.path)) return 1;
+    return 10;
+  }
+
+  /** Units spent within the window. */
+  get used() {
+    const from = Date.now() - this.quotaWindow;
+    return this.spent.filter((x) => x.at > from).reduce((n, x) => n + x.units, 0);
+  }
+
   private json(status: number, data: unknown) {
     return new Response(status === 204 ? null : JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
   }
@@ -181,6 +203,9 @@ export class FakeGmail {
     const missing = { status: 404, data: { error: { message: 'Requested entity was not found.' } } };
     const top = () => String(this.seq);
     let m: RegExpExecArray | null;
+    const units = this.price(c);
+    if (this.used + units > this.quota) return { status: 403, data: { error: { message: 'Quota exceeded', errors: [{ reason: 'rateLimitExceeded' }] } } };
+    this.spent.push({ at: Date.now(), units });
     if (c.path === '/profile') return ok({ emailAddress: ME, historyId: top() });
     if (c.path === '/labels' && c.method === 'GET') return ok({ labels: this.labels });
     if ((m = /^\/labels\/(.+)$/.exec(c.path))) {
