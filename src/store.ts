@@ -28,7 +28,7 @@ import { startStickies } from './stickies';
 import { startSnippets } from './snippets';
 import { startSync } from './sync';
 import { clearCache, deviceCacheOn, getThread as cachedThread, openCache, putThread, saveMeta, saveRows, type ListSnap, type Warm } from './cache';
-import { checkForUpdate } from './updates';
+import { checkForUpdate, PREPARING_RECHECK } from './updates';
 import { CATEGORIES, go, listHash, parseHash, threadHash, type Category, type MailRoute, type Route } from './route';
 
 /** Demo mode's sample mailbox, loaded only in demo mode: every call waits for it the first time. */
@@ -2568,6 +2568,7 @@ export function expandQuickReply(msg: ParsedMessage, text: string): void {
 }
 
 let updateTimer: ReturnType<typeof setInterval> | undefined;
+let preparingTimer: ReturnType<typeof setTimeout> | undefined;
 
 /** Checks for a newer release shortly after start, then every 6 hours while Maillo stays open. */
 function watchForUpdates() {
@@ -2578,6 +2579,10 @@ function watchForUpdates() {
 }
 
 export function applyUpdateCheck(r: Awaited<ReturnType<typeof checkForUpdate>>) {
+  clearTimeout(preparingTimer);
   if (!r.ok) return;
-  setState({ update: r.available && r.latest ? { version: r.latest, url: r.url ?? '', canInstall: !!r.canInstall } : undefined });
+  // Announced once its zip is there to install.
+  const preparing = !!r.available && !!r.preparing;
+  if (preparing) preparingTimer = setTimeout(() => checkForUpdate().then(applyUpdateCheck), PREPARING_RECHECK);
+  setState({ update: r.available && r.latest && !preparing ? { version: r.latest, url: r.url ?? '', canInstall: !!r.canInstall } : undefined });
 }
