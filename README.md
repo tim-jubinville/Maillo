@@ -138,6 +138,7 @@ Requires Node.js 20 or later.
 npm install
 npm run dev        # local server at http://localhost:5173
 npm run build      # production files in dist/
+npm test           # the mail and sending code, run against a fake Gmail
 npm run package    # dist/ plus docs zipped into release/
 ```
 

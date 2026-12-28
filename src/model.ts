@@ -84,13 +84,46 @@ function inSmartView(v: SmartView, row: ThreadRow): boolean {
 }
 
 /**
- * Whether a listed conversation still belongs in the list being shown. Gmail's search can be out of step with
- * the labels themselves, so the Inbox keeps only conversations that really carry INBOX.
+ * Whether a conversation is in a list, going by its labels alone. Undefined when only Gmail can say (searches,
+ * snoozed and scheduled mail).
  */
-export function belongsInList(r: MailRoute, row: ThreadRow): boolean {
+export function inList(r: MailRoute, row: ThreadRow, tabs: boolean): boolean | undefined {
   if (r.smart) return inSmartView(r.smart, row);
-  if (r.q !== undefined || r.label || (r.folder ?? 'inbox') !== 'inbox') return true;
-  return row.labelIds.includes('INBOX');
+  if (r.q !== undefined) return undefined;
+  const has = (l: string) => row.labelIds.includes(l);
+  const f = r.label ? undefined : r.folder ?? 'inbox';
+  if (f === 'trash') return has('TRASH');
+  if (f === 'spam') return has('SPAM') && !has('TRASH');
+  if (has('TRASH') || (has('SPAM') && !has('INBOX'))) return false;
+  if (r.label) return has(r.label);
+  switch (f) {
+    case 'inbox':
+      return has('INBOX') && (!tabs || has(CATEGORY_LABEL[r.category]));
+    case 'starred':
+      return has('STARRED');
+    case 'important':
+      return has('IMPORTANT');
+    case 'sent':
+      return has('SENT');
+    case 'drafts':
+      return has('DRAFT');
+    case 'all':
+      return true;
+  }
+  return undefined;
+}
+
+/**
+ * Whether a listed conversation still belongs in the list being shown. Gmail's lists can be out of step with
+ * the labels themselves, so one that has clearly left (archived, moved, deleted) is taken out. Where labels
+ * don't settle it, the list is right: Trash also lists conversations with only some messages in it, a search
+ * can ask for the trash, and mail Gmail never sorted is in Primary without its label.
+ */
+export function belongsInList(r: MailRoute, row: ThreadRow, tabs = false): boolean {
+  if (r.folder === 'trash' && !r.label && !r.smart) return true;
+  if (r.q !== undefined) return /\b(in:(trash|spam|anywhere)|(is|label):(trash|spam))\b/i.test(r.q) || !(row.labelIds.includes('TRASH') || row.labelIds.includes('SPAM'));
+  const sorted = row.labelIds.some((l) => l.startsWith('CATEGORY_'));
+  return inList(r, row, tabs && (sorted || r.category !== 'primary')) !== false;
 }
 
 /** The iOS app's list filter (the list's native bar): every conversation, or only the unread or starred ones. */
