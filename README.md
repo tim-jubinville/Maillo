@@ -178,6 +178,7 @@ src/store.ts          app state and actions
 src/reading.ts        Reading: the senders (Gmail filters adding the Reading label) and the feed's pages
 src/catchup.ts        Last visit (synced), Catch me up and its per-conversation cache, pinned codes, reply reminders
 src/attachments.ts    Attachments page: Gmail query for the filters, files of each message, image previews
+src/remoteImages.ts   email images asked for over https (http ones fail in the iOS and Mac apps)
 src/ui/               interface components
 src/i18n.ts           English and French strings
 ```
