@@ -9,13 +9,20 @@ import { pool } from '../gmail/api';
 import { bindSwipe } from '../mobile';
 import { Icon } from './Icon';
 import { textScale } from '../theme';
+import { secureImages } from '../remoteImages';
 
-DOMPurify.addHook('afterSanitizeAttributes', (node) => {
+const safeLinks = (node: Element) => {
   if (node.tagName === 'A') {
     node.setAttribute('target', '_blank');
     node.setAttribute('rel', 'noopener noreferrer');
   }
-});
+};
+DOMPurify.addHook('afterSanitizeAttributes', safeLinks);
+
+/** Its own sanitizer, so mail being written isn't touched by secureImages. */
+const mailPurify = DOMPurify(window);
+mailPurify.addHook('afterSanitizeAttributes', safeLinks);
+mailPurify.addHook('afterSanitizeAttributes', secureImages);
 
 /** Inline (cid:) images already fetched, as data URLs, by message and content id. */
 const inlineImages = new Map<string, string>();
@@ -166,7 +173,7 @@ function MessageFrame({ m, showQuotedDefault, prefs, dark }: { m: ParsedMessage;
 
   const doc = useMemo(() => {
     let html = source.replace(/(["'(])cid:([^"')\s]+)/gi, (all, q: string, id: string) => (cids[id] ? `${q}${cids[id]}` : all));
-    html = DOMPurify.sanitize(html, {
+    html = mailPurify.sanitize(html, {
       WHOLE_DOCUMENT: true,
       FORCE_BODY: true,
       ADD_TAGS: ['style'],
