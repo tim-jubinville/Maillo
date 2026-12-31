@@ -136,6 +136,8 @@ export interface ListSnap {
   ids: string[];
   next?: string;
   estimate?: number;
+  /** Listed by Gmail but not read yet when this was kept. */
+  rest?: number;
 }
 
 export interface Warm {

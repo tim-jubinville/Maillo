@@ -9,7 +9,7 @@ import { dismissNudgeUndo, onVisits, rowNudge } from '../catchup';
 import { getPrefs, type Prefs } from '../prefs';
 import { dropZone, endDrag, startThreadDrag } from '../dnd';
 import { CATEGORIES, go, listHash, type MailRoute } from '../route';
-import { setState, actions, closeThread, getState, inTrash, loadList, openCompose, setListFilter, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
+import { setState, actions, closeThread, fillList, getState, inTrash, loadList, openCompose, setListFilter, pileOf, PILES, nextPage, openRow, prevPage, refresh, selectAll, clickSelect, type AppState } from '../store';
 import { Avatar, Ribbon } from './common';
 import { BarButtons, fitItems, MoreMenu, useWidth, type BarItem } from './BarItems';
 import { InboxZero, type EmptyArt } from './InboxZero';
@@ -124,6 +124,12 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
     };
   });
 
+  // Scrolled down to where the list isn't read yet.
+  const more = !!s.list.rest && v.last >= items.length - 2;
+  useEffect(() => {
+    if (more) fillList();
+  }, [more, rows.length, s.list.rest, s.list.key, s.list.loading]);
+
   const extras = (
     <>
       {showTabs && (
@@ -201,7 +207,7 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
       : null,
     'spread'
   );
-  const range = rows.length ? t('list.range', { from: start + 1, to: start + rows.length }) : '';
+  const range = rows.length ? t('list.range', { from: start + 1, to: start + rows.length + (s.list.rest ?? 0) }) : '';
 
   return (
     <section inert={under} aria-hidden={under} class={`listcol ${under ? 'under' : ''} ${split ? 'split' : 'full'} ${s.selected.size ? 'selecting' : ''}`} aria-label={t('list.label')}>
@@ -290,6 +296,7 @@ export function ThreadList({ s, route, split, under }: { s: AppState; route: Mai
             })}
           </div>
         )}
+        {rows.length > 0 && !!s.list.rest && Array.from({ length: Math.min(3, s.list.rest) }, () => <div class="skeleton" />)}
       </div>
       {wsMode() && <KeyHints />}
     </section>

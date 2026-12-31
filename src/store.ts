@@ -95,6 +95,8 @@ export interface ListState {
   tokens: (string | undefined)[];
   next?: string;
   estimate?: number;
+  /** How many more Gmail lists on this page, not read yet: they're read when scrolled to, or when things are quiet. */
+  rest?: number;
 }
 
 export interface OpenThread {
@@ -228,7 +230,7 @@ export function useApp(): AppState {
 }
 
 const LEGACY_ROW_CACHE = 'maillo.rows';
-const ROW_CACHE_MAX = 2500;
+const ROW_CACHE_MAX = 6000;
 
 /** Conversation headers in memory, written through to this device's cache (IndexedDB) a moment after each change. */
 class RowCache extends Map<string, ThreadRow> {
@@ -272,7 +274,7 @@ class RowCache extends Map<string, ThreadRow> {
       else remove.push(id);
     }
     this.dirty.clear();
-    saveRows(put, remove);
+    return saveRows(put, remove);
   }
 }
 
@@ -282,12 +284,31 @@ const rowCache = new RowCache();
  * deleted or moved since, on another device, so it's never added to a list on its own.
  */
 const confirmed = new Set<string>();
+/**
+ * Goes up whenever Maillo loses track of what changed in Gmail (away for more than a week, say). Rows read since then
+ * (row.epoch) are still right, because every change after them was followed; older ones have to be read again.
+ */
+let epoch = 1;
+
+/** Marks a kept row as out of date, for this visit and the next. */
+function outdate(id: string) {
+  confirmed.delete(id);
+  const row = rowCache.get(id);
+  if (row?.epoch) rowCache.set(id, { ...row, epoch: undefined });
+}
+
+/** Lost track: nothing kept can be trusted without asking. */
+function newEpoch() {
+  confirmed.clear();
+  filled = {};
+  epoch++;
+  if (persist) saveMeta('epoch', epoch);
+}
 // Demo mode has its own sample data and never touches the device's cache.
 let persist = false;
 /** What each list last showed, by list key, so switching back to it is instant. */
 let listSnaps: Record<string, ListSnap> = {};
 
-/** Opens this device's cache for an account: headers, lists, labels, counts and piles from last time. */
 /** Changes Gmail hasn't confirmed, kept on this device: closing or reloading the page must not lose one. */
 interface Unsent {
   id: string;
@@ -316,6 +337,7 @@ async function sendLeftOver() {
   }
 }
 
+/** Opens this device's cache for an account: headers, lists, labels, counts and piles from last time. */
 async function loadRowCache(me: string): Promise<Warm> {
   if (config.demo) return { rows: [], meta: {} };
   persist = false;
@@ -323,14 +345,22 @@ async function loadRowCache(me: string): Promise<Warm> {
   confirmed.clear();
   const warm = await openCache(me);
   rowCache.load(warm.rows);
+  epoch = Number(warm.meta.epoch) || 1;
+  keptHistory = warm.meta.history as string | undefined;
+  filled = (warm.meta.filled as Record<string, number> | undefined) ?? {};
   // A day later, whatever it was has been dealt with some other way.
-  leftOver = ((warm.meta.outbox as Unsent[] | undefined) ?? []).filter((x) => Date.now() - x.at < 24 * 3600_000);
+  const unsent = (warm.meta.outbox as Unsent[] | undefined) ?? [];
+  leftOver = unsent.filter((x) => Date.now() - x.at < 24 * 3600_000);
   for (const x of leftOver) {
     const row = rowCache.get(x.id);
     if (row) rowCache.load([x.ops.map(opLabels).reduce((r, l) => ({ ...withLabels(r, l.add, l.remove), historyId: undefined }), row)]);
   }
   listSnaps = (warm.meta.lists as Record<string, ListSnap> | undefined) ?? {};
   persist = true;
+  clearTimeout(keepTimer);
+  keepTimer = keptId = undefined;
+  // Its row shows a change that never got through.
+  for (const x of unsent) if (!leftOver.includes(x)) outdate(x.id);
   // Headers kept in local storage before 0.6.10 move over once.
   try {
     const old = JSON.parse(localStorage.getItem(LEGACY_ROW_CACHE) || 'null') as { me: string; rows: ThreadRow[] } | null;
@@ -361,7 +391,7 @@ function warmRows(r: MailRoute, key: string): { rows: ThreadRow[]; snap?: ListSn
   const kept = snapRows(key);
   const base = (kept?.rows ?? []).filter((x) => belongsInList(r, x, tabs));
   // Known rows further down than what was listed would leave gaps between them: only newer ones join.
-  const oldest = kept?.snap.next ? Math.min(...base.map((x) => x.date.getTime())) : 0;
+  const oldest = kept?.snap.next || kept?.snap.rest ? Math.min(...base.map((x) => x.date.getTime())) : 0;
   const have = new Set(base.map((x) => x.id));
   const more = r.smart || state.listFilter !== 'all' ? [] : [...rowCache.values()].filter((x) => !have.has(x.id) && confirmed.has(x.id) && x.date.getTime() >= oldest && inList(r, x, tabs) === true);
   const rows = [...base, ...more].sort(byNewest).slice(0, Math.max(base.length, getPrefs().pageSize));
@@ -390,6 +420,20 @@ const pending = new Pending();
 
 let settleTimer: number | undefined;
 
+/** Keeps a conversation just read. */
+function keepRow(th: GThread, readAt: number): ThreadRow {
+  const seen = toRow(th, readAt);
+  // With a change of ours that Gmail didn't know about, it's to be read again later.
+  const sure = !!seen.historyId;
+  const row = sure ? { ...seen, epoch } : seen;
+  if (sure) confirmed.add(row.id);
+  else confirmed.delete(row.id);
+  // Re-insert so the most recently seen rows are the last to be evicted.
+  rowCache.delete(row.id);
+  rowCache.set(row.id, row);
+  return row;
+}
+
 /** A conversation as Gmail described it at `readAt`, with the changes it didn't know about yet. */
 function toRow(th: GThread, readAt: number): ThreadRow {
   const row = rowFromThread(th, state.me);
@@ -403,6 +447,21 @@ function toRow(th: GThread, readAt: number): ThreadRow {
   return labelIds === row.labelIds ? row : { ...withLabels(row, labelIds, row.labelIds), historyId: undefined };
 }
 
+/** Whether the kept row of a listed conversation is as good as reading it again. */
+function upToDate(x: { id: string; historyId?: string }): boolean {
+  const row = rowCache.get(x.id);
+  if (!row) return false;
+  if (x.historyId && row.historyId === x.historyId) {
+    confirmed.add(x.id);
+    if (row.epoch !== epoch) rowCache.set(x.id, { ...row, epoch });
+    return true;
+  }
+  // Every change is followed as it happens: at worst this one is a few seconds ahead of the next look.
+  if (!confirmed.has(x.id) || Date.now() - followed > 90_000) return false;
+  if (x.historyId && Date.now() - followed > 5_000) lookSoon();
+  return true;
+}
+
 /**
  * Rows for listed threads, fetching only those that are new or changed since last time (in batches).
  * `onProgress` gets the rows known so far each time a batch arrives, so a long list can show while it loads.
@@ -412,22 +471,11 @@ async function fetchRows(
   opts: { urgent?: boolean; onProgress?: (rows: ThreadRow[]) => void } = {}
 ): Promise<ThreadRow[]> {
   const known = () => list.map((x) => rowCache.get(x.id)).filter((r): r is ThreadRow => !!r);
-  const stale = list.filter((x) => {
-    const c = rowCache.get(x.id);
-    return !c || !x.historyId || c.historyId !== x.historyId;
-  });
+  const stale = list.filter((x) => !upToDate(x));
   const readAt = Date.now();
   const keep = (th: GThread | undefined) => {
-    if (!th) return;
-    const row = toRow(th, readAt);
-    confirmed.add(row.id);
-    // Re-insert so the most recently seen rows are the last to be evicted.
-    rowCache.delete(row.id);
-    rowCache.set(row.id, row);
+    if (th) keepRow(th, readAt);
   };
-  // Same history id as the kept copy: nothing about it changed.
-  const old = new Set(stale);
-  for (const x of list) if (!old.has(x)) confirmed.add(x.id);
   if (stale.length) {
     const ths = await api.getThreads(
       stale.map((x) => x.id),
@@ -611,6 +659,56 @@ async function showCached(account: string) {
   if (r.view === 'mail' && r.thread) openThread(r.thread, false, true);
 }
 
+/** Up to where Gmail's change log was followed the last time the page was open. */
+let keptHistory: string | undefined;
+
+/**
+ * Asks Gmail what changed while Maillo was closed (a few quota units). Everything else kept on this device is then
+ * known to be right, and needn't be read again (40 units a conversation).
+ */
+async function catchUp() {
+  const from = keptHistory;
+  keptHistory = undefined;
+  // What was kept without a point to go on from can't be followed up.
+  if (!from) {
+    newEpoch();
+    return keepHistory();
+  }
+  try {
+    const h = await api.history(from, undefined, 4);
+    if (h.threadIds) h.threadIds.forEach(outdate);
+    else newEpoch();
+    for (const r of rowCache.values()) if (r.epoch === epoch) confirmed.add(r.id);
+    if (h.historyId) historyId = h.historyId;
+    lastCheck = followed = Date.now();
+    keepHistory();
+  } catch (e) {
+    if (e instanceof AuthRequired) throw e;
+    // No answer: the next look goes on from the same point. Meanwhile kept rows are checked one by one as they're listed.
+    if (e instanceof NetworkError || e instanceof RateLimited) historyId = from;
+    else newEpoch();
+  }
+}
+
+let keepTimer: number | undefined;
+
+/**
+ * Remembers how far the change log was followed, once what it said has been dealt with. The rows it's about go to disk
+ * first; starting from too early a point only means reading a few again.
+ */
+function keepHistory() {
+  const id = historyId;
+  if (!persist || !id || keepTimer || id === keptId) return;
+  keepTimer = window.setTimeout(async () => {
+    const mine = keepTimer;
+    await rowCache.flush();
+    if (keepTimer !== mine) return;
+    keepTimer = undefined;
+    if (persist) saveMeta('history', (keptId = id));
+  }, 2000);
+}
+let keptId: string | undefined;
+
 let starting: Promise<void> | undefined;
 let startTimer: number | undefined;
 let startTries = 0;
@@ -649,6 +747,7 @@ async function startNow() {
       if (state.phase === 'ready') setState({ list: { key: '', rows: [], loading: true, page: 0, tokens: [undefined] }, labels: [], counts: {}, piles: { action: { rows: [] }, aside: { rows: [] } }, open: undefined });
       await loadRowCache(p.emailAddress);
     }
+    await catchUp();
     shownFrom = '';
     setState({ phase: 'ready', me: p.emailAddress, route: parseHash(), sessionExpired: false });
     startTries = 0;
@@ -669,6 +768,7 @@ async function startNow() {
     startStickies(api);
     startSnippets(api);
     watchForUpdates();
+    fillQuietly();
   } catch (e) {
     const msg = e instanceof NetworkError || !(e instanceof AuthRequired) ? (e instanceof Error ? e.message : String(e)) : undefined;
     // A busy or unreachable Google is no reason to sign out: mail kept on this device stays on screen meanwhile.
@@ -817,15 +917,19 @@ let historyId: string | undefined;
 let mailVersion = 0;
 let seenVersion = 0;
 let lastCheck = 0;
+/** When the change log was last followed up to the present (unlike lastCheck, never reset to look again sooner). */
+let followed = 0;
 let checking: Promise<number> | null = null;
 /** Conversations Gmail said changed, not on screen yet; 'all' when it couldn't say which. */
 let changed: Set<string> | 'all' = new Set();
 
-/** How often Gmail is asked for changes: a look costs 2 quota units (of 15,000 a minute). */
+/** How often Gmail is asked for changes: a look costs 2 quota units (of 6,000 a minute). */
 const POLL_VISIBLE = 10_000;
 const POLL_HIDDEN = 60_000;
 /** More changes than this at once, and the list is simply loaded again. */
 const FEW = 40;
+
+const hasChanged = () => changed === 'all' || changed.size > 0;
 
 function addChanged(more: Iterable<string> | 'all') {
   if (more === 'all' || changed === 'all') changed = 'all';
@@ -847,14 +951,14 @@ export function pollChanges(): Promise<number> {
         addChanged('all');
         mailVersion++;
       } else {
-        const h = await api.history(historyId);
+        const h = await api.history(historyId, undefined, 4);
         if (h.changed) {
           addChanged(h.threadIds ?? 'all');
           mailVersion++;
         }
         historyId = h.historyId ?? (h.changed ? (await api.profile()).historyId : historyId);
       }
-      lastCheck = Date.now();
+      lastCheck = followed = Date.now();
     } catch (e) {
       if (e instanceof AuthRequired) throw e;
       // No answer: the next look starts from the same point, so nothing is missed. Any other refusal can't tell.
@@ -886,6 +990,17 @@ export function checkNow() {
   pollTick();
 }
 
+let lookTimer: number | undefined;
+
+/** Looks for changes in a moment: something seemed newer than what's known. */
+function lookSoon() {
+  if (lookTimer) return;
+  lookTimer = window.setTimeout(() => {
+    lookTimer = undefined;
+    checkNow();
+  }, 500);
+}
+
 async function pollTick() {
   if (state.phase !== 'ready' || shownFrom) return;
   if (state.sessionExpired) {
@@ -896,7 +1011,7 @@ async function pollTick() {
   try {
     const v = await pollChanges();
     recover();
-    if (v === seenVersion) return;
+    if (v === seenVersion) return hasChanged() ? undefined : keepHistory();
     seenVersion = v;
     const what = changed;
     changed = new Set();
@@ -904,7 +1019,7 @@ async function pollTick() {
       // Didn't get through: the next look picks it up again.
       addChanged(what);
       seenVersion = -1;
-    }
+    } else if (!hasChanged()) keepHistory();
   } catch (e) {
     fail(e);
   }
@@ -943,8 +1058,8 @@ function relistSoon(ms: number) {
 async function showChanges(what: Set<string> | 'all'): Promise<boolean> {
   if (what !== 'all' && !what.size) return true;
   if (what === 'all' || what.size > FEW) {
-    // Any of them may have changed.
-    confirmed.clear();
+    if (what === 'all') newEpoch();
+    else what.forEach(outdate);
     loadPiles();
     loadLabels();
     return loadList(false, true);
@@ -964,13 +1079,10 @@ async function showChanges(what: Set<string> | 'all'): Promise<boolean> {
   ths.forEach((th, i) => {
     const before = knownRow(ids[i]);
     before?.labelIds.forEach((l) => touched.add(l));
-    if (!th?.messages?.length) return void (unsure = true);
-    const row = toRow(th, readAt);
+    if (!th?.messages?.length) return outdate(ids[i]), void (unsure = true);
+    const row = keepRow(th, readAt);
     row.labelIds.forEach((l) => touched.add(l));
     if (!before) unsure = true;
-    confirmed.add(row.id);
-    rowCache.delete(row.id);
-    rowCache.set(row.id, row);
     rows.set(row.id, row);
   });
   const swap = (list: ThreadRow[]) => list.map((x) => rows.get(x.id) ?? x);
@@ -979,12 +1091,12 @@ async function showChanges(what: Set<string> | 'all'): Promise<boolean> {
     const tabs = getPrefs().tabs;
     const all = swap(state.list.rows).filter((x) => !rows.has(x.id) || belongsInList(r, x, tabs));
     const have = new Set(all.map((x) => x.id));
-    const last = state.list.next ? Math.min(...all.map((x) => x.date.getTime())) : 0;
+    const last = state.list.next || state.list.rest ? Math.min(...all.map((x) => x.date.getTime())) : 0;
     const fits = (x: ThreadRow) => state.listFilter === 'all' || (state.listFilter === 'unread' ? x.unread : x.starred);
     if (state.list.page === 0) for (const x of rows.values()) if (!have.has(x.id) && inList(r, x, tabs) === true && fits(x) && x.date.getTime() >= last) all.push(x);
     const next = byDate(all);
     setState({ list: { ...state.list, rows: next }, recent: collectRecent([...rows.values()]) });
-    if (state.list.page === 0) saveListSnap(state.list.key, { ids: next.map((x) => x.id), next: state.list.next, estimate: state.list.estimate });
+    if (state.list.page === 0) saveListSnap(state.list.key, { ids: next.map((x) => x.id), next: state.list.next, estimate: state.list.estimate, rest: state.list.rest });
     prefetchTop(next);
   }
   const piles = { ...state.piles };
@@ -1132,9 +1244,9 @@ export async function loadList(reset = false, silent = false, urgent = !silent):
   const tabs = getPrefs().tabs;
   // Switching to a list shows at once what's known of it; the fresh one replaces it when it arrives.
   const warm = !silent && state.list.key !== key && page === 0 ? warmRows(r, key) : undefined;
-  if (!silent) setState({ list: { ...state.list, key, loading: true, error: undefined, page, tokens, rows: state.list.key === key ? state.list.rows : warm?.rows ?? [], ...(state.list.key === key ? {} : { next: warm?.snap?.next, estimate: warm?.snap?.estimate }) } });
+  if (!silent) setState({ list: { ...state.list, key, loading: true, error: undefined, page, tokens, rows: state.list.key === key ? state.list.rows : warm?.rows ?? [], ...(state.list.key === key ? {} : { next: warm?.snap?.next, estimate: warm?.snap?.estimate, rest: undefined }) } });
   const mark = pending.mark;
-  let listed: { id: string }[] = [];
+  let listed: Listed[] = [];
   try {
     let res = await api.listThreads({ ...listParams(r, tabs, state.listFilter), pageToken: tokens[page], maxResults: getPrefs().pageSize }, { priority: urgent });
     // Mailboxes Gmail never sorted into categories have no Primary label: fall back to Gmail's search.
@@ -1148,16 +1260,20 @@ export async function loadList(reset = false, silent = false, urgent = !silent):
       const still = state.list.rows.filter((x) => now.has(x.id) || confirmed.has(x.id));
       if (still.length < state.list.rows.length) setState({ list: { ...state.list, rows: still, loading: state.list.loading || !still.length } });
     }
-    // A list being waited on shows what's known right away, then fills in as each batch of headers arrives.
-    // (A quiet refresh swaps the whole list once, so rows don't jump around under the pointer.)
-    const showPart = (all: ThreadRow[]) => {
-      const part = all.filter((x) => belongsInList(r, x, tabs));
+    // A list being waited on shows what's known right away, then the first screenful as soon as it's read.
+    // The rest is read when scrolled to, or when things are quiet (fillList): 50 conversations at once would take
+    // a third of the minute's quota, and leave too little to open one.
+    const known = () => knownPart(ids).filter((x) => belongsInList(r, x, tabs));
+    const showPart = () => {
+      const part = known();
       // Never trade a fuller list on screen (last time's, kept on this device) for a partial one.
       if (mine !== listSeq || !part.length || (state.list.key === key && state.list.rows.length >= part.length)) return;
-      setState({ list: { ...state.list, key, rows: byDate(part), loading: part.length < ids.length } });
+      setState({ list: { ...state.list, key, rows: byDate(part) } });
     };
-    if (!silent) showPart(ids.map((x) => rowCache.get(x.id)).filter((x): x is ThreadRow => !!x));
-    const rows = byDate((await fetchRows(ids, { urgent, onProgress: silent ? undefined : showPart })).filter((x) => belongsInList(r, x, tabs)));
+    if (!silent) showPart();
+    await fetchRows(ids.slice(0, screenful()), { urgent, onProgress: silent ? undefined : showPart });
+    const rows = byDate(known());
+    const rest = ids.length - knownPart(ids).length;
     if (mine !== listSeq) return true;
     clearTimeout(retryTimer);
     if (pending.since(mark)) {
@@ -1174,7 +1290,7 @@ export async function loadList(reset = false, silent = false, urgent = !silent):
     const visible = new Set(rows.map((x) => x.id));
     if (page === 0 && state.listFilter === 'all') {
       // Remembered as being here, yet not listed: no longer to be trusted until Gmail describes it again.
-      const last = res.nextPageToken && rows.length ? rows[rows.length - 1].date.getTime() : 0;
+      const last = (res.nextPageToken || rest) && rows.length ? rows[rows.length - 1].date.getTime() : 0;
       for (const id of confirmed) {
         const x = rowCache.get(id);
         if (x && !visible.has(id) && x.date.getTime() >= last && inList(r, x, tabs)) confirmed.delete(id);
@@ -1182,8 +1298,10 @@ export async function loadList(reset = false, silent = false, urgent = !silent):
     }
     const selected = new Set([...state.selected].filter((id) => visible.has(id)));
     const recent = collectRecent(rows);
-    setState({ list: { key, rows, loading: false, page, tokens, next: res.nextPageToken, estimate: res.resultSizeEstimate }, selected, recent });
-    if (page === 0 && !config.demo) saveListSnap(key, { ids: rows.map((x) => x.id), next: res.nextPageToken, estimate: res.resultSizeEstimate });
+    setState({ list: { key, rows, loading: false, page, tokens, next: res.nextPageToken, estimate: res.resultSizeEstimate, rest }, selected, recent });
+    filling = { key, ids };
+    fillSoon();
+    if (page === 0 && !config.demo) saveListSnap(key, { ids: rows.map((x) => x.id), next: res.nextPageToken, estimate: res.resultSizeEstimate, rest });
     prefetchTop(rows);
     return true;
   } catch (e) {
@@ -1195,7 +1313,7 @@ export async function loadList(reset = false, silent = false, urgent = !silent):
       clearTimeout(retryTimer);
       retryTimer = window.setTimeout(() => loadList(false, true), 15_000);
       // Meanwhile, the part that could be read is better than nothing.
-      const part = listed.map((x) => rowCache.get(x.id)).filter((x): x is ThreadRow => !!x && belongsInList(r, x, tabs));
+      const part = knownPart(listed).filter((x) => belongsInList(r, x, tabs));
       if (part.length > state.list.rows.length) setState({ list: { ...state.list, key, rows: byDate(part) } });
     }
     stuck.list = cutOff(e);
@@ -1204,6 +1322,82 @@ export async function loadList(reset = false, silent = false, urgent = !silent):
     setState({ list: { ...state.list, key, loading: false, error: (silent || limited) && state.list.rows.length ? undefined : error } });
     return false;
   }
+}
+
+type Listed = { id: string; historyId?: string };
+
+/** What's read at a time: about a phone's screen (480 units). Half of it when the minute's quota is running low. */
+const SCREENFUL = 12;
+const screenful = () => (config.demo ? 50 : quotaHeadroom() < TIGHT ? SCREENFUL / 2 : SCREENFUL);
+/** Below this share of the quota, what's left is for opening messages and lists. */
+const TIGHT = 0.3;
+
+/** The listed conversations already known, from the top down to the first one that isn't: no gaps to fill in later. */
+function knownPart(ids: Listed[]): ThreadRow[] {
+  const out: ThreadRow[] = [];
+  for (const x of ids) {
+    const row = rowCache.get(x.id);
+    if (!row) break;
+    out.push(row);
+  }
+  return out;
+}
+
+/** The list on screen, as Gmail gave it: what of it still has to be read. */
+let filling: { key: string; ids: Listed[] } = { key: '', ids: [] };
+let fillTimer: number | undefined;
+let fillWaits = 0;
+/** What's being read now: someone scrolling down doesn't wait for what's read quietly. */
+let fillBusy: 'quiet' | 'urgent' | undefined;
+
+/** Reads the next conversations of the list on screen. `urgent`: someone scrolled down to them. */
+export async function fillList(urgent = true): Promise<void> {
+  const { key, ids } = filling;
+  const r = state.route;
+  if (fillBusy === 'urgent' || (fillBusy && !urgent)) return fillSoon();
+  if (r.view !== 'mail' || state.list.key !== key || listKey(r) !== key) return;
+  const todo = ids.filter((x) => !upToDate(x)).slice(0, SCREENFUL);
+  if (!todo.length) return;
+  if (!config.demo && quotaHeadroom() < TIGHT && fillWaits++ < 5) {
+    clearTimeout(fillTimer);
+    fillTimer = window.setTimeout(() => fillList(urgent), 3000);
+    return;
+  }
+  fillWaits = 0;
+  const busy = (fillBusy = urgent ? 'urgent' : 'quiet');
+  try {
+    await fetchRows(todo, { urgent });
+    // One Gmail can't give (deleted since) mustn't hold up those after it.
+    const gone = new Set(todo.filter((x) => !rowCache.has(x.id)).map((x) => x.id));
+    if (filling.ids === ids && gone.size) filling = { key, ids: ids.filter((x) => !gone.has(x.id)) };
+  } catch (e) {
+    if (fillBusy === busy) fillBusy = undefined;
+    if (e instanceof AuthRequired) return fail(e);
+    // Someone is at the bottom of the list, waiting.
+    clearTimeout(fillTimer);
+    fillTimer = window.setTimeout(() => fillList(urgent), urgent ? 5000 : 20_000);
+    return;
+  }
+  if (fillBusy === busy) fillBusy = undefined;
+  if (filling.key !== key || state.list.key !== key) return;
+  const part = knownPart(filling.ids);
+  const have = new Map(state.list.rows.map((x) => [x.id, x]));
+  for (const x of part) if (have.has(x.id) || belongsInList(r, x, getPrefs().tabs)) have.set(x.id, x);
+  const rows = byDate([...have.values()]);
+  const rest = filling.ids.length - part.length;
+  setState({ list: { ...state.list, rows, rest }, recent: collectRecent(part) });
+  if (state.list.page === 0 && !config.demo) saveListSnap(key, { ids: rows.map((x) => x.id), next: state.list.next, estimate: state.list.estimate, rest });
+  fillSoon();
+}
+
+/** Goes on reading the list while nothing else needs the quota. */
+function fillSoon() {
+  clearTimeout(fillTimer);
+  if (!filling.ids.some((x) => !upToDate(x))) return;
+  fillTimer = window.setTimeout(() => {
+    if (config.demo || (!fillBusy && document.visibilityState === 'visible' && quotaHeadroom() >= 0.6 && !state.open?.loading)) fillList(false);
+    else fillSoon();
+  }, config.demo ? 0 : 2500);
 }
 
 let retryTimer: number | undefined;
@@ -1351,10 +1545,20 @@ export function refresh(silent = false) {
   if (state.open && !silent) openThread(state.open.id, true);
 }
 
-function openFrom(id: string, th: GThread, readAt: number): OpenThread {
+function openFrom(id: string, th: GThread, readAt: number, row?: ThreadRow): OpenThread {
   const messages = (th.messages ?? []).map(parseMessage);
-  return { id, loading: false, messages, labelIds: pending.apply(id, threadLabels(messages), readAt) };
+  return { id, loading: false, messages, labelIds: row ? row.labelIds : pending.apply(id, threadLabels(messages), readAt) };
 }
+
+/** Whether a kept conversation holds the same messages as its row says (being read or labelled doesn't change those). */
+function sameContent(th: GThread, row: ThreadRow): boolean {
+  if (row.historyId && th.historyId === row.historyId) return true;
+  if (!confirmed.has(row.id) || Date.now() - followed > 90_000) return false;
+  const was = rowFromThread(th, state.me);
+  return !row.hasDraft && !was.hasDraft && was.count === row.count && was.starred === row.starred && was.date.getTime() === row.date.getTime();
+}
+
+let openTimer: number | undefined;
 
 /**
  * Opens a conversation. A copy kept on this device shows at once; when it's as new as the list says
@@ -1370,18 +1574,19 @@ export async function openThread(id: string, quiet = false, cacheOnly = false) {
   const cached = asked ? await cachedThread(id) : undefined;
   if (mine !== openSeq) return;
   // Kept for an unknown time: only changes still on their way are newer for certain.
-  if (cached) setState({ open: openFrom(id, cached, row?.historyId === cached.historyId ? Date.now() : 0) });
-  const fresh = !!cached && !!row?.historyId && cached.historyId === row.historyId;
+  if (cached) setState({ open: openFrom(id, cached, row?.historyId === cached.historyId ? Date.now() : 0, row && confirmed.has(id) ? row : undefined) });
+  const fresh = !!cached && !!row && sameContent(cached, row);
   if (cacheOnly || fresh) {
     if (fresh && !cacheOnly) {
-      markOpenedRead(id, cached!);
+      markOpenedRead(id, cached!, row!.unread);
       prefetchAround(id);
     }
     return;
   }
   const readAt = Date.now();
   try {
-    const th = await (prefetching.get(id) ?? api.getThread(id, 'full', { priority: asked || !quiet }));
+    const get = () => api.getThread(id, 'full', { priority: asked || !quiet });
+    const th = await (prefetching.get(id)?.catch(get) ?? get());
     if (mine !== openSeq) return;
     putThread(th);
     setState({ open: openFrom(id, th, readAt) });
@@ -1392,13 +1597,19 @@ export async function openThread(id: string, quiet = false, cacheOnly = false) {
     if (mine !== openSeq) return;
     if (e instanceof AuthRequired) fail(e);
     if (showing()) return;
+    if (e instanceof RateLimited) {
+      // Google wants a pause, which passes: it stays on its way rather than ending in an error.
+      clearTimeout(openTimer);
+      openTimer = window.setTimeout(() => state.open?.id === id && !showing() && openThread(id, quiet), 3000);
+      return;
+    }
     stuck.open = cutOff(e);
     setState({ open: { id, loading: false, messages: [], labelIds: [], error: e instanceof AuthRequired ? t('auth.expired') : e instanceof Error ? e.message : String(e) } });
   }
 }
 
-function markOpenedRead(id: string, th: GThread) {
-  if (!(th.messages ?? []).some((m) => m.labelIds?.includes('UNREAD'))) return;
+function markOpenedRead(id: string, th: GThread, unread = (th.messages ?? []).some((m) => m.labelIds?.includes('UNREAD'))) {
+  if (!unread) return;
   const op = { add: [], remove: ['UNREAD'] };
   const snap = snapshot([id]);
   const labels = [...(snap.rows.get(id)?.labelIds ?? [])];
@@ -1422,13 +1633,13 @@ function canPrefetch(min = 0.5) {
 }
 
 /** Fetches a whole conversation into this device's cache unless the kept copy is already current. */
-async function prefetchThread(id: string): Promise<void> {
+async function prefetchThread(id: string, priority = false): Promise<void> {
   if (prefetching.has(id) || state.open?.id === id) return;
   const row = rowCache.get(id);
   const c = await cachedThread(id);
-  if (c && row?.historyId && c.historyId === row.historyId) return;
+  if (c && row && sameContent(c, row)) return;
   if (prefetching.has(id)) return;
-  const p = api.getThread(id, 'full');
+  const p = api.getThread(id, 'full', { priority });
   prefetching.set(id, p);
   try {
     putThread(await p);
@@ -1476,10 +1687,11 @@ function watchHover() {
     const a = el?.closest?.<HTMLAnchorElement>('a[href^="#/"]');
     return a ? 'l:' + a.getAttribute('href') : '';
   };
-  const run = (k: string) => {
+  const run = (k: string, pressed = false) => {
     if (state.phase !== 'ready' || !k) return;
     if (k.startsWith('t:')) {
-      if (canPrefetch()) prefetchThread(k.slice(2));
+      // A press is about to open it: it goes first, like opening it does.
+      if (pressed ? canPrefetch(0.1) : canPrefetch()) prefetchThread(k.slice(2), pressed);
     } else prefetchList(k.slice(2));
   };
   document.addEventListener('pointerover', (e) => {
@@ -1490,23 +1702,72 @@ function watchHover() {
     clearTimeout(hoverTimer);
     if (k) hoverTimer = window.setTimeout(() => run(k), 120);
   });
-  document.addEventListener('pointerdown', (e) => run(target(e)), { passive: true });
+  document.addEventListener('pointerdown', (e) => run(target(e), true), { passive: true });
 }
 
 const listWarm = new Map<string, number>();
+
+/** Reads a screenful of a list that isn't on screen. True when all of its first page is known. */
+async function readAhead(r: MailRoute, key: string): Promise<boolean> {
+  const tabs = getPrefs().tabs;
+  const res = await api.listThreads({ ...listParams(r, tabs), maxResults: getPrefs().pageSize });
+  const ids: Listed[] = res.threads ?? [];
+  await fetchRows(ids.filter((x) => !upToDate(x)).slice(0, SCREENFUL));
+  if (state.list.key === key) return false;
+  const part = knownPart(ids);
+  const rest = ids.length - part.length;
+  saveListSnap(key, { ids: byDate(part.filter((x) => belongsInList(r, x, tabs))).map((x) => x.id), next: res.nextPageToken, estimate: res.resultSizeEstimate, rest });
+  return ids.every(upToDate);
+}
+
+/** When each label was last read through, so a day passes before it's looked at again. */
+let filled: Record<string, number> = {};
+let quietTimer: number | undefined;
+let touchedAt = 0;
+
+/**
+ * Little by little, while Maillo is open and nobody is doing anything, reads the first page of every label and
+ * folder, so they open from this device. A screenful every 30 seconds at most (about 600 units), and only with most of
+ * the minute's quota free: the phone and other tabs share it. What's read is kept, and followed through the change log.
+ */
+function fillQuietly() {
+  if (config.demo || quietTimer) return;
+  for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) document.addEventListener(type, () => (touchedAt = Date.now()), { passive: true });
+  quietTimer = window.setInterval(async () => {
+    if (state.phase !== 'ready' || pending.busy || !persist || Date.now() - touchedAt < 8000 || !canPrefetch(0.75)) return;
+    const hash = [
+      '#/inbox',
+      ...state.labels
+        .filter((l) => l.type === 'user' && l.labelListVisibility !== 'labelHide')
+        .sort((a, b) => (state.counts[b.id] ?? 0) - (state.counts[a.id] ?? 0))
+        .map((l) => `#/label/${encodeURIComponent(l.id)}`),
+      '#/sent',
+      '#/starred'
+    ].find((h) => Date.now() - (filled[h] ?? 0) > 24 * 3600_000 && h !== state.list.key);
+    const r = hash ? parseHash(hash) : undefined;
+    if (!hash || r?.view !== 'mail') return;
+    try {
+      if (!(await readAhead(r, listHash(r)))) return;
+    } catch (e) {
+      // Another time; one Gmail refuses mustn't hold up the others.
+      if (e instanceof NetworkError || e instanceof RateLimited || e instanceof AuthRequired) return;
+    }
+    if (persist) {
+      filled = { ...filled, [hash]: Date.now() };
+      saveMeta('filled', filled);
+    }
+  }, 30_000);
+}
 
 /** Loads a folder or label's first page into this device's cache, so switching to it shows it at once. */
 async function prefetchList(hash: string) {
   const r = parseHash(hash);
   if (r.view !== 'mail' || r.thread || r.q !== undefined) return;
   const key = listHash(r);
-  if (key === state.list.key || Date.now() - (listWarm.get(key) ?? 0) < 60_000 || !canPrefetch(0.8)) return;
+  if (key === state.list.key || Date.now() - (listWarm.get(key) ?? 0) < 60_000 || !canPrefetch(0.6)) return;
   listWarm.set(key, Date.now());
   try {
-    const res = await api.listThreads({ ...listParams(r, getPrefs().tabs), maxResults: getPrefs().pageSize });
-    const rows = byDate((await fetchRows(res.threads ?? [])).filter((x) => belongsInList(r, x, getPrefs().tabs)));
-    if (state.list.key === key) return;
-    saveListSnap(key, { ids: rows.map((x) => x.id), next: res.nextPageToken, estimate: res.resultSizeEstimate });
+    await readAhead(r, key);
   } catch {
     listWarm.delete(key);
   }
@@ -1525,7 +1786,7 @@ function prefetchAround(id: string) {
     for (const n of [rows[i + 1], rows[i - 1]]) {
       if (!n || !navigator.onLine || document.visibilityState !== 'visible' || quotaHeadroom() < 0.5 || state.open?.id !== id) return;
       const c = await cachedThread(n.id);
-      if (c && n.historyId && c.historyId === n.historyId) continue;
+      if (c && sameContent(c, n)) continue;
       try {
         await prefetchThread(n.id);
       } catch {
@@ -1572,7 +1833,7 @@ function dropRows(ids: string[]) {
   const remaining = rows.filter((r) => !set.has(r.id));
   const selected = new Set([...state.selected].filter((x) => !set.has(x)));
   const none = rows.length > 0 && remaining.length === 0;
-  const emptied = none && !state.list.next && state.list.page === 0;
+  const emptied = none && !state.list.next && !state.list.rest && state.list.page === 0;
   // The page is done but there is more mail: it's on its way (run), so this isn't an empty Inbox.
   setState({ list: { ...state.list, rows: remaining, ...(none && !emptied ? { loading: true } : {}) }, selected, ...(emptied ? { celebrate: state.list.key } : {}) });
   if (state.open && set.has(state.open.id)) {
@@ -1771,7 +2032,7 @@ async function run(ids: string[], op: Op, opts: { drop: boolean; message?: strin
   loadCounts(labels);
   // Going through a full page: bring up what comes next before it runs out.
   const l = state.list;
-  if (opts.drop && failed.length < ids.length && l.rows.length < 10 && (l.next || l.page > 0 || l.loading)) loadList(false, l.rows.length > 0);
+  if (opts.drop && failed.length < ids.length && l.rows.length < 10 && (l.next || l.rest || l.page > 0 || l.loading)) loadList(false, l.rows.length > 0);
 }
 
 function currentFolder(): string | undefined {

@@ -42,6 +42,10 @@ export class FakeGmail {
   sent: string[] = [];
   history: { id: number; threadId: string; kind: string }[] = [];
   calls: Call[] = [];
+  /** Conversations whose headers were read, batched or not. */
+  read: string[] = [];
+  /** Lists give a later history id than the conversation itself does. */
+  listAhead = 0;
   /** Tokens Google accepts; session.php hands out the last one. */
   tokens = ['t1'];
   session = true;
@@ -204,6 +208,7 @@ export class FakeGmail {
     const top = () => String(this.seq);
     let m: RegExpExecArray | null;
     const units = this.price(c);
+    if (c.query.get('format') === 'metadata' && (m = /^\/threads\/([^/]+)$/.exec(c.path))) this.read.push(m[1]);
     if (this.used + units > this.quota) return { status: 403, data: { error: { message: 'Quota exceeded', errors: [{ reason: 'rateLimitExceeded' }] } } };
     this.spent.push({ at: Date.now(), units });
     if (c.path === '/profile') return ok({ emailAddress: ME, historyId: top() });
@@ -235,7 +240,7 @@ export class FakeGmail {
         .sort((a, b) => last(b) - last(a));
       const start = Number(c.query.get('pageToken') ?? 0);
       const size = Number(c.query.get('maxResults') ?? 50);
-      return ok({ threads: list.slice(start, start + size).map((t) => ({ id: t.id, historyId: t.historyId })), nextPageToken: start + size < list.length ? String(start + size) : undefined, resultSizeEstimate: list.length });
+      return ok({ threads: list.slice(start, start + size).map((t) => ({ id: t.id, historyId: String(Number(t.historyId) + this.listAhead) })), nextPageToken: start + size < list.length ? String(start + size) : undefined, resultSizeEstimate: list.length });
     }
     if ((m = /^\/threads\/([^/]+)(?:\/(modify|trash|untrash))?$/.exec(c.path))) {
       const th = this.threads.get(m[1]);

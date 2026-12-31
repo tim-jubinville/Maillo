@@ -69,6 +69,7 @@ export class Pending {
       if (c.done && c.done + SETTLE < readAt) continue;
       out = [...new Set([...out.filter((l) => !c.remove.includes(l)), ...c.add])];
     }
-    return out;
+    // Gmail already says the same.
+    return out.length === labelIds.length && out.every((l) => labelIds.includes(l)) ? labelIds : out;
   }
 }
