@@ -73,6 +73,8 @@ export class RateLimited extends ApiError {}
 // (developers.google.com/workspace/gmail/api/reference/quota, as of May 2026; it was 15,000, and calls cost less).
 // Spending is tracked here so bursts slow down instead of failing.
 const UNIT_BUDGET = 5_000;
+/** What nobody is waiting for stops here, so there's always room to open a message or a label. */
+const BACKGROUND_BUDGET = 3_500;
 /** When Google last said the quota was used up (another device or tab may be spending it too). */
 let limitedAt = 0;
 const spent: { at: number; units: number }[] = [];
@@ -111,7 +113,7 @@ async function budget(units: number) {
       await pause(Math.min(rest, 5_000));
       continue;
     }
-    if (used + units <= UNIT_BUDGET || !spent.length) break;
+    if (used + units <= BACKGROUND_BUDGET || !spent.length) break;
     await new Promise((r) => setTimeout(r, Math.min(5_000, 60_000 - (now - spent[0].at) + 50)));
   }
   spent.push({ at: Date.now(), units });
@@ -649,16 +651,27 @@ export const gmailBackend: MailBackend = {
       opts
     ),
   getLabels: async (ids) => batchGet<GLabel>(ids.map((id) => `/labels/${encodeURIComponent(id)}`)),
-  history: async (start, types) => {
+  history: async (start, types, pages = 1) => {
     try {
-      const r = await get<{ history?: { messages?: { threadId?: string }[] }[]; historyId?: string; nextPageToken?: string }>('/history', {
-        startHistoryId: start,
-        historyTypes: types,
-        maxResults: 100,
-        fields: 'history(id,messages/threadId),historyId,nextPageToken'
-      });
-      const threadIds = [...new Set((r.history ?? []).flatMap((h) => h.messages ?? []).map((m) => m.threadId).filter((x): x is string => !!x))];
-      return { changed: !!(r.history?.length || r.nextPageToken), historyId: r.historyId, ...(r.nextPageToken ? {} : { threadIds }) };
+      const ids = new Set<string>();
+      let changed = false;
+      let historyId: string | undefined;
+      let pageToken: string | undefined;
+      for (let page = 0; page < pages; page++) {
+        const r = await get<{ history?: { messages?: { threadId?: string }[] }[]; historyId?: string; nextPageToken?: string }>('/history', {
+          startHistoryId: start,
+          historyTypes: types,
+          maxResults: pages > 1 ? 500 : 100,
+          pageToken,
+          fields: 'history(id,messages/threadId),historyId,nextPageToken'
+        });
+        for (const m of (r.history ?? []).flatMap((h) => h.messages ?? [])) if (m.threadId) ids.add(m.threadId);
+        changed ||= !!(r.history?.length || r.nextPageToken);
+        historyId = r.historyId;
+        pageToken = r.nextPageToken;
+        if (!pageToken) break;
+      }
+      return { changed, historyId, ...(pageToken ? {} : { threadIds: [...ids] }) };
     } catch (e) {
       // Too old a starting point (Google keeps about a week): treat everything as changed.
       if (e instanceof ApiError && e.status === 404) return { changed: true };

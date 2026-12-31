@@ -27,8 +27,11 @@ describe("Google's quota", () => {
     g.quotaWindow = 3000;
     const s = await start(g, { boot: false });
     s.boot();
-    await until(() => ids(s).length >= 15, 3000);
-    await until(() => ids(s).length === 50 && !s.getState().list.loading, 12_000);
+    await until(() => ids(s).length >= 12, 3000);
+    // Scrolling down, a screenful at a time.
+    const scroll = setInterval(() => s.fillList(), 200);
+    await until(() => ids(s).length === 50 && !s.getState().list.loading, 14_000);
+    clearInterval(scroll);
     expect(s.getState().list.error).toBeUndefined();
   });
 });

@@ -9,6 +9,8 @@ export interface VirtualRows {
   indexes: number[];
   top: (i: number) => number;
   total: number;
+  /** The last row in view. */
+  last: number;
   /** Ref callback for each rendered row, so its real height replaces the estimate. */
   measure: (el: HTMLElement | null) => void;
   /** Scrolls just enough for a row to be fully visible. */
@@ -118,8 +120,12 @@ export function useVirtualRows(ids: string[], estimate: number, scroller: RefObj
   }
   indexes.sort((a, b) => a - b);
 
+  let last = -1;
+  for (const i of indexes) if (tops[i] < view.top + view.height) last = i;
+
   return {
     indexes,
+    last,
     top: (i) => tops[i],
     total: tops[ids.length],
     measure: (el) => {

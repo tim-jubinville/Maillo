@@ -21,6 +21,8 @@ export interface ThreadRow {
   attachment: boolean;
   labelIds: string[];
   lastFromMe: boolean;
+  /** Which unbroken stretch of Gmail's change log this was read in (store.ts, `epoch`). */
+  epoch?: number;
 }
 
 export const SYSTEM_LABELS = new Set([
